@@ -19,6 +19,7 @@ TransectStyleComplexItemEditor {
     transectValuesHeaderName:       qsTr("Transects")
     transectValuesComponent:        _transectValuesComponent
     presetsTransectValuesComponent: _transectValuesComponent
+    cameraTabFirst:                 true    // Survey: select the camera first, then the survey settings
 
     // The following properties must be available up the hierarchy chain
     //  property real   availableWidth    ///< Width for control
@@ -52,6 +53,7 @@ TransectStyleComplexItemEditor {
                 Layout.fillWidth:       true
                 Layout.columnSpan:      2
                 Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 1.5
+                handleSize:             ScreenTools.defaultFontPixelHeight     // smaller handle than the default touch size
                 onValueChanged:         missionItem.gridAngle.value = value
                 Component.onCompleted:  value = missionItem.gridAngle.value
                 updateValueWhileDragging: true
@@ -67,37 +69,36 @@ TransectStyleComplexItemEditor {
                 visible:            !forPresets
             }
 
-            QGCOptionsComboBox {
+            // Survey options (previously inside the "Options" dropdown)
+            FactCheckBox {
+                text:               qsTr("Hover and capture image")
+                fact:               missionItem.hoverAndCapture
+                enabled:            missionItem.cameraCalc.distanceMode === QGroundControl.AltitudeModeRelative || missionItem.cameraCalc.distanceMode === QGroundControl.AltitudeModeAbsolute
+                visible:            !forPresets && missionItem.hoverAndCaptureAllowed
                 Layout.columnSpan:  2
-                Layout.fillWidth:   true
-                visible:            !forPresets
+            }
 
-                model: [
-                    {
-                        text:       qsTr("Hover and capture image"),
-                        fact:       missionItem.hoverAndCapture,
-                        enabled:    missionItem.cameraCalc.distanceMode === QGroundControl.AltitudeModeRelative || missionItem.cameraCalc.distanceMode === QGroundControl.AltitudeModeAbsolute,
-                        visible:    missionItem.hoverAndCaptureAllowed
-                    },
-                    {
-                        text:       qsTr("Refly at 90 deg offset"),
-                        fact:       missionItem.refly90Degrees,
-                        enabled:    missionItem.cameraCalc.distanceMode !== QGroundControl.AltitudeModeCalcAboveTerrain,
-                        visible:    true
-                    },
-                    {
-                        text:       qsTr("Images in turnarounds"),
-                        fact:       missionItem.cameraTriggerInTurnAround,
-                        enabled:    missionItem.hoverAndCaptureAllowed ? !missionItem.hoverAndCapture.rawValue : true,
-                        visible:    true
-                    },
-                    {
-                        text:       qsTr("Fly alternate transects"),
-                        fact:       missionItem.flyAlternateTransects,
-                        enabled:    true,
-                        visible:    _vehicle ? (_vehicle.fixedWing || _vehicle.vtol) : false
-                    }
-                ]
+            FactCheckBox {
+                text:               qsTr("Refly at 90 deg offset")
+                fact:               missionItem.refly90Degrees
+                enabled:            missionItem.cameraCalc.distanceMode !== QGroundControl.AltitudeModeCalcAboveTerrain
+                visible:            !forPresets
+                Layout.columnSpan:  2
+            }
+
+            FactCheckBox {
+                text:               qsTr("Images in turnarounds")
+                fact:               missionItem.cameraTriggerInTurnAround
+                enabled:            missionItem.hoverAndCaptureAllowed ? !missionItem.hoverAndCapture.rawValue : true
+                visible:            !forPresets
+                Layout.columnSpan:  2
+            }
+
+            FactCheckBox {
+                text:               qsTr("Fly alternate transects")
+                fact:               missionItem.flyAlternateTransects
+                visible:            !forPresets && (_vehicle ? (_vehicle.fixedWing || _vehicle.vtol) : false)
+                Layout.columnSpan:  2
             }
         }
     }

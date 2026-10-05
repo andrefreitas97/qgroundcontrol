@@ -26,6 +26,7 @@ public:
     Q_PROPERTY(QString          xlatManualCameraName        READ xlatManualCameraName                                           CONSTANT)                                   ///< User visible camera name for manual camera setting
     Q_PROPERTY(bool             isManualCamera              READ isManualCamera                                                 NOTIFY isManualCameraChanged)
     Q_PROPERTY(bool             isCustomCamera              READ isCustomCamera                                                 NOTIFY isCustomCameraChanged)
+    Q_PROPERTY(bool             isSiyiGimbal                READ isSiyiGimbal                                                   NOTIFY isSiyiGimbalChanged)        ///< true: a SIYI ZT6 or A8 mini preset is selected
     Q_PROPERTY(QString          cameraBrand                 MEMBER _cameraBrand         WRITE setCameraBrand                    NOTIFY cameraBrandChanged)
     Q_PROPERTY(QString          cameraModel                 MEMBER _cameraModel         WRITE setCameraModel                    NOTIFY cameraModelChanged)
     Q_PROPERTY(QStringList      cameraBrandList             MEMBER _cameraBrandList                                             CONSTANT)
@@ -73,6 +74,7 @@ public:
 
     bool    isManualCamera              (void) const { return _cameraNameFact.rawValue().toString() == canonicalManualCameraName(); }
     bool    isCustomCamera              (void) const { return _cameraNameFact.rawValue().toString() == canonicalCustomCameraName(); }
+    bool    isSiyiGimbal                (void) const { const QString name = _cameraNameFact.rawValue().toString(); return name.startsWith(QStringLiteral("SIYI ZT6")) || name == QStringLiteral("SIYI A8 mini"); }
     double  imageFootprintSide          (void) const { return _imageFootprintSide; }
     double  imageFootprintFrontal       (void) const { return _imageFootprintFrontal; }
     QGroundControlQmlGlobal::AltMode distanceMode(void) const { return _distanceMode; }
@@ -102,6 +104,7 @@ signals:
     void distanceModeChanged                (int altMode);
     void isManualCameraChanged              (void);
     void isCustomCameraChanged              (void);
+    void isSiyiGimbalChanged                (void);
     void cameraBrandChanged                 (void);
     void cameraModelChanged                 (void);
     void cameraModelListChanged             (void);

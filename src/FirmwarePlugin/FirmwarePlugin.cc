@@ -933,31 +933,47 @@ const QVariantList& FirmwarePlugin::cameraList(const Vehicle*)
                     "SIYI A8 mini",
                     tr("SIYI"),
                     tr("A8 mini"),
-                    7.6,                // sensorWidth
-                    5.7,                // sensorHeight
-                    3264,               // imageWidth
-                    2448,               // imageHeight
-                    21,                // focalLength
+                    7.6,                // sensorWidth  (mm) - 1/1.7" sensor, full width
+                    4.28,               // sensorHeight (mm) - 16:9 crop of 1/1.7" sensor
+                    3840,               // imageWidth   (px) - 4K photo (camera must record in 4K)
+                    2160,               // imageHeight  (px)
+                    4.45,               // focalLength  (mm) - real; SIYI's 21 mm is 35mm-equivalent
                     true,               // true: landscape orientation
-                    true,              // true: camera is fixed orientation
-                    1.0,                  // minimum trigger interval
-                    "",   // SHOULD BE BLANK FOR NEWLY ADDED CAMERAS. Deprecated translation from older builds.
+                    true,               // true: camera is fixed orientation
+                    1.0,                // minimum trigger interval (s)
+                    "",                 // SHOULD BE BLANK FOR NEWLY ADDED CAMERAS. Deprecated translation from older builds.
                     this);              // parent
         _cameraList.append(QVariant::fromValue(metaData));
 
         metaData = new CameraMetaData(
-                    "SIYI ZT6",
+                    "SIYI ZT6 Thermal",
                     tr("SIYI"),
-                    tr("ZT6"),
-                    5.4,                // sensorWidth
-                    4.0,                // sensorHeight
-                    3264,               // imageWidth
-                    2448,               // imageHeight
-                    20,                // focalLength
+                    tr("ZT6 Thermal"),
+                    7.68,            // sensorWidth  (mm) - 640 x 12 um pixel pitch
+                    6.14,            // sensorHeight (mm) - 512 x 12 um pixel pitch
+                    640,             // imageWidth   (px)
+                    512,             // imageHeight  (px)
+                    13,              // focalLength  (mm) - real focal length
                     true,               // true: landscape orientation
-                    true,              // true: camera is fixed orientation
-                    1.0,                  // minimum trigger interval
-                    "",   // SHOULD BE BLANK FOR NEWLY ADDED CAMERAS. Deprecated translation from older builds.
+                    true,               // true: camera is fixed orientation
+                    1.0,                // minimum trigger interval (s)
+                    "",                 // SHOULD BE BLANK FOR NEWLY ADDED CAMERAS. Deprecated translation from older builds.
+                    this);              // parent
+        _cameraList.append(QVariant::fromValue(metaData));
+
+        metaData = new CameraMetaData(
+                    "SIYI ZT6 Optical",
+                    tr("SIYI"),
+                    tr("ZT6 Optical"),
+                    5.57,            // sensorWidth  (mm) - 1/2.7" sensor used at 16:9
+                    3.13,            // sensorHeight (mm) - 1/2.7" sensor used at 16:9
+                    3840,            // imageWidth   (px)
+                    2160,            // imageHeight  (px)
+                    3.07,            // focalLength  (mm) - real; SIYI's 20 mm is 35mm-equivalent
+                    true,               // true: landscape orientation
+                    true,               // true: camera is fixed orientation
+                    1.0,                // minimum trigger interval (s)
+                    "",                 // SHOULD BE BLANK FOR NEWLY ADDED CAMERAS. Deprecated translation from older builds.
                     this);              // parent
         _cameraList.append(QVariant::fromValue(metaData));
     }

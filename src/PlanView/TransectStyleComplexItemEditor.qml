@@ -25,6 +25,10 @@ Rectangle {
     property string transectValuesHeaderName:       _internalError
     property var    transectValuesComponent:        undefined
     property var    presetsTransectValuesComponent: undefined
+    property bool   cameraTabFirst:                 false   ///< true: Camera tab first, then Grid tab
+
+    readonly property int _gridTabIndex:    cameraTabFirst ? 1 : 0
+    readonly property int _cameraTabIndex:  cameraTabFirst ? 0 : 1
 
     readonly property string _internalError: "Internal Error"
 
@@ -79,13 +83,14 @@ Rectangle {
             TransectStyleComplexItemTabBar {
                 id:                 tabBar
                 Layout.fillWidth:   true
+                cameraTabFirst:     _root.cameraTabFirst
             }
 
             // Grid tab
             ColumnLayout {
                 Layout.fillWidth:   true
                 spacing:            _margin
-                visible:            tabBar.currentIndex === 0
+                visible:            tabBar.currentIndex === _gridTabIndex
 
                 QGCLabel {
                     Layout.fillWidth:   true
@@ -118,6 +123,47 @@ Rectangle {
                     property bool forPresets: false
                 }
 
+                // SIYI ZT6/A8 mini only: gimbal pitch at start/end of the pattern (Survey and Corridor Scan)
+                GridLayout {
+                    Layout.fillWidth:   true
+                    columnSpacing:      _margin
+                    rowSpacing:         _margin
+                    columns:            2
+                    visible:            transectValuesHeader.checked && _missionItem.cameraCalc.isSiyiGimbal
+
+                    FactCheckBox {
+                        text:               qsTr("Set gimbal pitch at start")
+                        fact:               _missionItem.gimbalAutoPitch
+                        Layout.columnSpan:  2
+                    }
+
+                    QGCLabel {
+                        text:       qsTr("Gimbal pitch")
+                        visible:    _missionItem.gimbalAutoPitch.rawValue
+                    }
+                    FactTextField {
+                        fact:               _missionItem.gimbalPitch
+                        Layout.fillWidth:   true
+                        visible:            _missionItem.gimbalAutoPitch.rawValue
+                    }
+
+                    FactCheckBox {
+                        text:               qsTr("Set gimbal pitch after survey")
+                        fact:               _missionItem.gimbalLevelAtEnd
+                        Layout.columnSpan:  2
+                    }
+
+                    QGCLabel {
+                        text:       qsTr("Pitch after survey")
+                        visible:    _missionItem.gimbalLevelAtEnd.rawValue
+                    }
+                    FactTextField {
+                        fact:               _missionItem.gimbalPitchAtEnd
+                        Layout.fillWidth:   true
+                        visible:            _missionItem.gimbalLevelAtEnd.rawValue
+                    }
+                }
+
                 QGCButton {
                     Layout.alignment:   Qt.AlignHCenter
                     text:               qsTr("Rotate Entry Point")
@@ -140,7 +186,7 @@ Rectangle {
             // Camera Tab
             CameraCalcCamera {
                 Layout.fillWidth:   true
-                visible:            tabBar.currentIndex === 1
+                visible:            tabBar.currentIndex === _cameraTabIndex
                 cameraCalc:         _missionItem.cameraCalc
             }
 

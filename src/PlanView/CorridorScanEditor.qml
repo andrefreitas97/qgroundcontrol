@@ -19,6 +19,7 @@ TransectStyleComplexItemEditor {
     transectValuesHeaderName:       qsTr("Corridor")
     transectValuesComponent:        _transectValuesComponent
     presetsTransectValuesComponent: _transectValuesComponent
+    cameraTabFirst:                 true    // Corridor Scan: select the camera first, then the corridor settings
 
     // The following properties must be available up the hierarchy chain
     //  property real   availableWidth    ///< Width for control

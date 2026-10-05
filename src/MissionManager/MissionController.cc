@@ -2025,6 +2025,7 @@ void MissionController::_managerVehicleChanged(Vehicle* managerVehicle)
     connect(_managerVehicle, &Vehicle::defaultCruiseSpeedChanged,       this, &MissionController::_recalcMissionFlightStatusSignal, Qt::QueuedConnection);
     connect(_managerVehicle, &Vehicle::defaultHoverSpeedChanged,        this, &MissionController::_recalcMissionFlightStatusSignal, Qt::QueuedConnection);
     connect(_managerVehicle, &Vehicle::vehicleTypeChanged,              this, &MissionController::complexMissionItemNamesChanged);
+    connect(_managerVehicle, &Vehicle::firmwareTypeChanged,             this, &MissionController::complexMissionItemNamesChanged);
 
     emit complexMissionItemNamesChanged();
     emit resumeMissionIndexChanged();
@@ -2259,7 +2260,8 @@ QStringList MissionController::complexMissionItemNames(void) const
 
     complexItems.append(SurveyComplexItem::name);
     complexItems.append(CorridorScanComplexItem::name);
-    if (_controllerVehicle->multiRotor() || _controllerVehicle->vtol()) {
+    // Structure Scan uses MAV_CMD_DO_SET_ROI_WPNEXT_OFFSET which ArduPilot (4.6/4.7) rejects on upload, so hide it for ArduPilot
+    if ((_controllerVehicle->multiRotor() || _controllerVehicle->vtol()) && !_controllerVehicle->apmFirmware()) {
         complexItems.append(StructureScanComplexItem::name);
     }
 

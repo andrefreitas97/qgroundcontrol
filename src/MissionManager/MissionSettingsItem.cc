@@ -46,6 +46,13 @@ MissionSettingsItem::MissionSettingsItem(PlanMasterController* masterController,
     _cameraSection.setAvailable(true);
     _speedSection.setAvailable(true);
 
+    // New plans in the Plan view start with Flight speed checked (DO_CHANGE_SPEED at mission start).
+    // Loaded plans/vehicle missions are reset to what they actually contain in scanForMissionSettings.
+    if (!flyView) {
+        _speedSection.setSpecifyFlightSpeed(true);
+        _speedSection.setDirty(false);
+    }
+
     connect(this,               &MissionSettingsItem::specifyMissionFlightSpeedChanged, this, &MissionSettingsItem::_setDirtyAndUpdateLastSequenceNumber);
     connect(&_cameraSection,    &CameraSection::itemCountChanged,                       this, &MissionSettingsItem::_setDirtyAndUpdateLastSequenceNumber);
     connect(&_speedSection,     &CameraSection::itemCountChanged,                       this, &MissionSettingsItem::_setDirtyAndUpdateLastSequenceNumber);
@@ -167,6 +174,12 @@ bool MissionSettingsItem::scanForMissionSettings(QmlObjectListModel* visualItems
     bool foundCameraSection = false;
 
     qCDebug(MissionSettingsItemLog) << "MissionSettingsItem::scanForMissionSettings count:scanIndex" << visualItems->count() << scanIndex;
+
+    // A loaded mission only has a flight speed if it contains the speed command, so clear the
+    // new-plan default before scanning. An empty mission keeps the default.
+    if (scanIndex < visualItems->count()) {
+        _speedSection.setSpecifyFlightSpeed(false);
+    }
 
     // Scan through the initial mission items for possible mission settings
     foundCameraSection = _cameraSection.scanForSection(visualItems, scanIndex);

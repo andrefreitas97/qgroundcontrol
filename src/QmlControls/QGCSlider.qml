@@ -23,6 +23,8 @@ Slider {
     property bool zeroCentered: false
     property bool displayValue: false
     property bool indicatorBarVisible: true
+    // Diameter of the slider handle. Defaults to the slider height (large touch target on mobile).
+    property real handleSize: implicitHeight
 
     style: SliderStyle {
         groove: Item {
@@ -69,7 +71,7 @@ Slider {
             implicitHeight: _radius * 2
             radius:         _radius
 
-            property real _radius: Math.round(_root.implicitHeight / 2)
+            property real _radius: Math.round(_root.handleSize / 2)
 
             Label {
                 text:               _root.value.toFixed( _root.maximumValue <= 1 ? 1 : 0)

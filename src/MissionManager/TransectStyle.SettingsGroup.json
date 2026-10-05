@@ -65,6 +65,40 @@
     "min":              0,
     "units":            "m/s",
     "default":     0
+},
+{
+    "name":             "GimbalAutoPitch",
+    "shortDesc": "SIYI ZT6/A8 mini: point the gimbal to the specified pitch at the start of the pattern.",
+    "type":             "bool",
+    "default":     true
+},
+{
+    "name":             "GimbalPitch",
+    "shortDesc": "SIYI ZT6/A8 mini: gimbal pitch during the pattern. -90 is straight down.",
+    "type":             "double",
+    "units":            "gimbal-degrees",
+    "min":              -90,
+    "max":              0,
+    "increment":        5,
+    "decimalPlaces":    0,
+    "default":     -90
+},
+{
+    "name":             "GimbalLevelAtEnd",
+    "shortDesc": "SIYI ZT6/A8 mini: set the gimbal pitch after the last point of the pattern.",
+    "type":             "bool",
+    "default":     true
+},
+{
+    "name":             "GimbalPitchAtEnd",
+    "shortDesc": "SIYI ZT6/A8 mini: gimbal pitch after the pattern. 0 is level (forward).",
+    "type":             "double",
+    "units":            "gimbal-degrees",
+    "min":              -90,
+    "max":              0,
+    "increment":        5,
+    "decimalPlaces":    0,
+    "default":     0
 }
 ]
 }

@@ -33,6 +33,10 @@ const char* TransectStyleComplexItem::refly90DegreesName                    = "R
 const char* TransectStyleComplexItem::terrainAdjustToleranceName            = "TerrainAdjustTolerance";
 const char* TransectStyleComplexItem::terrainAdjustMaxClimbRateName         = "TerrainAdjustMaxClimbRate";
 const char* TransectStyleComplexItem::terrainAdjustMaxDescentRateName       = "TerrainAdjustMaxDescentRate";
+const char* TransectStyleComplexItem::gimbalAutoPitchName                   = "GimbalAutoPitch";
+const char* TransectStyleComplexItem::gimbalPitchName                       = "GimbalPitch";
+const char* TransectStyleComplexItem::gimbalLevelAtEndName                  = "GimbalLevelAtEnd";
+const char* TransectStyleComplexItem::gimbalPitchAtEndName                  = "GimbalPitchAtEnd";
 
 const char* TransectStyleComplexItem::_jsonTransectStyleComplexItemKey      = "TransectStyleComplexItem";
 const char* TransectStyleComplexItem::_jsonCameraCalcKey                    = "CameraCalc";
@@ -54,6 +58,10 @@ TransectStyleComplexItem::TransectStyleComplexItem(PlanMasterController* masterC
     , _terrainAdjustToleranceFact       (settingsGroup, _metaDataMap[terrainAdjustToleranceName])
     , _terrainAdjustMaxClimbRateFact    (settingsGroup, _metaDataMap[terrainAdjustMaxClimbRateName])
     , _terrainAdjustMaxDescentRateFact  (settingsGroup, _metaDataMap[terrainAdjustMaxDescentRateName])
+    , _gimbalAutoPitchFact              (settingsGroup, _metaDataMap[gimbalAutoPitchName])
+    , _gimbalPitchFact                  (settingsGroup, _metaDataMap[gimbalPitchName])
+    , _gimbalLevelAtEndFact             (settingsGroup, _metaDataMap[gimbalLevelAtEndName])
+    , _gimbalPitchAtEndFact             (settingsGroup, _metaDataMap[gimbalPitchAtEndName])
 {
     _terrainPolyPathQueryTimer.setInterval(qgcApp()->runningUnitTests() ? 10 : _terrainQueryTimeoutMsecs);
     _terrainPolyPathQueryTimer.setSingleShot(true);
@@ -114,6 +122,17 @@ TransectStyleComplexItem::TransectStyleComplexItem(PlanMasterController* masterC
 
     connect(&_hoverAndCaptureFact,                      &Fact::rawValueChanged,         this, &TransectStyleComplexItem::_handleHoverAndCaptureEnabled);
 
+    // Gimbal settings add/change mission items so the mission must be rebuilt (also updates sequence numbers)
+    connect(&_gimbalAutoPitchFact,                      &Fact::valueChanged,            this, &TransectStyleComplexItem::_rebuildTransects);
+    connect(&_gimbalPitchFact,                          &Fact::valueChanged,            this, &TransectStyleComplexItem::_rebuildTransects);
+    connect(&_gimbalLevelAtEndFact,                     &Fact::valueChanged,            this, &TransectStyleComplexItem::_rebuildTransects);
+    connect(&_gimbalPitchAtEndFact,                     &Fact::valueChanged,            this, &TransectStyleComplexItem::_rebuildTransects);
+    connect(&_cameraCalc,                               &CameraCalc::isSiyiGimbalChanged, this, &TransectStyleComplexItem::_rebuildTransects);
+    connect(&_gimbalAutoPitchFact,                      &Fact::valueChanged,            this, &TransectStyleComplexItem::_setDirty);
+    connect(&_gimbalPitchFact,                          &Fact::valueChanged,            this, &TransectStyleComplexItem::_setDirty);
+    connect(&_gimbalLevelAtEndFact,                     &Fact::valueChanged,            this, &TransectStyleComplexItem::_setDirty);
+    connect(&_gimbalPitchAtEndFact,                     &Fact::valueChanged,            this, &TransectStyleComplexItem::_setDirty);
+
     connect(this,                                       &TransectStyleComplexItem::visualTransectPointsChanged, this, &TransectStyleComplexItem::complexDistanceChanged);
     connect(this,                                       &TransectStyleComplexItem::visualTransectPointsChanged, this, &TransectStyleComplexItem::greatestDistanceToChanged);
     connect(this,                                       &TransectStyleComplexItem::wizardModeChanged,           this, &TransectStyleComplexItem::readyForSaveStateChanged);
@@ -153,6 +172,10 @@ void TransectStyleComplexItem::_save(QJsonObject& complexObject)
     innerObject[cameraTriggerInTurnAroundName] =    _cameraTriggerInTurnAroundFact.rawValue().toBool();
     innerObject[hoverAndCaptureName] =              _hoverAndCaptureFact.rawValue().toBool();
     innerObject[refly90DegreesName] =               _refly90DegreesFact.rawValue().toBool();
+    innerObject[gimbalAutoPitchName] =              _gimbalAutoPitchFact.rawValue().toBool();
+    innerObject[gimbalPitchName] =                  _gimbalPitchFact.rawValue().toDouble();
+    innerObject[gimbalLevelAtEndName] =             _gimbalLevelAtEndFact.rawValue().toBool();
+    innerObject[gimbalPitchAtEndName] =             _gimbalPitchAtEndFact.rawValue().toDouble();
     innerObject[_jsonCameraShotsKey] =              _cameraShots;
 
     if (_cameraCalc.distanceMode() == QGroundControlQmlGlobal::AltitudeModeCalcAboveTerrain) {
@@ -282,6 +305,19 @@ bool TransectStyleComplexItem::_load(const QJsonObject& complexObject, bool forP
     _cameraTriggerInTurnAroundFact.setRawValue  (innerObject[cameraTriggerInTurnAroundName].toBool());
     _hoverAndCaptureFact.setRawValue            (innerObject[hoverAndCaptureName].toBool());
     _refly90DegreesFact.setRawValue             (innerObject[refly90DegreesName].toBool());
+
+    // Gimbal settings are optional: plans saved before this feature have no gimbal commands.
+    // Earlier test builds saved them at the top level of Survey items (lower camel case keys), so fall back to those.
+    auto gimbalValue = [&innerObject, &complexObject](const char* name, const char* oldKey, const QJsonValue& defaultValue) -> QJsonValue {
+        if (innerObject.contains(name)) {
+            return innerObject.value(name);
+        }
+        return complexObject.contains(oldKey) ? complexObject.value(oldKey) : defaultValue;
+    };
+    _gimbalAutoPitchFact.setRawValue            (gimbalValue(gimbalAutoPitchName,   "gimbalAutoPitch",  false).toBool());
+    _gimbalPitchFact.setRawValue                (gimbalValue(gimbalPitchName,       "gimbalPitch",      -90).toDouble());
+    _gimbalLevelAtEndFact.setRawValue           (gimbalValue(gimbalLevelAtEndName,  "gimbalLevelAtEnd", false).toBool());
+    _gimbalPitchAtEndFact.setRawValue           (gimbalValue(gimbalPitchAtEndName,  "gimbalPitchAtEnd", 0).toDouble());
 
     // These two keys where not included in initial implementation so they are optional. Without them the values will be
     // incorrect when loaded though.
@@ -1046,7 +1082,7 @@ int TransectStyleComplexItem::lastSequenceNumber(void) const
         // Polygon has not yet been set so we just return back a one item complex item for now
         return _sequenceNumber;
     } else if (_rgFlightPathCoordInfo.count()) {
-        int                         itemCount   = 0;
+        int                         itemCount   = (_addGimbalPitchAtStart() ? 1 : 0) + (_addGimbalLevelAtEnd() ? 1 : 0);   // Gimbal pitch/level commands
         BuildMissionItemsState_t    buildState  = _buildMissionItemsState();
 
         // Important Note: This code should match the logic in _buildAndAppendMissionItems
@@ -1101,7 +1137,7 @@ int TransectStyleComplexItem::lastSequenceNumber(void) const
     } else {
         // We can end up hear if we are follow terrain and the flight path isn't ready yet. So we just return an inaccurate number until
         // we know the real one.
-        int itemCount = 0;
+        int itemCount = (_addGimbalPitchAtStart() ? 1 : 0) + (_addGimbalLevelAtEnd() ? 1 : 0);   // Gimbal pitch/level commands
 
         for (const QList<CoordInfo_t>& rgCoordInfo: _transects) {
             itemCount += rgCoordInfo.count();
@@ -1153,6 +1189,42 @@ void TransectStyleComplexItem::_appendWaypoint(QList<MissionItem*>& items, QObje
                                         altitude,
                                         true,                                        // autoContinue
                                         false,                                       // isCurrentItem
+                                        missionItemParent);
+    items.append(item);
+}
+
+bool TransectStyleComplexItem::_addGimbalPitchAtStart(void) const
+{
+    return _cameraCalc.isSiyiGimbal() && _gimbalAutoPitchFact.rawValue().toBool();
+}
+
+bool TransectStyleComplexItem::_addGimbalLevelAtEnd(void) const
+{
+    return _cameraCalc.isSiyiGimbal() && _gimbalLevelAtEndFact.rawValue().toBool();
+}
+
+double TransectStyleComplexItem::_gimbalPitchAtStart(void) const
+{
+    return _gimbalPitchFact.rawValue().toDouble();
+}
+
+double TransectStyleComplexItem::_gimbalPitchAtEnd(void) const
+{
+    return _gimbalPitchAtEndFact.rawValue().toDouble();
+}
+
+void TransectStyleComplexItem::_appendGimbalPitch(QList<MissionItem*>& items, QObject* missionItemParent, int& seqNum, double pitch)
+{
+    MissionItem* item = new MissionItem(seqNum++,
+                                        MAV_CMD_DO_MOUNT_CONTROL,
+                                        MAV_FRAME_MISSION,
+                                        pitch,                                  // Gimbal pitch (deg, -90 = straight down)
+                                        0,                                      // Gimbal roll
+                                        0,                                      // Gimbal yaw (relative to vehicle)
+                                        0, 0, 0,                                // param 4-6 not used
+                                        MAV_MOUNT_MODE_MAVLINK_TARGETING,
+                                        true,                                   // autoContinue
+                                        false,                                  // isCurrentItem
                                         missionItemParent);
     items.append(item);
 }
@@ -1256,6 +1328,11 @@ void TransectStyleComplexItem::_buildAndAppendMissionItems(QList<MissionItem*>& 
         break;
     }
 
+    // Point the gimbal before flying to the first survey point. lastSequenceNumber() must account for this item.
+    if (_addGimbalPitchAtStart()) {
+        _appendGimbalPitch(items, missionItemParent, seqNum, _gimbalPitchAtStart());
+    }
+
     // Note: The code below is written to be understable as opposed to being compact and/or remove all duplicate code
     for (int coordIndex=0; coordIndex<_rgFlightPathCoordInfo.count(); coordIndex++) {
         const CoordInfo_t& coordInfo = _rgFlightPathCoordInfo[coordIndex];
@@ -1311,6 +1388,12 @@ void TransectStyleComplexItem::_buildAndAppendMissionItems(QList<MissionItem*>& 
             }
             break;
         }
+    }
+
+    // Set the gimbal pitch after the last survey point. Do commands execute once the preceding waypoint is reached,
+    // so this runs after the last transect is complete. lastSequenceNumber() must account for this item.
+    if (_addGimbalLevelAtEnd()) {
+        _appendGimbalPitch(items, missionItemParent, seqNum, _gimbalPitchAtEnd());
     }
 }
 

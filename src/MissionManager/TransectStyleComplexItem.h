@@ -46,6 +46,12 @@ public:
     Q_PROPERTY(Fact*            terrainAdjustMaxDescentRate READ terrainAdjustMaxDescentRate                        CONSTANT)
     Q_PROPERTY(Fact*            terrainAdjustMaxClimbRate   READ terrainAdjustMaxClimbRate                          CONSTANT)
 
+    // SIYI ZT6/A8 mini only (see CameraCalc::isSiyiGimbal): gimbal pitch commands at the start/end of the pattern
+    Q_PROPERTY(Fact*            gimbalAutoPitch             READ gimbalAutoPitch                                    CONSTANT)   ///< Add gimbal pitch command at start
+    Q_PROPERTY(Fact*            gimbalPitch                 READ gimbalPitch                                        CONSTANT)   ///< Gimbal pitch at start
+    Q_PROPERTY(Fact*            gimbalLevelAtEnd            READ gimbalLevelAtEnd                                   CONSTANT)   ///< Add gimbal pitch command at end
+    Q_PROPERTY(Fact*            gimbalPitchAtEnd            READ gimbalPitchAtEnd                                   CONSTANT)   ///< Gimbal pitch at end
+
     QGCMapPolygon*  surveyAreaPolygon   (void) { return &_surveyAreaPolygon; }
     CameraCalc*     cameraCalc          (void) { return &_cameraCalc; }
     QVariantList    visualTransectPoints(void) { return _visualTransectPoints; }
@@ -57,6 +63,10 @@ public:
     Fact* terrainAdjustTolerance        (void) { return &_terrainAdjustToleranceFact; }
     Fact* terrainAdjustMaxDescentRate   (void) { return &_terrainAdjustMaxDescentRateFact; }
     Fact* terrainAdjustMaxClimbRate     (void) { return &_terrainAdjustMaxClimbRateFact; }
+    Fact* gimbalAutoPitch               (void) { return &_gimbalAutoPitchFact; }
+    Fact* gimbalPitch                   (void) { return &_gimbalPitchFact; }
+    Fact* gimbalLevelAtEnd              (void) { return &_gimbalLevelAtEndFact; }
+    Fact* gimbalPitchAtEnd              (void) { return &_gimbalPitchAtEndFact; }
 
     const Fact* hoverAndCapture         (void) const { return &_hoverAndCaptureFact; }
 
@@ -118,6 +128,10 @@ public:
     static const char* terrainAdjustToleranceName;
     static const char* terrainAdjustMaxClimbRateName;
     static const char* terrainAdjustMaxDescentRateName;
+    static const char* gimbalAutoPitchName;
+    static const char* gimbalPitchName;
+    static const char* gimbalLevelAtEndName;
+    static const char* gimbalPitchAtEndName;
 
 signals:
     void cameraShotsChanged             (void);
@@ -137,6 +151,13 @@ protected slots:
 protected:
     virtual void _rebuildTransectsPhase1    (void) = 0; ///< Rebuilds the _transects array
     virtual void _recalcCameraShots         (void) = 0;
+
+    // MAV_CMD_DO_MOUNT_CONTROL gimbal pitch commands at the start/end of the pattern (SIYI ZT6/A8 mini only)
+    bool    _addGimbalPitchAtStart          (void) const;
+    bool    _addGimbalLevelAtEnd            (void) const;
+    double  _gimbalPitchAtStart             (void) const;
+    double  _gimbalPitchAtEnd               (void) const;
+    void    _appendGimbalPitch              (QList<MissionItem*>& items, QObject* missionItemParent, int& seqNum, double pitch);
 
     void    _save                           (QJsonObject& saveObject);
     bool    _load                           (const QJsonObject& complexObject, bool forPresets, QString& errorString);
@@ -201,6 +222,10 @@ protected:
     SettingsFact _terrainAdjustToleranceFact;
     SettingsFact _terrainAdjustMaxClimbRateFact;
     SettingsFact _terrainAdjustMaxDescentRateFact;
+    SettingsFact _gimbalAutoPitchFact;
+    SettingsFact _gimbalPitchFact;
+    SettingsFact _gimbalLevelAtEndFact;
+    SettingsFact _gimbalPitchAtEndFact;
 
     static const char* _jsonCameraCalcKey;
     static const char* _jsonTransectStyleComplexItemKey;

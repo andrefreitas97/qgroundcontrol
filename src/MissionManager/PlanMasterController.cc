@@ -75,6 +75,7 @@ void PlanMasterController::_commonInit(void)
 
     // Offline vehicle can change firmware/vehicle type
     connect(_controllerVehicle,     &Vehicle::vehicleTypeChanged,                   this, &PlanMasterController::_updatePlanCreatorsList);
+    connect(_controllerVehicle,     &Vehicle::firmwareTypeChanged,                  this, &PlanMasterController::_updatePlanCreatorsList);
 }
 
 
@@ -624,7 +625,8 @@ void PlanMasterController::_updatePlanCreatorsList(void)
             emit planCreatorsChanged(_planCreators);
         }
 
-        if (_managerVehicle->fixedWing()) {
+        // Structure Scan is not offered for fixed wing, or for ArduPilot (it rejects MAV_CMD_DO_SET_ROI_WPNEXT_OFFSET)
+        if (_managerVehicle->fixedWing() || _managerVehicle->apmFirmware()) {
             if (_planCreators->count() == 4) {
                 _planCreators->removeAt(_planCreators->count() - 1);
             }
