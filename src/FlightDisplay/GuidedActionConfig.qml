@@ -20,7 +20,7 @@ ToolStripAction {
 
     text:       "Config"
     iconSource: "/res/config.svg"
-    visible:     activeVehicle
+    visible:     activeVehicle && _vehiclebravo
     enabled:    _guidedController.showConfig
 
     onTriggered: {
