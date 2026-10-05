@@ -121,6 +121,8 @@ Rectangle {
     property string _celeraPolParam:        "CELERA_POL"
     property string _celeraTriggerParam:    "CELERA_TRIGGER"
     property string _celeraShotsParam:      "CELERA_SHOTS"
+    property string _celeraRecParam:        "CELERA_REC"
+    property string _celeraRecAckParam:     "CELERA_RECACK"
 
     property int    _celeraTriggerMax:      65535
 
@@ -150,9 +152,22 @@ Rectangle {
     property var    _celeraPolFact:         _celeraParamsReady ? _lookupCeleraFact(_celeraPolParam)     : null
     property var    _celeraTriggerFact:     _celeraParamsReady ? _lookupCeleraFact(_celeraTriggerParam) : null
     property var    _celeraShotsFact:       _celeraParamsReady ? _lookupCeleraFact(_celeraShotsParam)   : null
+    property var    _celeraRecFact:         _celeraParamsReady ? _lookupCeleraFact(_celeraRecParam)     : null
+    property var    _celeraRecAckFact:      _celeraParamsReady ? _lookupCeleraFact(_celeraRecAckParam)  : null
 
     property int    _celeraRequested:       _celeraTriggerFact ? Math.round(_celeraTriggerFact.rawValue) : 0
     property int    _celeraConfirmed:       _celeraShotsFact   ? Math.round(_celeraShotsFact.rawValue)   : 0
+
+    // Recording is a state, not an event, so unlike the photo trigger it is a
+    // plain flag: CELERA_REC is what the operator asked for (QGC writes it),
+    // CELERA_RECACK is what the companion computer is actually doing (only it
+    // writes that). One writer each. Pressing Record twice is harmless.
+    property bool   _celeraRecWanted:       _celeraRecFact    ? Math.round(_celeraRecFact.rawValue)    === 1 : false
+    property bool   _celeraRecActive:       _celeraRecAckFact ? Math.round(_celeraRecAckFact.rawValue) === 1 : false
+
+    // The Pi needs a moment to start or stop ffmpeg. Only call the two out of
+    // step once the grace period has passed.
+    property bool   _celeraRecLate:         !celeraRecGrace.running && _celeraRecAckFact && _celeraRecWanted !== _celeraRecActive
 
     // A photo legitimately takes a moment to be reported. Only call it a failure
     // once the grace period has elapsed with the counts still apart.
@@ -160,6 +175,11 @@ Rectangle {
 
     Timer {
         id:         celeraCaptureGrace
+        interval:   6000
+    }
+
+    Timer {
+        id:         celeraRecGrace
         interval:   6000
     }
 
@@ -199,6 +219,18 @@ Rectangle {
                 _celeraPolFact.rawValue = allowed[0]
             }
         }
+    }
+
+    function toggleCeleraRecording() {
+        if (!_celeraRecFact) {
+            mainWindow.showMessageDialog(qsTr("Celera"),
+                                         qsTr("The vehicle has no %1 parameter. Is the Celera Lua script running on the autopilot?").arg(_celeraRecParam))
+            return
+        }
+        // Idempotent by construction: this only ever asserts the state the
+        // operator wants, so a double press cannot leave recording half-on.
+        _celeraRecFact.rawValue = _celeraRecWanted ? 0 : 1
+        celeraRecGrace.restart()
     }
 
     function triggerCeleraPhoto() {
@@ -339,6 +371,38 @@ Rectangle {
                 visible:            _celeraShotsFact
                 text:               qsTr("%1 / %2").arg(_celeraConfirmed).arg(_celeraRequested)
                 color:              _celeraCaptureLate ? qgcPal.colorOrange : qgcPal.text
+            }
+
+            // Record / Stop. The label follows what the companion computer says
+            // it is doing, not what was asked for, so a request that never took
+            // effect cannot look like success.
+            QGCButton {
+                Layout.alignment:   Qt.AlignHCenter
+                visible:            _celeraRecFact
+                text:               _celeraRecActive ? qsTr("Stop Recording") : qsTr("Record")
+                enabled:            !_communicationLost && _initialConnectComplete
+                onClicked:          toggleCeleraRecording()
+            }
+
+            Row {
+                Layout.alignment:   Qt.AlignHCenter
+                spacing:            ScreenTools.defaultFontPixelWidth / 2
+                visible:            _celeraRecAckFact && (_celeraRecActive || _celeraRecLate)
+
+                Rectangle {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width:      ScreenTools.defaultFontPixelHeight / 2
+                    height:     width
+                    radius:     width / 2
+                    color:      _celeraRecLate ? qgcPal.colorOrange : qgcPal.colorRed
+                }
+
+                QGCLabel {
+                    font.pointSize: ScreenTools.smallFontPointSize
+                    text:           _celeraRecLate ? (_celeraRecWanted ? qsTr("starting...") : qsTr("stopping..."))
+                                                   : qsTr("REC")
+                    color:          _celeraRecLate ? qgcPal.colorOrange : qgcPal.text
+                }
             }
         }
     }
