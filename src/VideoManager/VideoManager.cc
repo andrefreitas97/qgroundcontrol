@@ -31,6 +31,7 @@
 
 #if defined(QGC_GST_STREAMING)
 #include "GStreamer.h"
+#include "GstVideoReceiver.h"
 #include "VideoSettings.h"
 #else
 #include "GLVideoItemStub.h"
@@ -102,6 +103,16 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
    connect(_videoSettings->tcpUrl(),        &Fact::rawValueChanged, this, &VideoManager::_tcpUrlChanged);
    connect(_videoSettings->aspectRatio(),   &Fact::rawValueChanged, this, &VideoManager::_aspectRatioChanged);
    connect(_videoSettings->lowLatencyMode(),&Fact::rawValueChanged, this, &VideoManager::_lowLatencyModeChanged);
+   // Sentinela: keep the forwarded video's rotation tag equal to what QGC shows, live.
+   for (Fact* f : { _videoSettings->rtspUrl(), _videoSettings->rtspUrlFPV(), _videoSettings->rtspUrlA8(),
+                    _videoSettings->rtspUrlZT6Main(), _videoSettings->rtspUrlZT6Sub(),
+                    _videoSettings->rtspUrlZIO(), _videoSettings->rtspUrlCelera(),
+                    _videoSettings->videoFlip_FPV(), _videoSettings->videoFlip_GimbalA8(),
+                    _videoSettings->videoFlip_GimbalZT6Main(), _videoSettings->videoFlip_GimbalZT6Sub(),
+                    _videoSettings->videoFlip_GimbalZIO(), _videoSettings->videoFlip_Celera() }) {
+       connect(f, &Fact::rawValueChanged, this, &VideoManager::_updateForwardRotation);
+   }
+   _updateForwardRotation();
    MultiVehicleManager *pVehicleMgr = qgcApp()->toolbox()->multiVehicleManager();
    connect(pVehicleMgr, &MultiVehicleManager::activeVehicleChanged, this, &VideoManager::_setActiveVehicle);
 
@@ -917,4 +928,29 @@ void
 VideoManager::_aspectRatioChanged()
 {
     emit aspectRatioChanged();
+}
+
+//-----------------------------------------------------------------------------
+// Sentinela: same rule as FlightDisplayViewVideo.qml (_flip): the active RTSP URL is one of the
+// camera URLs and that camera's "flip" setting is on -> QGC shows the video rotated 180 deg.
+void
+VideoManager::_updateForwardRotation()
+{
+#if defined(QGC_GST_STREAMING)
+    if (_videoSettings == nullptr) {
+        return;
+    }
+    const QString url = _videoSettings->rtspUrl()->rawValue().toString();
+    auto is = [&url](Fact* camUrl, Fact* flip) {
+        return url == camUrl->rawValue().toString() && flip->rawValue().toBool();
+    };
+    const bool flip =
+            is(_videoSettings->rtspUrlFPV(),     _videoSettings->videoFlip_FPV())
+         || is(_videoSettings->rtspUrlA8(),      _videoSettings->videoFlip_GimbalA8())
+         || is(_videoSettings->rtspUrlZT6Main(), _videoSettings->videoFlip_GimbalZT6Main())
+         || is(_videoSettings->rtspUrlZT6Sub(),  _videoSettings->videoFlip_GimbalZT6Sub())
+         || is(_videoSettings->rtspUrlZIO(),     _videoSettings->videoFlip_GimbalZIO())
+         || is(_videoSettings->rtspUrlCelera(),  _videoSettings->videoFlip_Celera());
+    GstVideoReceiver::setForwardRotated(flip);
+#endif
 }

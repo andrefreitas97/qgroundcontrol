@@ -130,7 +130,21 @@ protected:
     static GstPadProbeReturn _videoSinkProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data);
     static GstPadProbeReturn _eosProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data);
     static GstPadProbeReturn _keyframeWatch(GstPad* pad, GstPadProbeInfo* info, gpointer user_data);
+    static GstPadProbeReturn _forwardProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data);
+    static GstPadProbeReturn _forwardPtProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data);
+    void                _addForwardBranch(const gchar* encoding);
 
+    bool                _forwardAdded = false;
+    GstElement*         _forwardPay = nullptr;
+    gint                _forwardBasePt = 96;
+    gint                _forwardCurPt = -1;
+
+public:
+    // Sentinela forward: the video is shown rotated 180 deg in QGC (Video settings flip for the
+    // active camera). Tagged live on the forwarded RTP: payload type +2 (98 H.264 / 99 H.265).
+    static void setForwardRotated(bool rotated);
+
+protected:
     bool                _streaming;
     bool                _decoding;
     bool                _recording;

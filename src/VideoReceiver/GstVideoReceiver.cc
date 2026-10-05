@@ -20,8 +20,23 @@
 #include <QUrl>
 #include <QDateTime>
 #include <QSysInfo>
+#include <atomic>
 
 QGC_LOGGING_CATEGORY(VideoReceiverLog, "VideoReceiverLog")
+
+#define QGC_FWD_HOST "127.0.0.1"
+#define QGC_FWD_PORT 5601
+#define QGC_DUMMY 0
+
+static std::atomic<bool> s_forwardRotated{false};
+
+void
+GstVideoReceiver::setForwardRotated(bool rotated)
+{
+    if (s_forwardRotated.exchange(rotated) != rotated) {
+        qCWarning(VideoReceiverLog) << "Forward: rotated 180" << rotated;
+    }
+}
 
 //-----------------------------------------------------------------------------
 // Our pipeline look like this:
@@ -354,6 +369,9 @@ GstVideoReceiver::stop(void)
         _decoderValve = nullptr;
         _tee = nullptr;
         _source = nullptr;
+        _forwardAdded = false;
+        _forwardPay = nullptr;
+        _forwardCurPt = -1;
 
         _lastSourceFrameTime = 0;
 
@@ -751,6 +769,42 @@ GstVideoReceiver::_filterParserCaps(GstElement* bin, GstPad* pad, GstElement* el
 GstElement*
 GstVideoReceiver::_makeSource(const QString& uri)
 {
+#if QGC_DUMMY
+    {
+        GstElement* bin = gst_bin_new("dummysrc");
+        GstElement* src = gst_element_factory_make("videotestsrc", nullptr);
+        GstElement* conv = gst_element_factory_make("videoconvert", nullptr);
+        GstElement* enc = gst_element_factory_make("x264enc", nullptr);
+        GstElement* parse = gst_element_factory_make("h264parse", nullptr);
+        GstElement* cf = gst_element_factory_make("capsfilter", nullptr);
+        if (bin == nullptr || src == nullptr || conv == nullptr || enc == nullptr || parse == nullptr || cf == nullptr) {
+            qCCritical(VideoReceiverLog) << "dummy source element creation failed";
+            return nullptr;
+        }
+        g_object_set(src, "is-live", TRUE, "pattern", 0, nullptr);
+        g_object_set(enc, "tune", 0x00000004, "speed-preset", 1, "key-int-max", 30, "bitrate", 4000, nullptr);
+        GstCaps* outcaps = gst_caps_from_string("video/x-h264,stream-format=byte-stream,alignment=au");
+        g_object_set(cf, "caps", outcaps, nullptr);
+        gst_caps_unref(outcaps);
+        GstCaps* caps = gst_caps_from_string("video/x-raw,format=I420,width=1280,height=720,framerate=30/1");
+        gst_bin_add_many(GST_BIN(bin), src, conv, enc, parse, cf, nullptr);
+        if (!gst_element_link_filtered(src, conv, caps)) {
+            qCCritical(VideoReceiverLog) << "dummy link src->conv failed";
+            gst_caps_unref(caps);
+            return nullptr;
+        }
+        gst_caps_unref(caps);
+        if (!gst_element_link_many(conv, enc, parse, cf, nullptr)) {
+            qCCritical(VideoReceiverLog) << "dummy link conv->cf failed";
+            return nullptr;
+        }
+        GstPad* srcpad = gst_element_get_static_pad(cf, "src");
+        gst_element_add_pad(bin, gst_ghost_pad_new("src", srcpad));
+        gst_object_unref(srcpad);
+        return bin;
+    }
+#endif
+
     if (uri.isEmpty()) {
         qCCritical(VideoReceiverLog) << "Failed because URI is not specified";
         return nullptr;
@@ -1032,6 +1086,8 @@ GstVideoReceiver::_onNewSourcePad(GstPad* pad)
     }
 
     gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM, _eosProbe, this, nullptr);
+
+    gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, _forwardProbe, this, nullptr);
 
     if (_videoSink == nullptr) {
         return;
@@ -1585,6 +1641,113 @@ GstVideoReceiver::_eosProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_da
     }
 
     return GST_PAD_PROBE_OK;
+}
+
+GstPadProbeReturn
+GstVideoReceiver::_forwardProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data)
+{
+    if (info == nullptr || user_data == nullptr) {
+        return GST_PAD_PROBE_OK;
+    }
+
+    GstCaps* caps = gst_pad_get_current_caps(pad);
+
+    if (caps == nullptr) {
+        return GST_PAD_PROBE_OK;
+    }
+
+    const gchar* name = nullptr;
+    if (gst_caps_get_size(caps) > 0) {
+        name = gst_structure_get_name(gst_caps_get_structure(caps, 0));
+    }
+
+    GstVideoReceiver* pThis = static_cast<GstVideoReceiver*>(user_data);
+    pThis->_addForwardBranch(name);
+
+    gst_caps_unref(caps);
+
+    return GST_PAD_PROBE_REMOVE;
+}
+
+GstPadProbeReturn
+GstVideoReceiver::_forwardPtProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data)
+{
+    Q_UNUSED(pad)
+    Q_UNUSED(info)
+    GstVideoReceiver* pThis = static_cast<GstVideoReceiver*>(user_data);
+    if (pThis == nullptr || pThis->_forwardPay == nullptr) {
+        return GST_PAD_PROBE_OK;
+    }
+    gint pt = pThis->_forwardBasePt + (s_forwardRotated.load() ? 2 : 0);
+    if (pt != pThis->_forwardCurPt) {
+        g_object_set(pThis->_forwardPay, "pt", pt, nullptr);
+        pThis->_forwardCurPt = pt;
+    }
+    return GST_PAD_PROBE_OK;
+}
+
+void
+GstVideoReceiver::_addForwardBranch(const gchar* encoding)
+{
+    if (_forwardAdded || encoding == nullptr || _pipeline == nullptr || _tee == nullptr) {
+        return;
+    }
+
+    const gchar* payName = nullptr;
+    gint payType = 96;
+    if (g_str_has_prefix(encoding, "video/x-h264")) {
+        payName = "rtph264pay";
+        payType = 96;
+    } else if (g_str_has_prefix(encoding, "video/x-h265")) {
+        payName = "rtph265pay";
+        payType = 97;
+    } else {
+        qCDebug(VideoReceiverLog) << "Forward: unsupported encoding" << encoding;
+        return;
+    }
+
+    GstElement* q = gst_element_factory_make("queue", nullptr);
+    GstElement* pay = gst_element_factory_make(payName, nullptr);
+    GstElement* sink = gst_element_factory_make("udpsink", nullptr);
+
+    if (q == nullptr || pay == nullptr || sink == nullptr) {
+        qCWarning(VideoReceiverLog) << "Forward: element creation failed";
+        if (q != nullptr) gst_object_unref(q);
+        if (pay != nullptr) gst_object_unref(pay);
+        if (sink != nullptr) gst_object_unref(sink);
+        return;
+    }
+
+    _forwardBasePt = payType;
+    _forwardCurPt = payType + (s_forwardRotated.load() ? 2 : 0);
+    g_object_set(pay, "config-interval", 1, "pt", _forwardCurPt, nullptr);
+    g_object_set(sink, "host", QGC_FWD_HOST, "port", QGC_FWD_PORT, "sync", FALSE, "async", FALSE, nullptr);
+
+    gst_bin_add_many(GST_BIN(_pipeline), q, pay, sink, nullptr);
+
+    if (!gst_element_link_many(_tee, q, pay, sink, nullptr)) {
+        qCWarning(VideoReceiverLog) << "Forward: link failed for" << encoding;
+        gst_element_set_state(q, GST_STATE_NULL);
+        gst_element_set_state(pay, GST_STATE_NULL);
+        gst_element_set_state(sink, GST_STATE_NULL);
+        gst_bin_remove_many(GST_BIN(_pipeline), q, pay, sink, nullptr);
+        return;
+    }
+
+    gst_element_sync_state_with_parent(q);
+    gst_element_sync_state_with_parent(pay);
+    gst_element_sync_state_with_parent(sink);
+
+    // Live rotation tag: checked on every buffer entering the payloader.
+    _forwardPay = pay;
+    GstPad* paySink = gst_element_get_static_pad(pay, "sink");
+    if (paySink != nullptr) {
+        gst_pad_add_probe(paySink, GST_PAD_PROBE_TYPE_BUFFER, _forwardPtProbe, this, nullptr);
+        gst_object_unref(paySink);
+    }
+
+    _forwardAdded = true;
+    qCWarning(VideoReceiverLog) << "Forward: streaming" << encoding << "to" << QGC_FWD_HOST << QGC_FWD_PORT;
 }
 
 GstPadProbeReturn
