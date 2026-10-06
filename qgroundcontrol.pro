@@ -251,6 +251,7 @@ QT += \
     quick \
     quickcontrols2 \
     quickwidgets \
+    websockets \
     sql \
     svg \
     widgets \

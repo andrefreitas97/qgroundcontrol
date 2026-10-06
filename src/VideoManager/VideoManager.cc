@@ -100,6 +100,7 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
    connect(_videoSettings->videoSource(),   &Fact::rawValueChanged, this, &VideoManager::_videoSourceChanged);
    connect(_videoSettings->udpPort(),       &Fact::rawValueChanged, this, &VideoManager::_udpPortChanged);
    connect(_videoSettings->rtspUrl(),       &Fact::rawValueChanged, this, &VideoManager::_rtspUrlChanged);
+   connect(_videoSettings->piWsUrl(),       &Fact::rawValueChanged, this, [this]() { _restartVideo(0); });
    connect(_videoSettings->tcpUrl(),        &Fact::rawValueChanged, this, &VideoManager::_tcpUrlChanged);
    connect(_videoSettings->aspectRatio(),   &Fact::rawValueChanged, this, &VideoManager::_aspectRatioChanged);
    connect(_videoSettings->lowLatencyMode(),&Fact::rawValueChanged, this, &VideoManager::_lowLatencyModeChanged);
@@ -466,6 +467,9 @@ bool
 VideoManager::autoStreamConfigured()
 {
 #if defined(QGC_GST_STREAMING)
+    if (_videoSettings->videoSource()->rawValue().toString() == VideoSettings::videoSourcePi) {
+        return false;
+    }
     if(_activeVehicle && _activeVehicle->cameraManager()) {
         QGCVideoStreamInfo* pInfo = _activeVehicle->cameraManager()->currentStreamInstance();
         if(pInfo) {
@@ -571,6 +575,7 @@ VideoManager::isGStreamer()
     return videoSource == VideoSettings::videoSourceUDPH264 ||
             videoSource == VideoSettings::videoSourceUDPH265 ||
             videoSource == VideoSettings::videoSourceRTSP ||
+            videoSource == VideoSettings::videoSourcePi ||
             videoSource == VideoSettings::videoSourceTCP ||
             videoSource == VideoSettings::videoSourceMPEGTS ||
             videoSource == VideoSettings::videoSource3DRSolo ||
@@ -676,6 +681,29 @@ VideoManager::_updateSettings(unsigned id)
 
     _lowLatencyStreaming[id] = lowLatencyStreaming;
 
+    QString source = _videoSettings->videoSource()->rawValue().toString();
+    if (id == 0 && source == VideoSettings::videoSourcePi) {
+        QString address = _videoSettings->piWsUrl()->rawValue().toString().trimmed();
+        if (!address.isEmpty()) {
+            if (!address.contains("://")) {
+                address.prepend("wss://");
+            }
+            QUrl url(address);
+            if (url.scheme() == "https" || url.scheme() == "http" || url.scheme() == "ws") {
+                url.setScheme("wss");
+            }
+            if (url.port() < 0) {
+                url.setPort(8091);
+            }
+            if (url.path().isEmpty() || url.path() == "/") {
+                url.setPath("/ws");
+            }
+            address = url.toString();
+        }
+        settingsChanged |= _updateVideoUri(0, address);
+        return settingsChanged;
+    }
+
     //-- Auto discovery
 
     if(_activeVehicle && _activeVehicle->cameraManager()) {
@@ -737,7 +765,6 @@ VideoManager::_updateSettings(unsigned id)
             return settingsChanged;
         }
     }
-    QString source = _videoSettings->videoSource()->rawValue().toString();
     if (source == VideoSettings::videoSourceUDPH264)
         settingsChanged |= _updateVideoUri(0, QStringLiteral("udp://0.0.0.0:%1").arg(_videoSettings->udpPort()->rawValue().toInt()));
     else if (source == VideoSettings::videoSourceUDPH265)

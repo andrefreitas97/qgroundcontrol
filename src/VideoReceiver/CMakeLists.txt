@@ -24,6 +24,7 @@ target_link_libraries(VideoReceiver
         Qt5::Multimedia
         Qt5::OpenGL
         Qt5::Quick
+        Qt5::WebSockets
         ${EXTRA_LIBRARIES}
         Settings
 )

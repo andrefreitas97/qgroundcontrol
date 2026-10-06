@@ -20,6 +20,10 @@
 #include <QUrl>
 #include <QDateTime>
 #include <QSysInfo>
+#include <QWebSocket>
+#include <QSslError>
+#include <QTimer>
+#include <gst/app/gstappsrc.h>
 #include <atomic>
 
 QGC_LOGGING_CATEGORY(VideoReceiverLog, "VideoReceiverLog")
@@ -29,6 +33,86 @@ QGC_LOGGING_CATEGORY(VideoReceiverLog, "VideoReceiverLog")
 #define QGC_DUMMY 0
 
 static std::atomic<bool> s_forwardRotated{false};
+
+class PiWebSocketClient : public QThread
+{
+public:
+    PiWebSocketClient(const QString& uri, GstElement* source)
+        : _uri(uri), _source(GST_APP_SRC(gst_object_ref(source))) {}
+
+    ~PiWebSocketClient() override
+    {
+        requestInterruption();
+        quit();
+        wait();
+        gst_object_unref(_source);
+    }
+
+protected:
+    void run() override
+    {
+        QWebSocket socket;
+        QTimer retry;
+        retry.setInterval(1000);
+        bool waitingForKey = true;
+
+        QObject::connect(&socket, &QWebSocket::sslErrors, &socket, [&socket](const QList<QSslError>& errors) {
+            bool expected = !errors.isEmpty();
+            for (const QSslError& error : errors) {
+                if (error.error() != QSslError::SelfSignedCertificate && error.error() != QSslError::HostNameMismatch) {
+                    expected = false;
+                    break;
+                }
+            }
+            if (expected) {
+                socket.ignoreSslErrors(errors);
+            }
+        });
+
+        QObject::connect(&socket, &QWebSocket::binaryMessageReceived, &socket,
+                         [this, &waitingForKey](const QByteArray& message) {
+            if (message.size() <= 9 || isInterruptionRequested()) {
+                return;
+            }
+            const bool key = message.at(0) == 1;
+            if (gst_app_src_get_current_level_bytes(_source) > 512 * 1024) {
+                waitingForKey = true;
+                return;
+            }
+            if (waitingForKey && !key) {
+                return;
+            }
+
+            GstBuffer* buffer = gst_buffer_new_allocate(nullptr, static_cast<gsize>(message.size() - 9), nullptr);
+            if (buffer == nullptr) {
+                waitingForKey = true;
+                return;
+            }
+            gst_buffer_fill(buffer, 0, message.constData() + 9, static_cast<gsize>(message.size() - 9));
+            if (!key) {
+                GST_BUFFER_FLAG_SET(buffer, GST_BUFFER_FLAG_DELTA_UNIT);
+            }
+            waitingForKey = gst_app_src_push_buffer(_source, buffer) != GST_FLOW_OK;
+        });
+
+        auto connectToPi = [&]() {
+            if (!isInterruptionRequested() && socket.state() == QAbstractSocket::UnconnectedState) {
+                waitingForKey = true;
+                socket.open(QUrl(_uri));
+            }
+        };
+        QObject::connect(&retry, &QTimer::timeout, &socket, connectToPi);
+        retry.start();
+        connectToPi();
+        exec();
+        retry.stop();
+        socket.abort();
+    }
+
+private:
+    QString _uri;
+    GstAppSrc* _source;
+};
 
 void
 GstVideoReceiver::setForwardRotated(bool rotated)
@@ -277,6 +361,14 @@ GstVideoReceiver::start(const QString& uri, unsigned timeout, int buffer)
             emit onStartComplete(STATUS_FAIL);
         });
     } else {
+        if (_uri.startsWith("wss://", Qt::CaseInsensitive)) {
+            GstElement* piSource = gst_bin_get_by_name(GST_BIN(_source), "piappsrc");
+            if (piSource != nullptr) {
+                _piWsClient = new PiWebSocketClient(_uri, piSource);
+                gst_object_unref(piSource);
+                _piWsClient->start();
+            }
+        }
         GST_DEBUG_BIN_TO_DOT_FILE(GST_BIN(_pipeline), GST_DEBUG_GRAPH_SHOW_ALL, "pipeline-started");
         qCDebug(VideoReceiverLog) << "Started" << _uri;
 
@@ -295,6 +387,9 @@ GstVideoReceiver::stop(void)
         });
         return;
     }
+
+    delete _piWsClient;
+    _piWsClient = nullptr;
 
     if (_uri.isEmpty()) {
         qCWarning(VideoReceiverLog) << "Stop called on empty URI";
@@ -813,6 +908,7 @@ GstVideoReceiver::_makeSource(const QString& uri)
     bool isTaisync  = uri.contains("tsusb://",  Qt::CaseInsensitive);
     bool isUdp264   = uri.contains("udp://",    Qt::CaseInsensitive);
     bool isRtsp     = uri.contains("rtsp://",   Qt::CaseInsensitive);
+    bool isPi       = uri.startsWith("wss://",  Qt::CaseInsensitive);
     bool isUdp265   = uri.contains("udp265://", Qt::CaseInsensitive);
     bool isTcpMPEGTS= uri.contains("tcp://",    Qt::CaseInsensitive);
     bool isUdpMPEGTS= uri.contains("mpegts://", Qt::CaseInsensitive);
@@ -830,6 +926,18 @@ GstVideoReceiver::_makeSource(const QString& uri)
         if(isTcpMPEGTS) {
             if ((source = gst_element_factory_make("tcpclientsrc", "source")) != nullptr) {
                 g_object_set(static_cast<gpointer>(source), "host", qPrintable(url.host()), "port", url.port(), nullptr);
+            }
+        } else if (isPi) {
+            if (url.isValid() && !url.host().isEmpty()) {
+                source = gst_element_factory_make("appsrc", "piappsrc");
+                if (source != nullptr) {
+                    GstCaps* caps = gst_caps_from_string("video/x-h264,stream-format=byte-stream,alignment=au");
+                    g_object_set(source, "is-live", TRUE, "format", GST_FORMAT_TIME,
+                                 "do-timestamp", TRUE, "block", FALSE,
+                                 "max-bytes", static_cast<guint64>(512 * 1024), nullptr);
+                    gst_app_src_set_caps(GST_APP_SRC(source), caps);
+                    gst_caps_unref(caps);
+                }
             }
         } else if (isRtsp) {
             if ((source = gst_element_factory_make("rtspsrc", "source")) != nullptr) {

@@ -42,6 +42,7 @@ Rectangle {
     property bool   _isUDP264:                  _isGst && _videoSource === _videoSettings.udp264VideoSource
     property bool   _isUDP265:                  _isGst && _videoSource === _videoSettings.udp265VideoSource
     property bool   _isRTSP:                    _isGst && _videoSource === _videoSettings.rtspVideoSource
+    property bool   _isPi:                      _isGst && _videoSource === _videoSettings.piVideoSource
     property bool   _isTCP:                     _isGst && _videoSource === _videoSettings.tcpVideoSource
     property bool   _isMPEGTS:                  _isGst && _videoSource === _videoSettings.mpegtsVideoSource
     property bool   _videoAutoStreamConfig:     QGroundControl.videoManager.autoStreamConfigured
@@ -90,7 +91,7 @@ Rectangle {
                         QGCLabel {
                             id:         videoSourceLabel
                             text:       qsTr("Source")
-                            visible:    !_videoAutoStreamConfig && _videoSettings.videoSource.visible
+                            visible:    _videoSettings.videoSource.visible
                         }
                         FactComboBox {
                             id:                     videoSource
@@ -98,6 +99,17 @@ Rectangle {
                             indexModel:             false
                             fact:                   _videoSettings.videoSource
                             visible:                videoSourceLabel.visible
+                        }
+
+                         QGCLabel {
+                            id:         piWsUrlLabel
+                            text:       qsTr("Pi address")
+                            visible:    _isPi && _videoSettings.piWsUrl.visible
+                        }
+                        FactTextField {
+                            Layout.preferredWidth:  _comboFieldWidth
+                            fact:                   _videoSettings.piWsUrl
+                            visible:                piWsUrlLabel.visible
                         }
 
                          QGCLabel {

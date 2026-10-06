@@ -89,6 +89,7 @@ G_BEGIN_DECLS
     GST_PLUGIN_STATIC_DECLARE(opengl);
     GST_PLUGIN_STATIC_DECLARE(tcp);
 #if defined(__android__)
+    GST_PLUGIN_STATIC_DECLARE(app);
     GST_PLUGIN_STATIC_DECLARE(androidmedia);
 #elif defined(__ios__)
     GST_PLUGIN_STATIC_DECLARE(applemedia);
@@ -221,6 +222,7 @@ GStreamer::initialize(int argc, char* argv[], int debuglevel)
     GST_PLUGIN_STATIC_REGISTER(tcp);
 
 #if defined(__android__)
+    GST_PLUGIN_STATIC_REGISTER(app);
     GST_PLUGIN_STATIC_REGISTER(androidmedia);
 #elif defined(__ios__)
     GST_PLUGIN_STATIC_REGISTER(applemedia);

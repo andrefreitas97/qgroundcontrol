@@ -80,6 +80,8 @@ private:
     bool                _shutdown = false;
 };
 
+class PiWebSocketClient;
+
 class GstVideoReceiver : public VideoReceiver
 {
     Q_OBJECT
@@ -158,6 +160,7 @@ protected:
     GstElement*         _videoSink;
     GstElement*         _fileSink;
     GstElement*         _pipeline;
+    PiWebSocketClient*  _piWsClient = nullptr;
 
     qint64              _lastSourceFrameTime;
     qint64              _lastVideoFrameTime;

@@ -22,6 +22,7 @@
 const char* VideoSettings::videoSourceNoVideo           = QT_TRANSLATE_NOOP("VideoSettings", "No Video Available");
 const char* VideoSettings::videoDisabled                = QT_TRANSLATE_NOOP("VideoSettings", "Video Stream Disabled");
 const char* VideoSettings::videoSourceRTSP              = QT_TRANSLATE_NOOP("VideoSettings", "RTSP Video Stream");
+const char* VideoSettings::videoSourcePi                = QT_TRANSLATE_NOOP("VideoSettings", "Pi");
 const char* VideoSettings::videoSourceUDPH264           = QT_TRANSLATE_NOOP("VideoSettings", "UDP h.264 Video Stream");
 const char* VideoSettings::videoSourceUDPH265           = QT_TRANSLATE_NOOP("VideoSettings", "UDP h.265 Video Stream");
 const char* VideoSettings::videoSourceTCP               = QT_TRANSLATE_NOOP("VideoSettings", "TCP-MPEG2 Video Stream");
@@ -40,6 +41,7 @@ DECLARE_SETTINGGROUP(Video, "Video")
     QVariantList videoSourceList;
 #ifdef QGC_GST_STREAMING
     videoSourceList.append(videoSourceRTSP);
+    videoSourceList.append(videoSourcePi);
 #ifndef NO_UDP_VIDEO
     videoSourceList.append(videoSourceUDPH264);
     videoSourceList.append(videoSourceUDPH265);
@@ -140,6 +142,14 @@ DECLARE_SETTINGSFACT(VideoSettings, streamEnabled)
 DECLARE_SETTINGSFACT(VideoSettings, disableWhenDisarmed)
 DECLARE_SETTINGSFACT(VideoSettings, lowLatencyMode)
 
+DECLARE_SETTINGSFACT_NO_FUNC(VideoSettings, piWsUrl)
+{
+    if (!_piWsUrlFact) {
+        _piWsUrlFact = _createSettingsFact(piWsUrlName);
+        connect(_piWsUrlFact, &Fact::valueChanged, this, &VideoSettings::_configChanged);
+    }
+    return _piWsUrlFact;
+}
 DECLARE_SETTINGSFACT(VideoSettings, rtspUrlFPV)
 DECLARE_SETTINGSFACT(VideoSettings, rtspUrlA8)
 DECLARE_SETTINGSFACT(VideoSettings, rtspUrlZT6Main)
@@ -232,6 +242,9 @@ bool VideoSettings::streamConfigured(void)
         return udpPort()->rawValue().toInt() != 0;
     }
     //-- If RTSP, check for URL
+    if(vSource == videoSourcePi) {
+        return !piWsUrl()->rawValue().toString().trimmed().isEmpty();
+    }
     if(vSource == videoSourceRTSP) {
         qCDebug(VideoManagerLog) << "Testing configuration for RTSP Stream:" << rtspUrl()->rawValue().toString();
         return !rtspUrl()->rawValue().toString().isEmpty();

@@ -129,6 +129,7 @@ find_package(Qt5 ${QT_VERSION}
 		Location
 		Multimedia
 		Network
+		WebSockets
 		Positioning
 		Quick
 		QuickControls2

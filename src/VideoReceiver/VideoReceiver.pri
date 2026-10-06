@@ -88,6 +88,7 @@ LinuxBuild {
             -lgstvideo-1.0 \
             -lgstcoreelements \
             -lgstplayback \
+            -lgstapp \
             -lgstudp \
             -lgstrtp \
             -lgstrtsp \
