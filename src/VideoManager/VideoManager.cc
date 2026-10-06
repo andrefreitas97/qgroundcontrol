@@ -104,7 +104,7 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
    connect(_videoSettings->aspectRatio(),   &Fact::rawValueChanged, this, &VideoManager::_aspectRatioChanged);
    connect(_videoSettings->lowLatencyMode(),&Fact::rawValueChanged, this, &VideoManager::_lowLatencyModeChanged);
    // Sentinela: keep the forwarded video's rotation tag equal to what QGC shows, live.
-   for (Fact* f : { _videoSettings->rtspUrl(), _videoSettings->rtspUrlFPV(), _videoSettings->rtspUrlA8(),
+   for (Fact* f : { _videoSettings->videoSource(), _videoSettings->rtspUrl(), _videoSettings->rtspUrlFPV(), _videoSettings->rtspUrlA8(),
                     _videoSettings->rtspUrlZT6Main(), _videoSettings->rtspUrlZT6Sub(),
                     _videoSettings->rtspUrlZIO(), _videoSettings->rtspUrlCelera(),
                     _videoSettings->videoFlip_FPV(), _videoSettings->videoFlip_GimbalA8(),
@@ -938,6 +938,11 @@ VideoManager::_updateForwardRotation()
 {
 #if defined(QGC_GST_STREAMING)
     if (_videoSettings == nullptr) {
+        return;
+    }
+    // Only the RTSP source uses the per-camera URLs; any other source is never rotated.
+    if (_videoSettings->videoSource()->rawValue().toString() != VideoSettings::videoSourceRTSP) {
+        GstVideoReceiver::setForwardRotated(false);
         return;
     }
     const QString url = _videoSettings->rtspUrl()->rawValue().toString();
