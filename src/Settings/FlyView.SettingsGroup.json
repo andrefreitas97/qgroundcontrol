@@ -39,7 +39,7 @@
     "name":             "lockNoseUpCompass",
     "shortDesc": "Lock Compass Nose-Up",
     "type":             "bool",
-    "default":     false
+    "default":     true
 },
 {
     "name":             "keepMapCenteredOnVehicle",
@@ -85,6 +85,30 @@
     "longDesc":  "File that defines custom actions to send connected vehicle",
     "type":      "string",
     "default":   ""
+},
+{
+    "name":             "compassShowHome",
+    "shortDesc": "Show home direction on Compass",
+    "type":             "bool",
+    "default":     true
+},
+{
+    "name":             "compassShowNextWP",
+    "shortDesc": "Show next waypoint direction on Compass",
+    "type":             "bool",
+    "default":     false
+},
+{
+    "name":             "compassShowCOG",
+    "shortDesc": "Show course over ground on Compass",
+    "type":             "bool",
+    "default":     false
+},
+{
+    "name":             "compassShowWind",
+    "shortDesc": "Show wind direction and speed on Compass",
+    "type":             "bool",
+    "default":     true
 }
 ]
 }

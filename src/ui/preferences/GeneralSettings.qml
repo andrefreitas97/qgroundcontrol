@@ -164,12 +164,106 @@ Rectangle {
                                 property Fact _alternateInstrumentPanel: QGroundControl.settingsManager.flyViewSettings.alternateInstrumentPanel
                             }
 
-                            FactCheckBox {
-                                text:       qsTr("Show additional heading indicators on Compass")
-                                visible:    _showAdditionalIndicatorsCompass.visible
-                                fact:       _showAdditionalIndicatorsCompass
+                            //-- Compass indicators: dropdown with a checkbox per indicator.
+                            //   The list stays open while toggling; click outside or on the box again to close.
+                            RowLayout {
+                                spacing: ScreenTools.defaultFontPixelWidth
 
-                                property Fact _showAdditionalIndicatorsCompass: QGroundControl.settingsManager.flyViewSettings.showAdditionalIndicatorsCompass
+                                property var _flyViewSettings: QGroundControl.settingsManager.flyViewSettings
+
+                                QGCLabel { text: qsTr("Compass indicators:") }
+
+                                Rectangle {
+                                    id:             compassIndicatorsDropdown
+                                    implicitWidth:  ScreenTools.defaultFontPixelWidth * 30
+                                    implicitHeight: ScreenTools.implicitComboBoxHeight
+                                    color:          qgcPal.window
+                                    border.width:   1
+                                    border.color:   compassIndicatorsPopup.opened ? qgcPal.buttonHighlight : "#999"
+
+                                    property var    _settings: parent._flyViewSettings
+                                    property string _summary: {
+                                        var names = []
+                                        if (_settings.compassShowHome.rawValue)   names.push(qsTr("Home"))
+                                        if (_settings.compassShowNextWP.rawValue) names.push(qsTr("Next WP"))
+                                        if (_settings.compassShowCOG.rawValue)    names.push(qsTr("COG"))
+                                        if (_settings.compassShowWind.rawValue)   names.push(qsTr("Wind"))
+                                        return names.length ? names.join(", ") : qsTr("None")
+                                    }
+
+                                    QGCLabel {
+                                        anchors.left:           parent.left
+                                        anchors.leftMargin:     ScreenTools.comboBoxPadding
+                                        anchors.right:          compassIndicatorsArrow.left
+                                        anchors.rightMargin:    ScreenTools.defaultFontPixelWidth / 2
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text:                   parent._summary
+                                        elide:                  Text.ElideRight
+                                    }
+
+                                    QGCColoredImage {
+                                        id:                     compassIndicatorsArrow
+                                        anchors.right:          parent.right
+                                        anchors.rightMargin:    ScreenTools.comboBoxPadding
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        height:                 ScreenTools.defaultFontPixelHeight * 0.6
+                                        width:                  height
+                                        source:                 "/res/chevron-down.svg"
+                                        sourceSize.height:      height
+                                        fillMode:               Image.PreserveAspectFit
+                                        color:                  qgcPal.text
+                                        rotation:               compassIndicatorsPopup.opened ? 180 : 0
+                                    }
+
+                                    MouseArea {
+                                        anchors.fill:   parent
+                                        onClicked:      compassIndicatorsPopup.opened ? compassIndicatorsPopup.close() : compassIndicatorsPopup.open()
+                                    }
+
+                                    Popup {
+                                        id:             compassIndicatorsPopup
+                                        y:              parent.height
+                                        width:          Math.max(parent.width, implicitWidth)
+                                        padding:        ScreenTools.defaultFontPixelWidth
+                                        modal:          false
+                                        focus:          true
+                                        closePolicy:    Popup.CloseOnEscape | Popup.CloseOnPressOutsideParent
+
+                                        background: Rectangle {
+                                            color:          qgcPal.window
+                                            border.width:   1
+                                            border.color:   "#999"
+                                        }
+
+                                        contentItem: ColumnLayout {
+                                            spacing: ScreenTools.defaultFontPixelHeight / 2
+
+                                            FactCheckBox {
+                                                text:       qsTr("Home")
+                                                visible:    fact.visible
+                                                fact:       compassIndicatorsDropdown._settings.compassShowHome
+                                            }
+
+                                            FactCheckBox {
+                                                text:       qsTr("Next waypoint")
+                                                visible:    fact.visible
+                                                fact:       compassIndicatorsDropdown._settings.compassShowNextWP
+                                            }
+
+                                            FactCheckBox {
+                                                text:       qsTr("Course over ground")
+                                                visible:    fact.visible
+                                                fact:       compassIndicatorsDropdown._settings.compassShowCOG
+                                            }
+
+                                            FactCheckBox {
+                                                text:       qsTr("Wind")
+                                                visible:    fact.visible
+                                                fact:       compassIndicatorsDropdown._settings.compassShowWind
+                                            }
+                                        }
+                                    }
+                                }
                             }
 
                             FactCheckBox {

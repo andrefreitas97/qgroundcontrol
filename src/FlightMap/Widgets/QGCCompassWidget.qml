@@ -15,6 +15,7 @@
  */
 
 import QtQuick              2.3
+import QtQuick.Shapes       1.12
 import QtGraphicalEffects   1.0
 
 import QGroundControl              1.0
@@ -41,6 +42,13 @@ Item {
     property real _headingToNextWP:     vehicle ? vehicle.headingToNextWP.rawValue : 0
     property real _courseOverGround:    _activeVehicle ? _activeVehicle.gps.courseOverGround.rawValue : 0
 
+    // Wind (MAVLink WIND / WIND_COV / HIGH_LATENCY2). Direction is where the wind is coming FROM.
+    property real   _windDirection:         vehicle ? vehicle.wind.direction.rawValue : NaN
+    property real   _windSpeed:             vehicle ? vehicle.wind.speed.rawValue : NaN
+    property string _windSpeedString:       vehicle ? vehicle.wind.speed.valueString + " " + vehicle.wind.speed.units : ""
+    property real   _windArrowMinSpeed:     0.5     // m/s - below this the direction is meaningless, hide the arrow
+    property color  _windColor:             "#2fb3ff"
+
     property bool usedByMultipleVehicleList:  false
 
     function isCOGAngleOK(){
@@ -48,23 +56,36 @@ Item {
             return false
         }
         else{
-            return vehicle && _showAdditionalIndicatorsCompass
+            return vehicle && _showCompassCOG
         }
     }
 
     function isHeadingHomeOK(){
-        return vehicle && _showAdditionalIndicatorsCompass && !isNaN(_headingToHome)
+        return vehicle && _showCompassHome && !isNaN(_headingToHome)
     }
 
     function isHeadingToNextWPOK(){
-        return vehicle && _showAdditionalIndicatorsCompass && !isNaN(_headingToNextWP)
+        return vehicle && _showCompassNextWP && !isNaN(_headingToNextWP)
+    }
+
+    function isWindValueOK(){
+        return vehicle && _showCompassWind && !isNaN(_windSpeed) && !isNaN(_windDirection)
+    }
+
+    function isWindArrowOK(){
+        return isWindValueOK() && _windSpeed >= _windArrowMinSpeed
     }
 
     function isNoseUpLocked(){
         return _lockNoseUpCompass
     }
 
-    readonly property bool _showAdditionalIndicatorsCompass:     QGroundControl.settingsManager.flyViewSettings.showAdditionalIndicatorsCompass.value && !usedByMultipleVehicleList
+    // Each extra compass indicator has its own Fly View setting. None are shown in the multi-vehicle list.
+    property var           _flyViewSettings:  QGroundControl.settingsManager.flyViewSettings
+    readonly property bool _showCompassHome:   _flyViewSettings.compassShowHome.value   && !usedByMultipleVehicleList
+    readonly property bool _showCompassNextWP: _flyViewSettings.compassShowNextWP.value && !usedByMultipleVehicleList
+    readonly property bool _showCompassCOG:    _flyViewSettings.compassShowCOG.value    && !usedByMultipleVehicleList
+    readonly property bool _showCompassWind:   _flyViewSettings.compassShowWind.value   && !usedByMultipleVehicleList
     readonly property bool _lockNoseUpCompass:        QGroundControl.settingsManager.flyViewSettings.lockNoseUpCompass.value
 
     QGCPalette { id: qgcPal; colorGroupEnabled: enabled }
@@ -164,7 +185,58 @@ Item {
         }
 
 
+        // Wind arrow: sits on the ring at the bearing the wind comes FROM and points
+        // toward the centre, i.e. the direction the wind is blowing.
+        Item {
+            id:             windArrow
+            anchors.fill:   parent
+            visible:        isWindArrowOK()
+
+            transform: Rotation {
+                origin.x:   windArrow.width  / 2
+                origin.y:   windArrow.height / 2
+                angle:      isNoseUpLocked() ? _windDirection - _heading : _windDirection
+            }
+
+            Shape {
+                id:                         windArrowShape
+                width:                      size * 0.15
+                height:                     size * 0.20
+                anchors.horizontalCenter:   parent.horizontalCenter
+                anchors.top:                parent.top
+                anchors.topMargin:          size * 0.02
+                layer.enabled:              true
+                layer.samples:              4
+
+                property real _m:   Math.max(1, size * 0.01)               // inset so the outline isn't clipped
+                property real _l:   _m
+                property real _r:   width - _m
+                property real _t:   _m
+                property real _b:   height - _m
+                property real _cx:  width / 2
+                property real _sw:  (width - 2 * _m) * 0.26                 // shaft width
+                property real _hy:  _b - (height - 2 * _m) * 0.5            // where the head starts
+
+                ShapePath {
+                    fillColor:      _windColor
+                    strokeColor:    qgcPal.window
+                    strokeWidth:    windArrowShape._m
+                    joinStyle:      ShapePath.MiterJoin
+                    startX:         windArrowShape._cx - windArrowShape._sw / 2
+                    startY:         windArrowShape._t
+                    PathLine { x: windArrowShape._cx + windArrowShape._sw / 2;  y: windArrowShape._t }
+                    PathLine { x: windArrowShape._cx + windArrowShape._sw / 2;  y: windArrowShape._hy }
+                    PathLine { x: windArrowShape._r;                            y: windArrowShape._hy }
+                    PathLine { x: windArrowShape._cx;                           y: windArrowShape._b }
+                    PathLine { x: windArrowShape._l;                            y: windArrowShape._hy }
+                    PathLine { x: windArrowShape._cx - windArrowShape._sw / 2;  y: windArrowShape._hy }
+                    PathLine { x: windArrowShape._cx - windArrowShape._sw / 2;  y: windArrowShape._t }
+                }
+            }
+        }
+
         Rectangle {
+            id:                 headingBox
             anchors.centerIn:   parent
             width:              size * 0.35
             height:             size * 0.2
@@ -182,6 +254,28 @@ Item {
                 property string _headingString: vehicle ? _heading.toFixed(0) : "OFF"
                 property string _headingString2: _headingString.length === 1 ? "0" + _headingString : _headingString
                 property string _headingString3: _headingString2.length === 2 ? "0" + _headingString2 : _headingString2
+            }
+        }
+
+        Rectangle {
+            id:                         windSpeedBox
+            anchors.horizontalCenter:   parent.horizontalCenter
+            anchors.top:                headingBox.bottom
+            anchors.topMargin:          size * 0.03
+            width:                      Math.max(size * 0.30, windSpeedLabel.contentWidth + size * 0.06)
+            height:                     size * 0.13
+            border.color:               _windColor
+            border.width:               Math.max(1, size * 0.008)
+            color:                      qgcPal.window
+            opacity:                    0.75
+            visible:                    isWindValueOK()
+
+            QGCLabel {
+                id:                 windSpeedLabel
+                anchors.centerIn:   parent
+                text:               _windSpeedString
+                font.pointSize:     Math.max(7, _fontSize * 0.7)
+                color:              qgcPal.text
             }
         }
     }
