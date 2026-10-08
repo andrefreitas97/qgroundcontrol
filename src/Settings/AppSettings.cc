@@ -391,7 +391,11 @@ QLocale::Language AppSettings::_qLocaleLanguageID(void)
         settings.remove("language");
     }
 
-    QLocale::Language id = settings.value(qLocaleLanguageName, QLocale::AnyLanguage).value<QLocale::Language>();
+    // NOTE: SettingsFact only writes a value to QSettings once it is changed from its default, so on
+    // first run (or while the user has never changed the language) the key is missing. In that case we
+    // must fall back to the same default as App.SettingsGroup.json ("default": 31 == QLocale::English),
+    // otherwise we would silently use the system locale while the UI shows English as selected.
+    QLocale::Language id = settings.value(qLocaleLanguageName, QLocale::English).value<QLocale::Language>();
     if (id == QLocale::AnyLanguage) {
 #ifndef DAILY_BUILD
         // Stable builds only support released and partial languages
