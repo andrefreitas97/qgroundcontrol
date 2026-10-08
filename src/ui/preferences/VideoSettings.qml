@@ -48,6 +48,13 @@ Rectangle {
     property bool   _videoAutoStreamConfig:     QGroundControl.videoManager.autoStreamConfigured
     property bool   _showSaveVideoSettings:     _isGst || _videoAutoStreamConfig
 
+    // Pi video: known drones. Pick one by name instead of typing its address.
+    readonly property var _piDrones: [
+        { name: "Alfa Ext", host: "192.168.8.229", url: "https://192.168.8.229:8091" },
+        { name: "Alfa Int", host: "192.168.8.217", url: "https://192.168.8.217:8091" }
+    ]
+    property bool   _piCustom:                  false
+
     readonly property real _internalWidthRatio: 0.8
 
     QGCPalette { id: qgcPal }
@@ -103,13 +110,56 @@ Rectangle {
 
                          QGCLabel {
                             id:         piWsUrlLabel
-                            text:       qsTr("Pi address")
+                            text:       qsTr("Drone")
                             visible:    _isPi && _videoSettings.piWsUrl.visible
+                        }
+                        QGCComboBox {
+                            id:                     piDroneCombo
+                            Layout.preferredWidth:  _comboFieldWidth
+                            model:                  _piDrones.map(function(d) { return d.name }).concat([qsTr("Other...")])
+                            visible:                piWsUrlLabel.visible
+
+                            onActivated: {
+                                if (index < _piDrones.length) {
+                                    _piCustom = false
+                                    _videoSettings.piWsUrl.rawValue = _piDrones[index].url
+                                } else {
+                                    _piCustom = true
+                                }
+                            }
+
+                            // Select the entry that matches the saved address
+                            function sync() {
+                                var address = _videoSettings.piWsUrl.rawValue.toString().trim()
+                                var host = address.replace(/^[a-zA-Z]+:\/\//, "").split(/[:\/]/)[0]
+                                for (var i = 0; i < _piDrones.length; i++) {
+                                    if (host === _piDrones[i].host) {
+                                        _piCustom = false
+                                        currentIndex = i
+                                        return
+                                    }
+                                }
+                                _piCustom = address !== ""
+                                currentIndex = _piCustom ? _piDrones.length : -1
+                            }
+
+                            Component.onCompleted: sync()
+
+                            Connections {
+                                target: _videoSettings.piWsUrl
+                                function onRawValueChanged() { piDroneCombo.sync() }
+                            }
+                        }
+
+                         QGCLabel {
+                            id:         piCustomUrlLabel
+                            text:       qsTr("Pi address")
+                            visible:    piWsUrlLabel.visible && _piCustom
                         }
                         FactTextField {
                             Layout.preferredWidth:  _comboFieldWidth
                             fact:                   _videoSettings.piWsUrl
-                            visible:                piWsUrlLabel.visible
+                            visible:                piCustomUrlLabel.visible
                         }
 
                          QGCLabel {

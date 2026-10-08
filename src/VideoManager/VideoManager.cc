@@ -682,6 +682,14 @@ VideoManager::_updateSettings(unsigned id)
     _lowLatencyStreaming[id] = lowLatencyStreaming;
 
     QString source = _videoSettings->videoSource()->rawValue().toString();
+    // Pi has no thermal stream. Handle id 1 here too: otherwise it falls through to the generic
+    // code below, which doesn't know "Pi" and clears the MAIN stream URI (_videoUri[0]). That made
+    // the video not start on app launch until something re-applied the settings (changing the
+    // source, or a vehicle connecting).
+    if (id == 1 && source == VideoSettings::videoSourcePi) {
+        settingsChanged |= _updateVideoUri(1, "");
+        return settingsChanged;
+    }
     if (id == 0 && source == VideoSettings::videoSourcePi) {
         QString address = _videoSettings->piWsUrl()->rawValue().toString().trimmed();
         if (!address.isEmpty()) {
