@@ -21,6 +21,7 @@
 
 #include "ScreenToolsController.h"
 #include "VideoManager.h"
+#include "StreamSharingManager.h"
 #include "QGCToolbox.h"
 #include "QGCCorePlugin.h"
 #include "QGCOptions.h"
@@ -67,6 +68,8 @@ VideoManager::VideoManager(QGCApplication* app, QGCToolbox* toolbox)
 //-----------------------------------------------------------------------------
 VideoManager::~VideoManager()
 {
+    delete _shareManager;
+    _shareManager = nullptr;
     for (int i = 0; i < 2; i++) {
         if (_videoReceiver[i] != nullptr) {
             delete _videoReceiver[i];
@@ -92,6 +95,7 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
    QGCTool::setToolbox(toolbox);
    QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
    qmlRegisterUncreatableType<VideoManager> ("QGroundControl.VideoManager", 1, 0, "VideoManager", "Reference only");
+   qmlRegisterUncreatableType<StreamSharingManager>("QGroundControl.VideoManager", 1, 0, "StreamSharingManager", "Reference only");
    qmlRegisterUncreatableType<VideoReceiver>("QGroundControl",              1, 0, "VideoReceiver","Reference only");
 
    // TODO: Those connections should be Per Video, not per VideoManager.
@@ -220,6 +224,7 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
         });
     }
 #endif
+    _shareManager = new StreamSharingManager(this);
     _updateSettings(0);
     _updateSettings(1);
     if(isGStreamer()) {
@@ -887,7 +892,8 @@ VideoManager::_startReceiver(unsigned id)
     const unsigned rtsptimeout = _videoSettings->rtspTimeout()->rawValue().toUInt();
     /* The gstreamer rtsp source will switch to tcp if udp is not available after 5 seconds.
        So we should allow for some negotiation time for rtsp */
-    const unsigned timeout = (source == VideoSettings::videoSourceRTSP ? rtsptimeout : 2 );
+    const unsigned timeout = source == VideoSettings::videoSourceRTSP ? rtsptimeout
+            : source == VideoSettings::videoSourcePi ? 12 : 2;
 
     if (id > 1) {
         qCDebug(VideoManagerLog) << "Unsupported receiver id" << id;

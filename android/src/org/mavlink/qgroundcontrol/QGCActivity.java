@@ -38,6 +38,14 @@ import java.util.concurrent.Executors;
 import java.util.Timer;
 import java.util.TimerTask;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.security.KeyStore;
+import javax.crypto.Cipher;
+import javax.crypto.KeyGenerator;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 import java.lang.reflect.Method;
 
 import android.app.Activity;
@@ -55,6 +63,10 @@ import android.util.Log;
 import android.os.PowerManager;
 import android.net.wifi.WifiManager;
 import android.os.Bundle;
+import android.content.SharedPreferences;
+import android.security.keystore.KeyGenParameterSpec;
+import android.security.keystore.KeyProperties;
+import android.util.Base64;
 import android.app.PendingIntent;
 import android.view.WindowManager;
 import android.os.Bundle;
@@ -189,6 +201,107 @@ public class QGCActivity extends QtActivity
     public static native void qgcLogWarning(String message);
 
     public native void nativeInit();
+    private static native void nativeTakPackageSelected(byte[] bytes);
+    private static native void nativeStopStreamSharing();
+    private static final int TAK_PACKAGE_REQUEST = 7106;
+    private static final String STREAM_PASSWORD_ALIAS = "qgc_stream_password_v1";
+    private static final String STREAM_PASSWORD_PREF = "qgc_stream_password";
+
+    public static String loadStreamPassword()
+    {
+        if (_instance == null) return "";
+        try {
+            SharedPreferences preferences = _instance.getSharedPreferences("qgc_stream", MODE_PRIVATE);
+            String encoded = preferences.getString(STREAM_PASSWORD_PREF, "");
+            if (encoded.isEmpty()) return "";
+            byte[] stored = Base64.decode(encoded, Base64.NO_WRAP);
+            int ivLength = stored[0] & 0xff;
+            if (ivLength != 12 || stored.length <= ivLength + 1) return "";
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            SecretKey key = (SecretKey) store.getKey(STREAM_PASSWORD_ALIAS, null);
+            if (key == null) return "";
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, key,
+                    new GCMParameterSpec(128, stored, 1, ivLength));
+            return new String(cipher.doFinal(stored, ivLength + 1,
+                    stored.length - ivLength - 1), StandardCharsets.UTF_8);
+        } catch (Exception error) {
+            Log.e(TAG, "Could not load stream password", error);
+            return "";
+        }
+    }
+
+    public static void saveStreamPassword(String password)
+    {
+        if (_instance == null) return;
+        SharedPreferences preferences = _instance.getSharedPreferences("qgc_stream", MODE_PRIVATE);
+        if (password == null || password.isEmpty()) {
+            preferences.edit().remove(STREAM_PASSWORD_PREF).apply();
+            return;
+        }
+        try {
+            KeyStore store = KeyStore.getInstance("AndroidKeyStore");
+            store.load(null);
+            if (!store.containsAlias(STREAM_PASSWORD_ALIAS)) {
+                KeyGenerator generator = KeyGenerator.getInstance(
+                        KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore");
+                generator.init(new KeyGenParameterSpec.Builder(STREAM_PASSWORD_ALIAS,
+                        KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .build());
+                generator.generateKey();
+            }
+            SecretKey key = (SecretKey) store.getKey(STREAM_PASSWORD_ALIAS, null);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, key);
+            byte[] iv = cipher.getIV();
+            byte[] encrypted = cipher.doFinal(password.getBytes(StandardCharsets.UTF_8));
+            byte[] stored = new byte[1 + iv.length + encrypted.length];
+            stored[0] = (byte) iv.length;
+            System.arraycopy(iv, 0, stored, 1, iv.length);
+            System.arraycopy(encrypted, 0, stored, iv.length + 1, encrypted.length);
+            preferences.edit().putString(STREAM_PASSWORD_PREF,
+                    Base64.encodeToString(stored, Base64.NO_WRAP)).apply();
+        } catch (Exception error) {
+            Log.e(TAG, "Could not save stream password", error);
+        }
+    }
+
+    public static void pickTakPackage()
+    {
+        if (_instance == null) return;
+        _instance.runOnUiThread(() -> {
+            Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            picker.addCategory(Intent.CATEGORY_OPENABLE);
+            picker.setType("*/*");
+            picker.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"application/zip", "application/octet-stream"});
+            _instance.startActivityForResult(picker, TAK_PACKAGE_REQUEST);
+        });
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data)
+    {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != TAK_PACKAGE_REQUEST || resultCode != Activity.RESULT_OK || data == null) return;
+        m_Executor.execute(() -> {
+            try (InputStream input = getContentResolver().openInputStream(data.getData());
+                 ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                if (input == null) return;
+                byte[] block = new byte[8192];
+                int count;
+                while ((count = input.read(block)) != -1) {
+                    if (output.size() + count > 8 * 1024 * 1024) return;
+                    output.write(block, 0, count);
+                }
+                nativeTakPackageSelected(output.toByteArray());
+            } catch (IOException e) {
+                Log.e(TAG, "TAK package import failed", e);
+            }
+        });
+    }
 
     // QGCActivity singleton
     public QGCActivity()
@@ -279,6 +392,7 @@ public class QGCActivity extends QtActivity
     @Override
     protected void onDestroy()
     {
+        nativeStopStreamSharing();
         if (probeAccessoriesTimer != null) {
             probeAccessoriesTimer.cancel();
         }
@@ -804,4 +918,3 @@ public class QGCActivity extends QtActivity
         return "";
     }
 }
-

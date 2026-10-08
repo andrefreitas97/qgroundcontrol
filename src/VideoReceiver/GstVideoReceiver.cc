@@ -15,6 +15,7 @@
  */
 
 #include "GstVideoReceiver.h"
+#include "GstShareBridge.h"
 
 #include <QDebug>
 #include <QUrl>
@@ -155,6 +156,11 @@ GstVideoReceiver::GstVideoReceiver(QObject* parent)
     , _signalDepth(0)
     , _endOfStream(false)
 {
+    _share = new GstShareBridge(this);
+    connect(_share, &GstShareBridge::offerReady, this, &GstVideoReceiver::peerOfferReady);
+    connect(_share, &GstShareBridge::iceReady, this, &GstVideoReceiver::peerIceReady);
+    connect(_share, &GstShareBridge::peerFailed, this, &GstVideoReceiver::peerFailed);
+    connect(_share, &GstShareBridge::takPublishingChanged, this, &GstVideoReceiver::takPublishingChanged);
     _slotHandler.start();
     connect(&_watchdogTimer, &QTimer::timeout, this, &GstVideoReceiver::_watchdog);
     _watchdogTimer.start(1000);
@@ -164,6 +170,69 @@ GstVideoReceiver::~GstVideoReceiver(void)
 {
     stop();
     _slotHandler.shutdown();
+}
+
+bool GstVideoReceiver::hasFreshFrames() const
+{
+    const qint64 age = shareFrameAgeMs();
+    return age >= 0 && age <= 3000;
+}
+
+qint64 GstVideoReceiver::shareFrameAgeMs() const
+{
+    const qint64 last = _lastShareFrameMs.load(std::memory_order_relaxed);
+    return last > 0 ? QDateTime::currentMSecsSinceEpoch() - last : -1;
+}
+
+qint64 GstVideoReceiver::previewFrameAgeMs() const
+{
+    const qint64 last = _lastPreviewFrameMs.load(std::memory_order_relaxed);
+    return last > 0 ? QDateTime::currentMSecsSinceEpoch() - last : -1;
+}
+
+void GstVideoReceiver::startPeer(const QString& id, const QString& stun, const QStringList& turns)
+{
+    if (_needDispatch()) {
+        _slotHandler.dispatch([this, id, stun, turns]() { startPeer(id, stun, turns); });
+        return;
+    }
+    _share->startPeer(id, stun, turns);
+}
+
+void GstVideoReceiver::stopPeer(const QString& id)
+{
+    if (_needDispatch()) {
+        _slotHandler.dispatch([this, id]() { stopPeer(id); });
+        return;
+    }
+    _share->stopPeer(id);
+}
+
+void GstVideoReceiver::setPeerAnswer(const QString& id, const QString& sdp)
+{
+    if (_needDispatch()) {
+        _slotHandler.dispatch([this, id, sdp]() { setPeerAnswer(id, sdp); });
+        return;
+    }
+    _share->setAnswer(id, sdp);
+}
+
+void GstVideoReceiver::addPeerIce(const QString& id, int line, const QString& candidate)
+{
+    if (_needDispatch()) {
+        _slotHandler.dispatch([this, id, line, candidate]() { addPeerIce(id, line, candidate); });
+        return;
+    }
+    _share->addIce(id, line, candidate);
+}
+
+void GstVideoReceiver::setTakPublishUrl(const QString& url)
+{
+    if (_needDispatch()) {
+        _slotHandler.dispatch([this, url]() { setTakPublishUrl(url); });
+        return;
+    }
+    _share->setTakUrl(url);
 }
 
 void
@@ -388,8 +457,12 @@ GstVideoReceiver::stop(void)
         return;
     }
 
+    if (_piWsClient)
+        qInfo() << "Pi receiver stopped" << shareFrameAgeMs() << previewFrameAgeMs();
     delete _piWsClient;
     _piWsClient = nullptr;
+    _lastShareFrameMs.store(0, std::memory_order_relaxed);
+    _lastPreviewFrameMs.store(0, std::memory_order_relaxed);
 
     if (_uri.isEmpty()) {
         qCWarning(VideoReceiverLog) << "Stop called on empty URI";
@@ -408,6 +481,8 @@ GstVideoReceiver::stop(void)
     }
 
     if (_pipeline != nullptr) {
+        _share->reset();
+        _shareCapsReady = false;
         GstBus* bus;
 
         if ((bus = gst_pipeline_get_bus(GST_PIPELINE(_pipeline))) != nullptr) {
@@ -762,6 +837,7 @@ GstVideoReceiver::_watchdog(void)
         }
 
         if (now - _lastSourceFrameTime > _timeout) {
+            if (_piWsClient) qInfo() << "Pi receiver source timeout" << now - _lastSourceFrameTime;
             qCDebug(VideoReceiverLog) << "Stream timeout, no frames for " << now - _lastSourceFrameTime << "" << _uri;
             _dispatchSignal([this](){
                 emit timeout();
@@ -775,6 +851,7 @@ GstVideoReceiver::_watchdog(void)
             }
 
             if (now - _lastVideoFrameTime > _timeout * 2) {
+                if (_piWsClient) qInfo() << "Pi receiver decoder timeout" << now - _lastVideoFrameTime;
                 qCDebug(VideoReceiverLog) << "Video decoder timeout, no frames for " << now - _lastVideoFrameTime << " " << _uri;
                 _dispatchSignal([this](){
                     emit timeout();
@@ -1353,12 +1430,14 @@ void
 GstVideoReceiver::_noteTeeFrame(void)
 {
     _lastSourceFrameTime = QDateTime::currentSecsSinceEpoch();
+    _lastShareFrameMs.store(QDateTime::currentMSecsSinceEpoch(), std::memory_order_relaxed);
 }
 
 void
 GstVideoReceiver::_noteVideoSinkFrame(void)
 {
     _lastVideoFrameTime = QDateTime::currentSecsSinceEpoch();
+    _lastPreviewFrameMs.store(QDateTime::currentMSecsSinceEpoch(), std::memory_order_relaxed);
     if (!_decoding) {
         _decoding = true;
         qCDebug(VideoReceiverLog) << "Decoding started";
@@ -1680,12 +1759,21 @@ GstVideoReceiver::_padProbe(GstElement* element, GstPad* pad, gpointer user_data
 GstPadProbeReturn
 GstVideoReceiver::_teeProbe(GstPad* pad, GstPadProbeInfo* info, gpointer user_data)
 {
-    Q_UNUSED(pad)
-    Q_UNUSED(info)
-
     if(user_data != nullptr) {
         GstVideoReceiver* pThis = static_cast<GstVideoReceiver*>(user_data);
         pThis->_noteTeeFrame();
+        if (!pThis->_shareCapsReady) {
+            GstCaps* caps = gst_pad_get_current_caps(pad);
+            if (caps) {
+                pThis->_shareCapsReady = true;
+                pThis->_slotHandler.dispatch([pThis, caps]() {
+                    if (pThis->_pipeline) pThis->_share->setCaps(caps);
+                    gst_caps_unref(caps);
+                });
+            }
+        }
+        GstBuffer* buffer = info ? gst_pad_probe_info_get_buffer(info) : nullptr;
+        if (buffer) pThis->_share->push(buffer);
     }
 
     return GST_PAD_PROBE_OK;

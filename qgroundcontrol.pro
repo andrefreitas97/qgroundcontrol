@@ -26,6 +26,7 @@ message(Qt version $$[QT_VERSION])
 }
 
 include(QGCCommon.pri)
+AndroidBuild: QT += gui-private
 
 TARGET   = SAQGroundControl
 TEMPLATE = app
@@ -1383,11 +1384,13 @@ INCLUDEPATH += \
 
 HEADERS += \
     src/VideoManager/SubtitleWriter.h \
-    src/VideoManager/VideoManager.h
+    src/VideoManager/VideoManager.h \
+    src/VideoManager/StreamSharingManager.h
 
 SOURCES += \
     src/VideoManager/SubtitleWriter.cc \
-    src/VideoManager/VideoManager.cc
+    src/VideoManager/VideoManager.cc \
+    src/VideoManager/StreamSharingManager.cc
 
 contains (CONFIG, DISABLE_VIDEOSTREAMING) {
     message("Skipping support for video streaming (manual override from command line)")

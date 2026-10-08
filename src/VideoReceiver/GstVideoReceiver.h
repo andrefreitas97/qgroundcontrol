@@ -22,6 +22,8 @@
 #include <QMutex>
 #include <QQueue>
 #include <QQuickItem>
+#include <QStringList>
+#include <atomic>
 
 #include "VideoReceiver.h"
 
@@ -81,6 +83,7 @@ private:
 };
 
 class PiWebSocketClient;
+class GstShareBridge;
 
 class GstVideoReceiver : public VideoReceiver
 {
@@ -89,6 +92,9 @@ class GstVideoReceiver : public VideoReceiver
 public:
     explicit GstVideoReceiver(QObject* parent = nullptr);
     ~GstVideoReceiver(void);
+    bool hasFreshFrames() const;
+    qint64 shareFrameAgeMs() const;
+    qint64 previewFrameAgeMs() const;
 
 public slots:
     virtual void start(const QString& uri, unsigned timeout, int buffer = 0);
@@ -98,6 +104,17 @@ public slots:
     virtual void startRecording(const QString& videoFile, FILE_FORMAT format);
     virtual void stopRecording(void);
     virtual void takeScreenshot(const QString& imageFile);
+    void startPeer(const QString& id, const QString& stun, const QStringList& turns);
+    void stopPeer(const QString& id);
+    void setPeerAnswer(const QString& id, const QString& sdp);
+    void addPeerIce(const QString& id, int line, const QString& candidate);
+    void setTakPublishUrl(const QString& url);
+
+signals:
+    void peerOfferReady(const QString& id, const QString& sdp);
+    void peerIceReady(const QString& id, int line, const QString& mid, const QString& candidate);
+    void peerFailed(const QString& id);
+    void takPublishingChanged(bool active);
 
 protected slots:
     virtual void _watchdog(void);
@@ -161,6 +178,10 @@ protected:
     GstElement*         _fileSink;
     GstElement*         _pipeline;
     PiWebSocketClient*  _piWsClient = nullptr;
+    GstShareBridge*     _share = nullptr;
+    bool                _shareCapsReady = false;
+    std::atomic<qint64> _lastShareFrameMs{0};
+    std::atomic<qint64> _lastPreviewFrameMs{0};
 
     qint64              _lastSourceFrameTime;
     qint64              _lastVideoFrameTime;

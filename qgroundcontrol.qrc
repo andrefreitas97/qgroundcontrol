@@ -58,6 +58,7 @@
         <file alias="JoystickConfigGeneral.qml">src/VehicleSetup/JoystickConfigGeneral.qml</file>
         <file alias="LinkSettings.qml">src/ui/preferences/LinkSettings.qml</file>
         <file alias="NTRIPSettings.qml">src/ui/preferences/NTRIPSettings.qml</file>
+        <file alias="StreamSettings.qml">src/ui/preferences/StreamSettings.qml</file>
         <file alias="RTKSettings.qml">src/ui/preferences/RTKSettings.qml</file>
         <file alias="VideoSettings.qml">src/ui/preferences/VideoSettings.qml</file>
         <file alias="ADSBSettings.qml">src/ui/preferences/ADSBSettings.qml</file>

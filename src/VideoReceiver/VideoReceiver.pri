@@ -84,7 +84,7 @@ LinuxBuild {
         CONFIG          += VideoEnabled
 
         # We want to link these plugins statically
-        LIBS += -L$$GST_ROOT/lib/gstreamer-1.0 \
+        LIBS += -L$$GST_ROOT/lib/gstreamer-1.0 -Wl,--start-group \
             -lgstvideo-1.0 \
             -lgstcoreelements \
             -lgstplayback \
@@ -102,7 +102,8 @@ LinuxBuild {
             -lgstmpegtsdemux \
             -lgstandroidmedia \
             -lgstopengl \
-            -lgsttcp
+            -lgsttcp \
+            -lgstwebrtc -lgstnice -lgstdtls -lgstsrtp -lgstrtspclientsink
 
         # Rest of GStreamer dependencies
         LIBS += -L$$GST_ROOT/lib \
@@ -114,10 +115,13 @@ LinuxBuild {
             -lgstreamer-1.0 -lgstrtp-1.0 -lgstpbutils-1.0 -lgstrtsp-1.0 -lgsttag-1.0 \
             -lgstvideo-1.0 -lavformat -lavcodec -lavutil -lx264 -lavfilter -lswresample \
             -lgstriff-1.0 -lgstcontroller-1.0 -lgstapp-1.0 \
+            -lgstwebrtc-1.0 -lgstsctp-1.0 -lgstrtspserver-1.0 \
+            -lnice -lsrtp2 -lusrsctp -lssl -lcrypto -lgthread-2.0 -lz \
             -lgstsdp-1.0 -lbz2 -lgobject-2.0 -lgstmpegts-1.0 \
-            -Wl,--export-dynamic -lgmodule-2.0 -pthread -lglib-2.0 -lorc-0.4 -liconv -lffi -lintl \
+            -Wl,--export-dynamic -lgmodule-2.0 -pthread -lglib-2.0 -lorc-0.4 -liconv -lffi -lintl -Wl,--end-group \
 
         INCLUDEPATH += \
+            $$GST_ROOT/include \
             $$GST_ROOT/include/gstreamer-1.0 \
             $$GST_ROOT/lib/gstreamer-1.0/include \
             $$GST_ROOT/include/glib-2.0 \
@@ -143,13 +147,15 @@ VideoEnabled {
     HEADERS += \
         $$PWD/GStreamer.h \
         $$PWD/GstVideoReceiver.h \
+        $$PWD/GstShareBridge.h \
         $$PWD/VideoReceiver.h
 
     SOURCES += \
         $$PWD/gstqgcvideosinkbin.c \
         $$PWD/gstqgc.c \
         $$PWD/GStreamer.cc \
-        $$PWD/GstVideoReceiver.cc
+        $$PWD/GstVideoReceiver.cc \
+        $$PWD/GstShareBridge.cc
 
     include($$PWD/../../qmlglsink.pri)
 } else {

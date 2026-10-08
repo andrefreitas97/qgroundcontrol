@@ -88,6 +88,11 @@ G_BEGIN_DECLS
     GST_PLUGIN_STATIC_DECLARE(mpegtsdemux);
     GST_PLUGIN_STATIC_DECLARE(opengl);
     GST_PLUGIN_STATIC_DECLARE(tcp);
+    GST_PLUGIN_STATIC_DECLARE(webrtc);
+    GST_PLUGIN_STATIC_DECLARE(nice);
+    GST_PLUGIN_STATIC_DECLARE(dtls);
+    GST_PLUGIN_STATIC_DECLARE(srtp);
+    GST_PLUGIN_STATIC_DECLARE(rtspclientsink);
 #if defined(__android__)
     GST_PLUGIN_STATIC_DECLARE(app);
     GST_PLUGIN_STATIC_DECLARE(androidmedia);
@@ -220,6 +225,11 @@ GStreamer::initialize(int argc, char* argv[], int debuglevel)
     GST_PLUGIN_STATIC_REGISTER(mpegtsdemux);
     GST_PLUGIN_STATIC_REGISTER(opengl);
     GST_PLUGIN_STATIC_REGISTER(tcp);
+    GST_PLUGIN_STATIC_REGISTER(webrtc);
+    GST_PLUGIN_STATIC_REGISTER(nice);
+    GST_PLUGIN_STATIC_REGISTER(dtls);
+    GST_PLUGIN_STATIC_REGISTER(srtp);
+    GST_PLUGIN_STATIC_REGISTER(rtspclientsink);
 
 #if defined(__android__)
     GST_PLUGIN_STATIC_REGISTER(app);

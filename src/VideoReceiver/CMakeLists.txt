@@ -9,6 +9,8 @@ if (GST_FOUND)
     	GStreamer.h
     	GstVideoReceiver.cc
     	GstVideoReceiver.h
+	GstShareBridge.cc
+	GstShareBridge.h
     )
    
     set(EXTRA_LIBRARIES qmlglsink ${GST_LINK_LIBRARIES})

@@ -61,6 +61,8 @@ public:
             delete pMAVLink;
         if(pNTRIP)
             delete pNTRIP;
+        if(pStream)
+            delete pStream;
         if(pRTK)
             delete pRTK;
         if(pVideo)
@@ -97,6 +99,7 @@ public:
 #endif
     QmlComponentInfo* pMAVLink                  = nullptr;
     QmlComponentInfo* pNTRIP                    = nullptr;
+    QmlComponentInfo* pStream                   = nullptr;
     QmlComponentInfo* pRTK                      = nullptr;
     QmlComponentInfo* pVideo                    = nullptr;
     QmlComponentInfo* pADSB                     = nullptr;
@@ -172,6 +175,8 @@ QVariantList &QGCCorePlugin::settingsPages()
         _p->pNTRIP = new QmlComponentInfo(tr("NTRIP"),
                                             QUrl::fromUserInput("qrc:/qml/NTRIPSettings.qml"),
                                             QUrl::fromUserInput("qrc:/res/waves.svg"));
+        _p->pStream = new QmlComponentInfo(tr("Stream"),
+                                            QUrl::fromUserInput("qrc:/qml/StreamSettings.qml"));
         _p->pRTK = new QmlComponentInfo(tr("RTK"),
                                             QUrl::fromUserInput("qrc:/qml/RTKSettings.qml"),
                                             QUrl::fromUserInput("qrc:/res/waves.svg"));
@@ -217,6 +222,7 @@ QVariantList &QGCCorePlugin::settingsPages()
 #endif
     _p->settingsList.append(QVariant::fromValue(reinterpret_cast<QmlComponentInfo*>(_p->pMAVLink)));
     _p->settingsList.append(QVariant::fromValue(reinterpret_cast<QmlComponentInfo*>(_p->pNTRIP)));
+    _p->settingsList.append(QVariant::fromValue(reinterpret_cast<QmlComponentInfo*>(_p->pStream)));
     _p->settingsList.append(QVariant::fromValue(reinterpret_cast<QmlComponentInfo*>(_p->pRemoteID)));
 
 #if defined(QT_DEBUG)
