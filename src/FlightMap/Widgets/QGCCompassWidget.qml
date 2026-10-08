@@ -45,7 +45,9 @@ Item {
     // Wind (MAVLink WIND / WIND_COV / HIGH_LATENCY2). Direction is where the wind is coming FROM.
     property real   _windDirection:         vehicle ? vehicle.wind.direction.rawValue : NaN
     property real   _windSpeed:             vehicle ? vehicle.wind.speed.rawValue : NaN
-    property string _windSpeedString:       vehicle ? vehicle.wind.speed.valueString + " " + vehicle.wind.speed.units : ""
+    property string _windSpeedString:       (vehicle && !isNaN(_windSpeed)) ?
+                                                vehicle.wind.speed.valueString + " " + vehicle.wind.speed.units :
+                                                "-- " + QGroundControl.unitsConversion.appSettingsSpeedUnitsString
     property real   _windArrowMinSpeed:     0.5     // m/s - below this the direction is meaningless, hide the arrow
     property color  _windColor:             "#2fb3ff"
 
@@ -70,6 +72,12 @@ Item {
 
     function isWindValueOK(){
         return vehicle && _showCompassWind && !isNaN(_windSpeed) && !isNaN(_windDirection)
+    }
+
+    // The speed box is always shown while the wind indicator is enabled, even with no vehicle
+    // connected: it reads 0.0 in calm air and "--" until the first wind message arrives.
+    function isWindBoxOK(){
+        return _showCompassWind
     }
 
     function isWindArrowOK(){
@@ -99,6 +107,10 @@ Item {
         border.width:   1
     }
 
+    // NOTE: "instrument" is hidden and only drawn through the OpacityMask below. Under a hidden parent,
+    // Qt does not repaint a child whose own "visible" goes from false back to true, so a child that
+    // starts hidden (or is hidden once) never reappears. Show/hide children here with opacity, or by
+    // switching the image source like the stock COG / next-waypoint pointers do - never with "visible".
     Item {
         id:             instrument
         anchors.fill:   parent
@@ -137,13 +149,18 @@ Item {
             }
         }
 
-        Image {
+        // Home.svg is pure white, so tint it with the palette text colour; otherwise it is
+        // invisible on the white compass background of the light (outdoor) theme.
+        QGCColoredImage {
             id:                     homePointer
             width:                  size * 0.1
-            source:                 isHeadingHomeOK()  ? "/qmlimages/Home.svg" : ""
+            height:                 width
+            opacity:                isHeadingHomeOK() ? 1 : 0     // not "visible" - see note on the instrument item
+            source:                 "/qmlimages/Home.svg"
+            color:                  qgcPal.text
             mipmap:                 true
             fillMode:               Image.PreserveAspectFit
-            anchors.centerIn:   	parent
+            anchors.centerIn:       parent
             sourceSize.width:       width
 
             transform: Translate {
@@ -190,7 +207,7 @@ Item {
         Item {
             id:             windArrow
             anchors.fill:   parent
-            visible:        isWindArrowOK()
+            opacity:        isWindArrowOK() ? 1 : 0     // not "visible" - see note on the instrument item
 
             transform: Rotation {
                 origin.x:   windArrow.width  / 2
@@ -205,8 +222,7 @@ Item {
                 anchors.horizontalCenter:   parent.horizontalCenter
                 anchors.top:                parent.top
                 anchors.topMargin:          size * 0.02
-                layer.enabled:              true
-                layer.samples:              4
+                // No "layer.enabled" here: a layer inside the hidden instrument item is never drawn.
 
                 property real _m:   Math.max(1, size * 0.01)               // inset so the outline isn't clipped
                 property real _l:   _m
@@ -257,6 +273,41 @@ Item {
             }
         }
 
+        // Home "not available" marker, shown in place of the orbiting home icon while the Home indicator
+        // is enabled but there is no bearing to home. Faded icon with a red slash = no home position yet
+        // (or no vehicle); faded icon without the slash = home is set but the vehicle is within 1 m of it.
+        Item {
+            id:                         homeUnavailable
+            width:                      size * 0.1
+            height:                     width
+            anchors.horizontalCenter:   parent.horizontalCenter
+            anchors.bottom:             headingBox.top
+            anchors.bottomMargin:       size * 0.04
+            opacity:                    (_showCompassHome && !isHeadingHomeOK()) ? 1 : 0   // not "visible" - see note on the instrument item
+
+            property bool _noHomePosition: !vehicle || !vehicle.homePosition.isValid
+
+            QGCColoredImage {
+                anchors.fill:       parent
+                source:             "/qmlimages/Home.svg"
+                color:              qgcPal.text
+                opacity:            0.45
+                mipmap:             true
+                fillMode:           Image.PreserveAspectFit
+                sourceSize.width:   width
+            }
+
+            Rectangle {
+                anchors.centerIn:   parent
+                width:              parent.width * 1.4
+                height:             Math.max(2, size * 0.012)
+                radius:             height / 2
+                rotation:           -45
+                color:              "#e53935"
+                opacity:            homeUnavailable._noHomePosition ? 1 : 0
+            }
+        }
+
         Rectangle {
             id:                         windSpeedBox
             anchors.horizontalCenter:   parent.horizontalCenter
@@ -267,8 +318,7 @@ Item {
             border.color:               _windColor
             border.width:               Math.max(1, size * 0.008)
             color:                      qgcPal.window
-            opacity:                    0.75
-            visible:                    isWindValueOK()
+            opacity:                    isWindBoxOK() ? 0.75 : 0    // not "visible" - see note on the instrument item
 
             QGCLabel {
                 id:                 windSpeedLabel
