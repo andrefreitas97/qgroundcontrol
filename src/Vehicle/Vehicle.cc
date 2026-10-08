@@ -457,6 +457,11 @@ void Vehicle::_commonInit()
     _addFact(&_headingToNextWPFact,     _headingToNextWPFactName);
     _addFact(&_distanceToNextWPFact,    _distanceToNextWPFactName);
     _addFact(&_headingToHomeFact,       _headingToHomeFactName);
+    // Facts start at 0, and these headings are only recomputed when the vehicle position, home position
+    // or mission index changes. Without GPS that never happens, so 0 (= "north") would be shown as a real
+    // bearing on the compass. Start them as NaN ("unknown") instead.
+    _headingToHomeFact.setRawValue(qQNaN());
+    _headingToNextWPFact.setRawValue(qQNaN());
     _addFact(&_distanceToGCSFact,       _distanceToGCSFactName);
     _addFact(&_throttlePctFact,         _throttlePctFactName);
     _addFact(&_imuTempFact,             _imuTempFactName);

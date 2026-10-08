@@ -63,7 +63,7 @@ Item {
     }
 
     function isHeadingHomeOK(){
-        return vehicle && _showCompassHome && !isNaN(_headingToHome)
+        return vehicle && _showCompassHome && vehicle.homePosition.isValid && !isNaN(_headingToHome)
     }
 
     function isHeadingToNextWPOK(){
