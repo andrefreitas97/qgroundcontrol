@@ -90,7 +90,7 @@ Item {
         fillMode:           Image.PreserveAspectFit
         sourceSize.height:  height
         opacity:            1
-        color:              QGroundControl.gpsRtk.active.value ? qgcPal.colorRed : qgcPal.buttonText
+        color:              QGroundControl.gpsRtk && QGroundControl.gpsRtk.active.value ? qgcPal.colorRed : qgcPal.buttonText
     }
 
     Column {
@@ -102,7 +102,7 @@ Item {
         QGCLabel {
             anchors.horizontalCenter:   parent.horizontalCenter
             color:                      qgcPal.buttonText
-            text:                       QGroundControl.gpsRtk.numSatellites.value
+            text:                       QGroundControl.gpsRtk ? QGroundControl.gpsRtk.numSatellites.value : ""
         }
     }
 
