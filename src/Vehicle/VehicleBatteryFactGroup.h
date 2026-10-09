@@ -33,6 +33,8 @@ public:
     Q_PROPERTY(Fact* timeRemainingStr   READ timeRemainingStr   CONSTANT)
     Q_PROPERTY(Fact* chargeState        READ chargeState        CONSTANT)
     Q_PROPERTY(Fact* instantPower       READ instantPower       CONSTANT)
+    Q_PROPERTY(Fact* cellCount          READ cellCount          CONSTANT)   ///< Number of individually monitored cells, 0 if per-cell data is not available
+    Q_PROPERTY(Fact* cellVoltageMin     READ cellVoltageMin     CONSTANT)   ///< Lowest individual cell voltage, NaN if per-cell data is not available
 
     Fact* id                        () { return &_batteryIdFact; }
     Fact* function                  () { return &_batteryFunctionFact; }
@@ -46,6 +48,8 @@ public:
     Fact* timeRemaining             () { return &_timeRemainingFact; }
     Fact* timeRemainingStr          () { return &_timeRemainingStrFact; }
     Fact* chargeState               () { return &_chargeStateFact; }
+    Fact* cellCount                 () { return &_cellCountFact; }
+    Fact* cellVoltageMin            () { return &_cellVoltageMinFact; }
 
     static const char* _batteryIdFactName;
     static const char* _batteryFunctionFactName;
@@ -59,6 +63,8 @@ public:
     static const char* _timeRemainingStrFactName;
     static const char* _chargeStateFactName;
     static const char* _instantPowerFactName;
+    static const char* _cellCountFactName;
+    static const char* _cellVoltageMinFactName;
 
     static const char* _settingsGroup;
 
@@ -89,6 +95,8 @@ private:
     Fact            _timeRemainingStrFact;
     Fact            _chargeStateFact;
     Fact            _instantPowerFact;
+    Fact            _cellCountFact;
+    Fact            _cellVoltageMinFact;
 
     static const char* _batteryFactGroupNamePrefix;
 };

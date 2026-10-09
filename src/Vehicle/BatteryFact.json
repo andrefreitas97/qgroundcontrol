@@ -85,6 +85,19 @@
     "enumStrings":      "n/a,Ok,Low,Critical,Emergency,Failed,Unhealthy,Charging",
     "enumValues":       "0,1,2,3,4,5,6,7",
     "decimalPlaces":    0
+},
+{
+    "name":             "cellCount",
+    "shortDesc":        "Cell Count",
+    "type":             "uint8",
+    "decimalPlaces":    0
+},
+{
+    "name":             "cellVoltageMin",
+    "shortDesc":        "Lowest Cell",
+    "type":             "double",
+    "decimalPlaces":    2,
+    "units":            "v"
 }
 ]
 }

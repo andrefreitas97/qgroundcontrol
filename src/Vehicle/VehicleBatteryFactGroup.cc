@@ -11,6 +11,8 @@
 #include "QmlObjectListModel.h"
 #include "Vehicle.h"
 
+#include <QVector>
+
 const char* VehicleBatteryFactGroup::_batteryFactGroupNamePrefix    = "battery";
 
 const char* VehicleBatteryFactGroup::_batteryIdFactName             = "id";
@@ -25,6 +27,8 @@ const char* VehicleBatteryFactGroup::_instantPowerFactName          = "instantPo
 const char* VehicleBatteryFactGroup::_timeRemainingFactName         = "timeRemaining";
 const char* VehicleBatteryFactGroup::_timeRemainingStrFactName      = "timeRemainingStr";
 const char* VehicleBatteryFactGroup::_chargeStateFactName           = "chargeState";
+const char* VehicleBatteryFactGroup::_cellCountFactName             = "cellCount";
+const char* VehicleBatteryFactGroup::_cellVoltageMinFactName        = "cellVoltageMin";
 
 const char* VehicleBatteryFactGroup::_settingsGroup =                       "Vehicle.battery";
 
@@ -42,6 +46,8 @@ VehicleBatteryFactGroup::VehicleBatteryFactGroup(uint8_t batteryId, QObject* par
     , _timeRemainingStrFact (0, _timeRemainingStrFactName,          FactMetaData::valueTypeString)
     , _chargeStateFact      (0, _chargeStateFactName,               FactMetaData::valueTypeUint8)
     , _instantPowerFact     (0, _instantPowerFactName,              FactMetaData::valueTypeDouble)
+    , _cellCountFact        (0, _cellCountFactName,                 FactMetaData::valueTypeUint8)
+    , _cellVoltageMinFact   (0, _cellVoltageMinFactName,            FactMetaData::valueTypeDouble)
 {
     _addFact(&_batteryIdFact,               _batteryIdFactName);
     _addFact(&_batteryFunctionFact,         _batteryFunctionFactName);
@@ -55,6 +61,8 @@ VehicleBatteryFactGroup::VehicleBatteryFactGroup(uint8_t batteryId, QObject* par
     _addFact(&_timeRemainingStrFact,        _timeRemainingStrFactName);
     _addFact(&_chargeStateFact,             _chargeStateFactName);
     _addFact(&_instantPowerFact,            _instantPowerFactName);
+    _addFact(&_cellCountFact,               _cellCountFactName);
+    _addFact(&_cellVoltageMinFact,          _cellVoltageMinFactName);
 
     _batteryIdFact.setRawValue          (batteryId);
     _batteryFunctionFact.setRawValue    (MAV_BATTERY_FUNCTION_UNKNOWN);
@@ -67,6 +75,8 @@ VehicleBatteryFactGroup::VehicleBatteryFactGroup(uint8_t batteryId, QObject* par
     _timeRemainingFact.setRawValue      (qQNaN());
     _chargeStateFact.setRawValue        (MAV_BATTERY_CHARGE_STATE_UNDEFINED);
     _instantPowerFact.setRawValue       (qQNaN());
+    _cellCountFact.setRawValue          (0);
+    _cellVoltageMinFact.setRawValue     (qQNaN());
 
     connect(&_timeRemainingFact, &Fact::rawValueChanged, this, &VehicleBatteryFactGroup::_timeRemainingChanged);
 }
@@ -130,24 +140,42 @@ void VehicleBatteryFactGroup::_handleBatteryStatus(Vehicle* vehicle, mavlink_mes
 
     VehicleBatteryFactGroup* group = _findOrAddBatteryGroupById(vehicle, batteryStatus.id);
 
-    double totalVoltage = qQNaN();
+    // Collect the reported voltage entries. voltages[] marks unused entries with UINT16_MAX,
+    // voltages_ext[] (cells 11-14) marks them with 0.
+    QVector<double> entryVoltages;
     for (int i=0; i<10; i++) {
-        double cellVoltage = batteryStatus.voltages[i] == UINT16_MAX ? qQNaN() : static_cast<double>(batteryStatus.voltages[i]) / 1000.0;
-        if (qIsNaN(cellVoltage)) {
+        if (batteryStatus.voltages[i] == UINT16_MAX) {
             break;
         }
-        if (i == 0) {
-            totalVoltage = cellVoltage;
-        } else {
-            totalVoltage += cellVoltage;
+        entryVoltages.append(static_cast<double>(batteryStatus.voltages[i]) / 1000.0);
+    }
+    if (entryVoltages.count() == 10) {
+        for (int i=0; i<4; i++) {
+            if (batteryStatus.voltages_ext[i] == 0 || batteryStatus.voltages_ext[i] == UINT16_MAX) {
+                break;
+            }
+            entryVoltages.append(static_cast<double>(batteryStatus.voltages_ext[i]) / 1000.0);
         }
     }
-    for (int i=0; i<4; i++) {
-        double cellVoltage = batteryStatus.voltages_ext[i] == UINT16_MAX ? qQNaN() : static_cast<double>(batteryStatus.voltages_ext[i]) / 1000.0;
-        if (qIsNaN(cellVoltage)) {
+
+    double totalVoltage = qQNaN();
+    double minEntryVoltage = qQNaN();
+    for (double entryVoltage : entryVoltages) {
+        totalVoltage    = qIsNaN(totalVoltage) ? entryVoltage : totalVoltage + entryVoltage;
+        minEntryVoltage = qIsNaN(minEntryVoltage) ? entryVoltage : qMin(minEntryVoltage, entryVoltage);
+    }
+
+    // Decide whether the entries are real individual cells. Without cell monitoring the autopilot
+    // puts the whole pack voltage into the first entry (ArduPilot splits packs above 65.534V into
+    // several 65.534V entries), so a single entry, or any entry above a plausible cell voltage,
+    // means individual cells are not known.
+    static constexpr double kMaxPlausibleCellVoltage = 5.0;
+    bool realCells = entryVoltages.count() >= 2;
+    for (double entryVoltage : entryVoltages) {
+        if (entryVoltage > kMaxPlausibleCellVoltage) {
+            realCells = false;
             break;
         }
-        totalVoltage += cellVoltage;
     }
 
     group->function()->setRawValue          (batteryStatus.battery_function);
@@ -160,6 +188,8 @@ void VehicleBatteryFactGroup::_handleBatteryStatus(Vehicle* vehicle, mavlink_mes
     group->timeRemaining()->setRawValue     (batteryStatus.time_remaining == 0 ?        qQNaN() : batteryStatus.time_remaining);
     group->chargeState()->setRawValue       (batteryStatus.charge_state);
     group->instantPower()->setRawValue      (totalVoltage * group->current()->rawValue().toDouble());
+    group->cellCount()->setRawValue         (realCells ? entryVoltages.count() : 0);
+    group->cellVoltageMin()->setRawValue    (realCells ? minEntryVoltage : qQNaN());
     group->_setTelemetryAvailable(true);
 }
 

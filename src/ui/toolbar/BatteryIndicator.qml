@@ -12,6 +12,7 @@ import QtQuick.Layouts  1.11
 
 import QGroundControl                       1.0
 import QGroundControl.Controls              1.0
+import QGroundControl.FactSystem            1.0
 import QGroundControl.MultiVehicleManager   1.0
 import QGroundControl.ScreenTools           1.0
 import QGroundControl.Palette               1.0
@@ -29,7 +30,14 @@ Item {
 
     property var _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
 
-    property int batteryCells: QGroundControl.settingsManager.appSettings.vehiclebravo.value ? 6 : 4
+    // Fallback cell count, used when the battery does not report individual cells.
+    // Derived from ArduCopter's MOT_BAT_VOLT_MAX (set to 4.2V x cells for Li-ion/LiPo).
+    // 0 means unknown (parameter missing, not yet loaded, or set to 0), in which case total voltage is shown.
+    property bool _paramsReady:     _activeVehicle ? _activeVehicle.parameterManager.parametersReady : false
+    property Fact _motBatVoltMax:   _paramsReady && controller.parameterExists(-1, "MOT_BAT_VOLT_MAX") ? controller.getParameterFact(-1, "MOT_BAT_VOLT_MAX", false) : null
+    property int  batteryCells:     _motBatVoltMax && _motBatVoltMax.rawValue > 0 ? Math.round(_motBatVoltMax.rawValue / 4.2) : 0
+
+    FactPanelController { id: controller }
 
     Row {
         id:             batteryIndicatorRow
@@ -40,8 +48,9 @@ Item {
             anchors.top:        parent.top
             anchors.bottom:     parent.bottom
             sourceComponent:    batteryVisual
+            active:             battery !== undefined
 
-            property var battery: _activeVehicle.batteries.count && _activeVehicle ? _activeVehicle.batteries.get(0) : undefined
+            property var battery: _activeVehicle && _activeVehicle.batteries.count ? _activeVehicle.batteries.get(0) : undefined
         }
 
     }
@@ -76,15 +85,24 @@ Item {
                 }
             }
 
-            function getBatteryPercentageText() {
-                if (!isNaN(battery.percentRemaining.rawValue)) {
-                    if (battery.percentRemaining.rawValue > 98.9) {
-                        return qsTr("100%")
-                    } else {
-                        return battery.percentRemaining.valueString + battery.percentRemaining.units
-                    }
-                } else if (!isNaN(battery.voltage.rawValue)) {
-                    return (battery.voltage.value/batteryCells).toFixed(2).toString() + battery.voltage.units
+            function getCellVoltageText() {
+                // Prefer the real cell count from cell monitoring, fall back to the parameter-derived count
+                var cells = battery.cellCount.rawValue > 0 ? battery.cellCount.rawValue : batteryCells
+                if (cells > 0) {
+                    return (battery.voltage.value/cells).toFixed(2).toString() + battery.voltage.units
+                }
+                // Cell count unknown: show total pack voltage instead
+                return battery.voltage.valueString + battery.voltage.units
+            }
+
+            function getBatteryText() {
+                var percentAvailable = !isNaN(battery.percentRemaining.rawValue)
+                var voltageAvailable = !isNaN(battery.voltage.rawValue)
+                if (percentAvailable) {
+                    var percentText = battery.percentRemaining.rawValue > 98.9 ? qsTr("100%") : battery.percentRemaining.valueString + battery.percentRemaining.units
+                    return voltageAvailable ? percentText + " " + getCellVoltageText() : percentText
+                } else if (voltageAvailable) {
+                    return getCellVoltageText()
                 } else if (battery.chargeState.rawValue !== MAVLink.MAV_BATTERY_CHARGE_STATE_UNDEFINED) {
                     return battery.chargeState.enumStringValue
                 }
@@ -102,11 +120,11 @@ Item {
             }
 
             QGCLabel {
-                text:                   getBatteryPercentageText()
+                text:                   getBatteryText()
                 font.pointSize:         ScreenTools.mediumFontPointSize
                 color:                  getBatteryColor()
                 anchors.verticalCenter: parent.verticalCenter
-                font.bold:                true
+                font.bold:              true
             }
         }
     }
@@ -121,6 +139,7 @@ Item {
             property bool mahConsumedAvailable:     !isNaN(battery.mahConsumed.rawValue)
             property bool timeRemainingAvailable:   !isNaN(battery.timeRemaining.rawValue)
             property bool chargeStateAvailable:     battery.chargeState.rawValue !== MAVLink.MAV_BATTERY_CHARGE_STATE_UNDEFINED
+            property bool cellVoltagesAvailable:    battery.cellCount.rawValue > 0
         }
     }
 
@@ -168,9 +187,10 @@ Item {
 
                                 QGCLabel { text: qsTr("Battery %1").arg(object.id.rawValue) }
                                 QGCLabel { text: qsTr("Charge State");                          visible: batteryValuesAvailable.chargeStateAvailable }
-                                QGCLabel { text: qsTr("Remaining");                             visible: batteryValuesAvailable.timeRemainingAvailable }
-                                QGCLabel { text: qsTr("Remaining") }
-                                QGCLabel { text: qsTr("Voltage") }
+                                QGCLabel { text: qsTr("Time Remaining");                        visible: batteryValuesAvailable.timeRemainingAvailable }
+                                QGCLabel { text: qsTr("Charge %") }
+                                QGCLabel { text: qsTr("Total Voltage") }
+                                QGCLabel { text: qsTr("Lowest Cell");                           visible: batteryValuesAvailable.cellVoltagesAvailable }
                                 QGCLabel { text: qsTr("Consumed");                              visible: batteryValuesAvailable.mahConsumedAvailable }
                                 QGCLabel { text: qsTr("Temperature");                           visible: batteryValuesAvailable.temperatureAvailable }
                                 QGCLabel { text: qsTr("Function");                              visible: batteryValuesAvailable.functionAvailable }
@@ -199,6 +219,7 @@ Item {
                                 QGCLabel { text: object.timeRemainingStr.value;                                             visible: batteryValuesAvailable.timeRemainingAvailable }
                                 QGCLabel { text: object.percentRemaining.valueString + " " + object.percentRemaining.units }
                                 QGCLabel { text: object.voltage.valueString + " " + object.voltage.units }
+                                QGCLabel { text: object.cellVoltageMin.valueString + " " + object.cellVoltageMin.units + " (" + object.cellCount.rawValue + "S)"; visible: batteryValuesAvailable.cellVoltagesAvailable }
                                 QGCLabel { text: object.mahConsumed.valueString + " " + object.mahConsumed.units;           visible: batteryValuesAvailable.mahConsumedAvailable }
                                 QGCLabel { text: object.temperature.valueString + " " + object.temperature.units;           visible: batteryValuesAvailable.temperatureAvailable }
                                 QGCLabel { text: object.function.enumStringValue;                                           visible: batteryValuesAvailable.functionAvailable }
