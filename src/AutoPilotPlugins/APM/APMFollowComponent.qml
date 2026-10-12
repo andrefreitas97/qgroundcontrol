@@ -55,6 +55,27 @@ SetupPage {
             property bool _showMainSetup:               _followEnabled.rawValue == 1 && _supportedSetup
             property bool _showOffsetsSetup:            _showMainSetup && !_followMaintain
 
+            // FOLL_DIST_MAX safety margin.
+            // ArduPilot marks the follow target invalid when the 3D distance (horizontal + height)
+            // between vehicle and target exceeds FOLL_DIST_MAX, so the distance and height sliders
+            // are limited so that sqrt(distance^2 + height^2) stays below a fraction of it.
+            readonly property real _distMaxSafetyFactor:    0.8     // use at most 80% of FOLL_DIST_MAX
+            readonly property real _noDistMaxFallback:      100     // FOLL_DIST_MAX = 0 means "no maximum"
+            readonly property real _distanceStep:           10
+            readonly property real _heightStep:             10
+            readonly property real _heightMin:              20
+            property real _distMaxParam:        _followDistanceMax ? _followDistanceMax.rawValue : 0
+            property real _safeSlantDistance:   _distMaxParam > 0 ? _distMaxParam * _distMaxSafetyFactor : _noDistMaxFallback
+            property real _effectiveHeight:     _roverFirmware ? 0 : controller.height.rawValue
+            property real _distanceSliderMax:   Math.floor(_safeHorizontal(_effectiveHeight) / _distanceStep) * _distanceStep
+            property real _heightSliderMax:     Math.max(_heightMin, Math.min(controller.maxheight.rawValue,
+                                                    _heightMin + Math.floor((_safeHorizontal(controller.distance.rawValue) - _heightMin) / _heightStep) * _heightStep))
+
+            // Largest value for one leg so that the 3D distance stays within _safeSlantDistance
+            function _safeHorizontal(otherLeg) {
+                return Math.sqrt(Math.max(0, _safeSlantDistance * _safeSlantDistance - otherLeg * otherLeg))
+            }
+
             readonly property int _followYawBehaviorNone:           0
             readonly property int _followYawBehaviorFace:           1
             readonly property int _followYawBehaviorSame:           2
@@ -65,7 +86,44 @@ SetupPage {
             readonly property int _followAltitudeTypeRelative:      1
             readonly property int _followOffsetTypeRelative:        1
 
-            Component.onCompleted: _setUIFromParams()
+            // Sliders must only write vehicle parameters after the page has finished loading.
+            // While the page is being created the combo box has no selection yet (index -1), and the
+            // sliders clamp their initial values (e.g. height 0 -> 20 in "Maintain" mode). Without this
+            // flag those clamps were written to the vehicle (FOLL_OFS_Z = -20), so the page always
+            // reopened in "Specify Offsets".
+            property bool _uiReady: false
+
+            Component.onCompleted: {
+                _setUIFromParams()
+                Qt.callLater(function() {
+                    _uiReady = true
+                    _enforceSafeLimits()
+                })
+            }
+            Component.onDestruction: _uiReady = false
+
+            // If the offsets loaded from the vehicle exceed the FOLL_DIST_MAX safety margin,
+            // pull them back inside and write the corrected values.
+            function _enforceSafeLimits() {
+                if (!_followParamsAvailable || !_supportedSetup || _followMaintain) {
+                    return
+                }
+                var changed = false
+                if (!_roverFirmware && controller.height.rawValue > _heightSliderMax) {
+                    controller.height.rawValue = _heightSliderMax
+                    changed = true
+                }
+                if (controller.distance.rawValue > _distanceSliderMax) {
+                    controller.distance.rawValue = _distanceSliderMax
+                    changed = true
+                }
+                if (changed) {
+                    _setXYOffsetByAngleAndDistance(controller.angle.rawValue, controller.distance.rawValue)
+                    if (!_roverFirmware) {
+                        _followOffsetZ.rawValue = -controller.height.rawValue
+                    }
+                }
+            }
 
             function validateSupportedParamSetup() {
                 //var followSysIdOk = _followSysId.rawValue == QGroundControl.mavlinkSystemID
@@ -94,12 +152,17 @@ SetupPage {
                 } else {
                     followPositionCombo.currentIndex =_followComboSpecifyIndex
                     var angleRadians = Math.atan2(_followOffsetX.rawValue, _followOffsetY.rawValue)
+                    var dist
                     if (angleRadians == 0) {
-                        controller.distance.rawValue = _followOffsetY.rawValue
+                        dist = _followOffsetY.rawValue
                     } else {
-                        controller.distance.rawValue = _followOffsetX.rawValue / Math.sin(angleRadians)
+                        dist = _followOffsetX.rawValue / Math.sin(angleRadians)
                     }
-                    controller.angle.rawValue = _radiansToHeading(angleRadians)
+                    // Offsets are stored on the vehicle as float32, so the reconstructed values
+                    // come back slightly off (e.g. 44.99999). Round them to whole numbers.
+                    var heading = Math.round(_radiansToHeading(angleRadians))
+                    controller.distance.rawValue = Math.round(dist)
+                    controller.angle.rawValue = heading >= 360 ? 0 : heading
                 }
                 controller.height.rawValue = -_followOffsetZ.rawValue
                 if (!_roverFirmware) {
@@ -349,7 +412,7 @@ SetupPage {
                             id: anglelabel
                             visible:            !_followMaintain
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 15
-                            text: qsTr("Angle = ") + controller.angle.rawValue + qsTr(" º") }
+                            text: qsTr("Angle = ") + Math.round(controller.angle.rawValue) + qsTr(" º") }
                         //FactTextField {
                         //    fact:       controller.angle
                         //    Layout.fillWidth:       true
@@ -367,8 +430,15 @@ SetupPage {
                             stepSize:           15
                             tickmarksEnabled:   true
                             value:              controller.angle.rawValue
-                            onValueChanged: {controller.angle.rawValue = value
-                                             _setXYOffsetByAngleAndDistance(controller.angle.rawValue, controller.distance.rawValue)}
+                            onValueChanged: {
+                                // Ignore changes while the page is loading, and in "Maintain Current Offsets"
+                                // (slider hidden/disabled): those are the slider clamping itself, not the user.
+                                if (!_uiReady || _followMaintain) {
+                                    return
+                                }
+                                controller.angle.rawValue = value
+                                _setXYOffsetByAngleAndDistance(controller.angle.rawValue, controller.distance.rawValue)
+                            }
                         }
 
 
@@ -376,7 +446,7 @@ SetupPage {
                             id:         distLabel
                             visible:            !_followMaintain
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 15
-                            text: qsTr("Distance = ") + controller.distance.rawValue + qsTr(" m")
+                            text: qsTr("Distance = ") + Math.round(controller.distance.rawValue) + qsTr(" m")
                         }
                         //FactTextField {
                         //    fact:       controller.distance
@@ -391,18 +461,25 @@ SetupPage {
                             visible:            distLabel.visible
                             enabled:            !_followMaintain
                             minimumValue:       0
-                            maximumValue:       _followDistanceMax.rawValue
-                            stepSize:           10 //maximumValue * 0.05
+                            maximumValue:       _distanceSliderMax  // FOLL_DIST_MAX minus safety margin (see _distMaxSafetyFactor)
+                            stepSize:           _distanceStep
                             tickmarksEnabled:   true
                             value:              controller.distance.rawValue
-                            onValueChanged: {controller.distance.rawValue = value
-                                             _setXYOffsetByAngleAndDistance(controller.angle.rawValue, controller.distance.rawValue)}
+                            onValueChanged: {
+                                // Ignore changes while the page is loading, and in "Maintain Current Offsets"
+                                // (slider hidden/disabled): those are the slider clamping itself, not the user.
+                                if (!_uiReady || _followMaintain) {
+                                    return
+                                }
+                                controller.distance.rawValue = value
+                                _setXYOffsetByAngleAndDistance(controller.angle.rawValue, controller.distance.rawValue)
+                            }
                         }
 
                         QGCLabel {
                             id:         heightLabel
                             Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 15
-                            text: qsTr("Height = ") + controller.height.rawValue + qsTr(" m")
+                            text: qsTr("Height = ") + Math.round(controller.height.rawValue) + qsTr(" m")
                             visible:    !_roverFirmware && !_followMaintain
                         }
                         //FactTextField {
@@ -419,13 +496,21 @@ SetupPage {
                             Layout.fillWidth:       true
                             visible:            heightLabel.visible
                             enabled:            !_followMaintain
-                            minimumValue:       20
-                            maximumValue:       controller.maxheight.rawValue
-                            stepSize:           10
+                            minimumValue:       _heightMin
+                            maximumValue:       _heightSliderMax    // also limited by FOLL_DIST_MAX safety margin
+                            stepSize:           _heightStep
                             tickmarksEnabled:   true
                             value:              controller.height.rawValue
-                            onValueChanged: {controller.height.rawValue = value
-                                             _followOffsetZ.rawValue = -controller.height.rawValue}
+                            onValueChanged: {
+                                // Ignore changes while the page is loading, and in "Maintain Current Offsets":
+                                // height is 0 there, below the slider minimum, so the slider clamps itself to 20.
+                                // Writing that back would set FOLL_OFS_Z = -20.
+                                if (!_uiReady || _followMaintain) {
+                                    return
+                                }
+                                controller.height.rawValue = value
+                                _followOffsetZ.rawValue = -controller.height.rawValue
+                            }
                         }
                     }
                 }
