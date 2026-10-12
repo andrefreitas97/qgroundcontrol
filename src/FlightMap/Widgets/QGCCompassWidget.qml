@@ -50,6 +50,7 @@ Item {
                                                 "-- " + QGroundControl.unitsConversion.appSettingsSpeedUnitsString
     property real   _windArrowMinSpeed:     0.5     // m/s - below this the direction is meaningless, hide the arrow
     property color  _windColor:             "#2fb3ff"
+    property color  _homeColor:             "#f57c00"   // orange: distinct from wind (blue), COG (cyan), next WP (green), vehicle (red)
 
     property bool usedByMultipleVehicleList:  false
 
@@ -157,7 +158,7 @@ Item {
             height:                 width
             opacity:                isHeadingHomeOK() ? 1 : 0     // not "visible" - see note on the instrument item
             source:                 "/qmlimages/Home.svg"
-            color:                  qgcPal.text
+            color:                  _homeColor
             mipmap:                 true
             fillMode:               Image.PreserveAspectFit
             anchors.centerIn:       parent
@@ -172,7 +173,7 @@ Item {
 
         Image {
             id:                 pointer
-            width:              size * 0.65
+            width:              size * 0.45     // stock is 0.65; smaller so the readout boxes cover less of it
             source:             vehicle ? vehicle.vehicleImageCompass : ""
             mipmap:             true
             sourceSize.width:   width
@@ -254,8 +255,8 @@ Item {
         Rectangle {
             id:                 headingBox
             anchors.centerIn:   parent
-            width:              size * 0.35
-            height:             size * 0.2
+            width:              size * 0.26
+            height:             size * 0.14
             border.color:       qgcPal.text
             color:              qgcPal.window
             opacity:            0.65
@@ -263,7 +264,7 @@ Item {
             QGCLabel {
                 text:               _headingString3
                 font.family:        vehicle ? ScreenTools.demiboldFontFamily : ScreenTools.normalFontFamily
-                font.pointSize:     _fontSize < 8 ? 8 : _fontSize;
+                font.pointSize:     Math.max(7, _fontSize * 0.75)
                 color:              qgcPal.text
                 anchors.centerIn:   parent
 
@@ -273,38 +274,63 @@ Item {
             }
         }
 
-        // Home "not available" marker, shown in place of the orbiting home icon while the Home indicator
-        // is enabled but there is no bearing to home. Faded icon with a red slash = no home position yet
-        // (or no vehicle); faded icon without the slash = home is set but the vehicle is within 1 m of it.
-        Item {
-            id:                         homeUnavailable
-            width:                      size * 0.1
-            height:                     width
+        // Home status box above the heading: home icon + distance to home. Shown whenever the Home
+        // indicator is enabled. The icon gets a red slash and the distance reads "--" while the vehicle
+        // has no home position (or no vehicle is connected).
+        Rectangle {
+            id:                         homeBox
             anchors.horizontalCenter:   parent.horizontalCenter
             anchors.bottom:             headingBox.top
-            anchors.bottomMargin:       size * 0.04
-            opacity:                    (_showCompassHome && !isHeadingHomeOK()) ? 1 : 0   // not "visible" - see note on the instrument item
+            anchors.bottomMargin:       size * 0.03
+            width:                      Math.max(size * 0.30, homeRow.implicitWidth + size * 0.06)
+            height:                     size * 0.13
+            border.color:               _homeColor
+            border.width:               Math.max(1, size * 0.008)
+            color:                      qgcPal.window
+            opacity:                    _showCompassHome ? 0.75 : 0     // not "visible" - see note on the instrument item
 
-            property bool _noHomePosition: !vehicle || !vehicle.homePosition.isValid
+            property bool   _hasHome:       vehicle ? vehicle.homePosition.isValid : false
+            property real   _distance:      vehicle ? vehicle.distanceToHome.value : NaN     // app distance units
+            property string _distanceString: (_hasHome && !isNaN(_distance)) ?
+                                                 (_distance < 100 ? _distance.toFixed(1) : _distance.toFixed(0)) + " " + vehicle.distanceToHome.units :
+                                                 "-- " + QGroundControl.unitsConversion.appSettingsHorizontalDistanceUnitsString
 
-            QGCColoredImage {
-                anchors.fill:       parent
-                source:             "/qmlimages/Home.svg"
-                color:              qgcPal.text
-                opacity:            0.45
-                mipmap:             true
-                fillMode:           Image.PreserveAspectFit
-                sourceSize.width:   width
-            }
-
-            Rectangle {
+            Row {
+                id:                 homeRow
                 anchors.centerIn:   parent
-                width:              parent.width * 1.4
-                height:             Math.max(2, size * 0.012)
-                radius:             height / 2
-                rotation:           -45
-                color:              "#e53935"
-                opacity:            homeUnavailable._noHomePosition ? 1 : 0
+                spacing:            size * 0.02
+
+                Item {
+                    width:                  homeBox.height * 0.6
+                    height:                 width
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    QGCColoredImage {
+                        anchors.fill:       parent
+                        source:             "/qmlimages/Home.svg"
+                        color:              homeBox._hasHome ? _homeColor : qgcPal.text
+                        mipmap:             true
+                        fillMode:           Image.PreserveAspectFit
+                        sourceSize.width:   width
+                    }
+
+                    Rectangle {
+                        anchors.centerIn:   parent
+                        width:              parent.width * 1.4
+                        height:             Math.max(2, size * 0.012)
+                        radius:             height / 2
+                        rotation:           -45
+                        color:              "#e53935"
+                        opacity:            homeBox._hasHome ? 0 : 1
+                    }
+                }
+
+                QGCLabel {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:                   homeBox._distanceString
+                    font.pointSize:         Math.max(7, _fontSize * 0.7)
+                    color:                  qgcPal.text
+                }
             }
         }
 
