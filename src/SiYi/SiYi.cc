@@ -41,7 +41,15 @@ SiYi::SiYi(QObject *parent)
     isAndroid_ = false;
 #endif
 
+    // The SiYi transmitter client talks to a SiYi datalink ground unit
+    // (HM30/MK15...) at 192.168.144.12:5864, only to show link RSSI and
+    // throughput in the toolbar. This system uses a Herelink, so nothing ever
+    // answers there and the client just retries forever ("Host unreachable").
+    // The object is still created so the toolbar bindings stay valid; it simply
+    // never connects. Set to 1 if a SiYi datalink is used again.
+#if 0
     transmitter_->start();
+#endif
 #if 1   // 为1时，云台控制无需先连接
     camera_->start();
 #endif

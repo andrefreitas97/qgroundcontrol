@@ -39,6 +39,11 @@ Rectangle {
     property var    _activeVehicle:                             QGroundControl.multiVehicleManager.activeVehicle
     property var  gimbalController:             _activeVehicle ? _activeVehicle.gimbalController : undefined
     property var  activeGimbal:                 gimbalController ? gimbalController.activeGimbal : undefined
+    // Only wait for a MAVLink gimbal when a gimbal payload is actually fitted.
+    // The Celera has no gimbal, so with only the Celera selected activeGimbal
+    // never appears and the selector would stay disabled forever.
+    property bool _gimbalPayloadSelected:       QGroundControl.settingsManager.appSettings.gimbalCameraA8.value || QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value || QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
+    property bool _selectorReady:               !_communicationLost && _initialConnectComplete && (!!activeGimbal || !_gimbalPayloadSelected)
 
     property var    _videoSettings:             QGroundControl.settingsManager.videoSettings
 
@@ -262,7 +267,7 @@ Rectangle {
         GridLayout {
             columns: 2
             Layout.alignment: Qt.AlignHCenter
-            enabled: !_communicationLost && _initialConnectComplete && activeGimbal
+            enabled: _selectorReady
 
             onEnabledChanged:{
                 if (enabled) {
@@ -328,9 +333,11 @@ Rectangle {
                 text:           qsTr("ZIO\nStream")
                 font.bold:      _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZIO.value ? true : false
                 checked:        _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZIO.value ? true : false
+                // No SiYi.camera.analyzeIp() here: the Gremsy ZIO is not a SiYi
+                // camera (same as the Celera below). The SiYi overlay is hidden
+                // while ZIO is selected instead (FlyViewVideo.qml).
                 onClicked:      {_videoSettings.rtspUrl.value = _videoSettings.rtspUrlZIO.value
                                 //_activeVehicle.sendSetMountZIOAction()
-                                SiYi.camera.analyzeIp(_videoSettings.rtspUrl.value)
                                 //gimbalController.activeGimbal = gimbalController.gimbals.get(1)
                                 }
                 visible:        QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
@@ -341,9 +348,11 @@ Rectangle {
                 text:           qsTr("Celera\nStream")
                 font.bold:      _videoSettings.rtspUrl.value == _videoSettings.rtspUrlCelera.value ? true : false
                 checked:        _videoSettings.rtspUrl.value == _videoSettings.rtspUrlCelera.value ? true : false
-                onClicked:      {_videoSettings.rtspUrl.value = _videoSettings.rtspUrlCelera.value
-                                SiYi.camera.analyzeIp(_videoSettings.rtspUrl.value)
-                                }
+                // No SiYi.camera.analyzeIp() here: the Celera is not a SiYi camera,
+                // so pointing the SiYi SDK at it only produces an endless stream of
+                // "Connection refused". The SiYi overlay is hidden while Celera is
+                // selected instead (FlyViewVideo.qml).
+                onClicked:      _videoSettings.rtspUrl.value = _videoSettings.rtspUrlCelera.value
                 visible:        QGroundControl.settingsManager.appSettings.celeraCamera.value
             }
         }
@@ -420,7 +429,7 @@ Rectangle {
             sourceSize.height:  height
             color:              qgcPal.text
             fillMode:           Image.PreserveAspectFit
-            enabled: !_communicationLost && _initialConnectComplete && activeGimbal
+            enabled: _selectorReady
             opacity:  enabled ? 1 : 0.5
 
 

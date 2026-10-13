@@ -172,6 +172,10 @@ protected:
     // It works for now but...
     bool                    _videoStarted[2]        = { false, false };
     bool                    _lowLatencyStreaming[2] = { false, false };
+    // A start() is in flight on the receiver thread, and the URI it was given.
+    // Used so a source switch made while a start is still pending is not lost.
+    bool                    _startPending[2]        = { false, false };
+    QString                 _startedUri[2];
     QAtomicInteger<bool>    _streaming              = false;
     QAtomicInteger<bool>    _decoding               = false;
     QAtomicInteger<bool>    _recording              = false;

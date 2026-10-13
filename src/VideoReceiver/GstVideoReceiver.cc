@@ -845,7 +845,11 @@ GstVideoReceiver::_watchdog(void)
             stop();
         }
 
-        if (_decoding && !_removingDecoder) {
+        // Watch the decoder as soon as a sink is attached and data is flowing,
+        // not only after the first decoded frame. Otherwise a decoder that never
+        // produces a picture (e.g. joined a stream it cannot recover from) leaves
+        // the source "alive" and the screen black forever.
+        if (_videoSink != nullptr && _streaming && !_removingDecoder) {
             if (_lastVideoFrameTime == 0) {
                 _lastVideoFrameTime = now;
             }

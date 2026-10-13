@@ -434,7 +434,7 @@ QByteArray SiYiCamera::heartbeatMessage()
 void SiYiCamera::analyzeMessage()
 {
     while (rxBytes_.length() >= 4) {
-        if ((rxBytes_.at(0) == char(0x55)) && (rxBytes_.at(1) == char(0x66)) && (rxBytes_.at(3) == char(0xbb)) && (rxBytes_.at(3) == char(0xbb))) {
+        if ((rxBytes_.at(0) == char(0x55)) && (rxBytes_.at(1) == char(0x66)) && (rxBytes_.at(2) == char(0xaa)) && (rxBytes_.at(3) == char(0xbb))) {
             int headerLength = 4+1+4+2+1+4;
             if (rxBytes_.length() >= headerLength) {
                 ProtocolMessageHeaderContext header;
@@ -538,7 +538,7 @@ void SiYiCamera::analyzeMessage()
                     messageHandle0xbb(packet);
                 } else {
                     QString id = QString("0x%1").arg(QString::number(msg.header.cmdId, 16), 2, '0');
-                    qWarning() << info << "Unknow handle message, cmd id:" << id;
+                    qWarning() << info << "Unknow handle message, cmd id:" << id << "raw:" << packet.toHex(' ');
                 }
 
                 rxBytes_.remove(0, msgLen);

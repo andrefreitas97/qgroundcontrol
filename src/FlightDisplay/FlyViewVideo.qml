@@ -261,6 +261,11 @@ Item {
     FlyViewVideoSiYiController {
         id: siyiController
         anchors.fill: parent
+        // The SiYi SDK stays connected to the last SiYi camera (FPV/ZT6) while
+        // a non-SiYi stream (Celera, Gremsy ZIO) is shown, so its controls
+        // would act on the wrong camera.
         visible: !_mainWindowIsMap
+                 && QGroundControl.settingsManager.videoSettings.rtspUrl.value != QGroundControl.settingsManager.videoSettings.rtspUrlCelera.value
+                 && QGroundControl.settingsManager.videoSettings.rtspUrl.value != QGroundControl.settingsManager.videoSettings.rtspUrlZIO.value
     }
 }

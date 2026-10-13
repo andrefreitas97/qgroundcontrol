@@ -141,8 +141,17 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
 
     connect(_videoReceiver[0], &VideoReceiver::onStartComplete, this, [this](VideoReceiver::STATUS status) {
         qCDebug(VideoManagerLog) << "Video 0 Start complete, status: " << status;
+        _startPending[0] = false;
         if (status == VideoReceiver::STATUS_OK) {
             _videoStarted[0] = true;
+            if (_startedUri[0] != _videoUri[0]) {
+                // The source was switched while this start was in flight. The
+                // pipeline is playing the old URI, so stop it - onStopComplete
+                // starts the receiver again with the current URI.
+                qCDebug(VideoManagerLog) << "Video 0 source changed while starting (" << _startedUri[0] << "->" << _videoUri[0] << "), restarting";
+                _stopReceiver(0);
+                return;
+            }
             if (_videoSink[0] != nullptr) {
                 qCDebug(VideoManagerLog) << "Video 0 start decoding";
                 // It is absolutely ok to have video receiver active (streaming) and decoding not active
@@ -204,8 +213,13 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
     // and I expect that it will be changed during multiple video stream activity
     if (_videoReceiver[1] != nullptr) {
         connect(_videoReceiver[1], &VideoReceiver::onStartComplete, this, [this](VideoReceiver::STATUS status) {
+            _startPending[1] = false;
             if (status == VideoReceiver::STATUS_OK) {
                 _videoStarted[1] = true;
+                if (_startedUri[1] != _videoUri[1]) {
+                    _stopReceiver(1);
+                    return;
+                }
                 if (_videoSink[1] != nullptr) {
                     _videoReceiver[1]->startDecoding(_videoSink[1]);
                 }
@@ -899,6 +913,15 @@ VideoManager::_startReceiver(unsigned id)
         qCDebug(VideoManagerLog) << "Unsupported receiver id" << id;
     } else if (_videoReceiver[id] != nullptr/* && _videoSink[id] != nullptr*/) {
         if (!_videoUri[id].isEmpty()) {
+            if (_startPending[id]) {
+                // A start is already in flight. A second start() would only be
+                // rejected as "Already running" and the new URI silently lost;
+                // the pending start's completion handler checks the URI instead.
+                qCDebug(VideoManagerLog) << "Start already pending for" << id << ", deferring" << _videoUri[id];
+                return;
+            }
+            _startPending[id] = true;
+            _startedUri[id] = _videoUri[id];
             _videoReceiver[id]->start(_videoUri[id], timeout, _lowLatencyStreaming[id] ? -1 : 0);
         }
     }
