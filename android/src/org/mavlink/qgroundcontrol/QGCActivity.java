@@ -232,13 +232,12 @@ public class QGCActivity extends QtActivity
         }
     }
 
-    public static void saveStreamPassword(String password)
+    public static boolean saveStreamPassword(String password)
     {
-        if (_instance == null) return;
+        if (_instance == null) return false;
         SharedPreferences preferences = _instance.getSharedPreferences("qgc_stream", MODE_PRIVATE);
         if (password == null || password.isEmpty()) {
-            preferences.edit().remove(STREAM_PASSWORD_PREF).apply();
-            return;
+            return preferences.edit().remove(STREAM_PASSWORD_PREF).commit();
         }
         try {
             KeyStore store = KeyStore.getInstance("AndroidKeyStore");
@@ -262,10 +261,28 @@ public class QGCActivity extends QtActivity
             stored[0] = (byte) iv.length;
             System.arraycopy(iv, 0, stored, 1, iv.length);
             System.arraycopy(encrypted, 0, stored, iv.length + 1, encrypted.length);
-            preferences.edit().putString(STREAM_PASSWORD_PREF,
-                    Base64.encodeToString(stored, Base64.NO_WRAP)).apply();
+            return preferences.edit().putString(STREAM_PASSWORD_PREF,
+                    Base64.encodeToString(stored, Base64.NO_WRAP)).commit();
         } catch (Exception error) {
             Log.e(TAG, "Could not save stream password", error);
+            return false;
+        }
+    }
+
+    public static byte[] loadDefaultTakPackage()
+    {
+        if (_instance == null) return null;
+        try (InputStream input = _instance.getAssets().open("tak-default.zip");
+             ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+            byte[] block = new byte[8192];
+            int count;
+            while ((count = input.read(block)) != -1) {
+                if (output.size() + count > 8 * 1024 * 1024) return null;
+                output.write(block, 0, count);
+            }
+            return output.toByteArray();
+        } catch (IOException ignored) {
+            return null;
         }
     }
 

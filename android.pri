@@ -19,6 +19,8 @@ exists($$ANDROID_PACKAGE_CUSTOM_SOURCE_DIR/AndroidManifest.xml) {
 } else {
     android_source_dir_target.depends = $$ANDROID_PACKAGE_QGC_SOURCE_DIR/AndroidManifest.xml
 }
+!exists($$PWD/android/assets/tak-default.zip): error("Missing local TAK default ZIP")
+android_source_dir_target.depends += $$PWD/android/assets/tak-default.zip
 
 # Custom builds can override android package file
 

@@ -141,6 +141,22 @@ StreamSharingManager::StreamSharingManager(VideoManager* videoManager)
     _serverStatus = tr("Off");
     _takStatus = tr("Off");
     _takPackageName = QFile::exists(packagePath()) ? tr("TAK package imported") : tr("No TAK package imported");
+#ifdef Q_OS_ANDROID
+    if (!takPackageReady()) {
+        QAndroidJniObject bundled = QAndroidJniObject::callStaticObjectMethod<jbyteArray>(
+                "org/mavlink/qgroundcontrol/QGCActivity", "loadDefaultTakPackage");
+        if (bundled.isValid()) {
+            QAndroidJniEnvironment env;
+            jbyteArray bytes = bundled.object<jbyteArray>();
+            const jsize size = env->GetArrayLength(bytes);
+            if (size > 0 && size <= 8 * 1024 * 1024) {
+                QByteArray data(size, Qt::Uninitialized);
+                env->GetByteArrayRegion(bytes, 0, size, reinterpret_cast<jbyte*>(data.data()));
+                importTakPackageData(data);
+            }
+        }
+    }
+#endif
     if (takPackageReady() && loadTakIdentity()) ensureTakVideoAddress();
     _availableStatus.clear();
 
@@ -241,17 +257,50 @@ StreamSharingManager::StreamSharingManager(VideoManager* videoManager)
     });
 
     _takRetry.setInterval(5000);
-    connect(&_takRetry, &QTimer::timeout, this, &StreamSharingManager::openTak);
-    _takTick.setInterval(2000);
-    connect(&_takTick, &QTimer::timeout, this, &StreamSharingManager::sendTakPosition);
-    connect(&_takSocket, &QSslSocket::encrypted, this, [this]() {
-        _takRetry.stop();
-        setTakStatus(tr("Connected to TAK"));
+    connect(&_takRetry, &QTimer::timeout, this, [this]() {
+        openTak();
+        openTakObserver();
+    });
+    _takProbeTimer.setSingleShot(true);
+    _takProbeTimer.setInterval(6000);
+    connect(&_takProbeTimer, &QTimer::timeout, this, [this]() {
+        if (!_takEnabled || !_takSocket.isEncrypted() || !_takObserverSocket.isEncrypted()) return;
+        _takUidClear = true;
+        refreshTakVideo();
         _takTick.start();
         sendTakPosition();
     });
-    connect(&_takSocket, &QSslSocket::disconnected, this, [this]() {
+    _takTick.setInterval(2000);
+    connect(&_takTick, &QTimer::timeout, this, &StreamSharingManager::sendTakPosition);
+    connect(&_takSocket, &QSslSocket::encrypted, this, [this]() {
+        setTakStatus(tr("Checking drone ID on TAK"));
+        openTakObserver();
+    });
+    connect(&_takObserverSocket, &QSslSocket::encrypted, this, [this]() {
+        _takRetry.stop();
+        _takReadBuffer.clear();
+        setTakStatus(tr("Checking drone ID on TAK"));
+        _takProbeTimer.start();
+    });
+    connect(&_takObserverSocket, &QSslSocket::readyRead, this, &StreamSharingManager::readTakEvents);
+    connect(&_takObserverSocket, &QSslSocket::disconnected, this, [this]() {
+        _takProbeTimer.stop();
         _takTick.stop();
+        _takUidClear = false;
+        _takReadBuffer.clear();
+        refreshTakVideo();
+        if (_takEnabled) {
+            setTakStatus(tr("TAK disconnected; reconnecting"));
+            _takRetry.start();
+        }
+    });
+    connect(&_takSocket, &QSslSocket::readyRead, this, [this]() { _takSocket.readAll(); });
+    connect(&_takSocket, &QSslSocket::disconnected, this, [this]() {
+        _takProbeTimer.stop();
+        _takTick.stop();
+        _takUidClear = false;
+        _takObserverSocket.abort();
+        refreshTakVideo();
         if (_takEnabled) {
             setTakStatus(tr("TAK disconnected; reconnecting"));
             _takRetry.start();
@@ -324,12 +373,17 @@ void StreamSharingManager::setEmail(const QString& value)
 void StreamSharingManager::setSavedPassword(const QString& value)
 {
     if (_savedPassword == value) return;
-    _savedPassword = value;
 #ifdef Q_OS_ANDROID
     const QAndroidJniObject password = QAndroidJniObject::fromString(value);
-    QAndroidJniObject::callStaticMethod<void>("org/mavlink/qgroundcontrol/QGCActivity",
-            "saveStreamPassword", "(Ljava/lang/String;)V", password.object<jstring>());
+    const jboolean saved = QAndroidJniObject::callStaticMethod<jboolean>(
+            "org/mavlink/qgroundcontrol/QGCActivity", "saveStreamPassword",
+            "(Ljava/lang/String;)Z", password.object<jstring>());
+    if (!saved) {
+        qWarning() << "Could not persist stream password";
+        return;
+    }
 #endif
+    _savedPassword = value;
     emit settingsChanged();
 }
 
@@ -498,6 +552,10 @@ void StreamSharingManager::setDroneId(const QString& value)
     if (_droneId == clean) return;
     _droneId = clean;
     QSettings().setValue("StreamSharing/droneId", clean);
+    if (_takEnabled) {
+        setTakEnabled(false);
+        setTakStatus(tr("Drone ID changed; restart TAK"));
+    }
     emit settingsChanged();
 }
 
@@ -603,10 +661,13 @@ void StreamSharingManager::startServer(const QString& password)
     _pickerPassword.clear();
     _pickerSocket.abort();
     _iceAttempts = 0;
+    _iceReady = false;
+    _pendingPeers.clear();
     _registrationAttempts = 0;
     _videoMissingSince = 0;
     emit serverChanged();
     fetchIceConfiguration();
+    openServer();
 }
 
 void StreamSharingManager::stopServer()
@@ -614,6 +675,8 @@ void StreamSharingManager::stopServer()
     if (_serverRegistered || _registrationPending)
         sendServerEvent("leave", {});
     _serverEnabled = false;
+    _iceReady = false;
+    _pendingPeers.clear();
     _videoMissingSince = 0;
     _serverRegistered = false;
     _availabilityPending = false;
@@ -697,7 +760,18 @@ void StreamSharingManager::fetchIceConfiguration()
                 }
             }
         }
-        openServer();
+        _iceReady = true;
+        const QSet<QString> pending = _pendingPeers;
+        _pendingPeers.clear();
+        GstVideoReceiver* video = receiver();
+        for (const QString& peerId : pending) {
+            if (!video || !video->hasFreshFrames()) {
+                sendPeerMessage(peerId, "hangup", {});
+                continue;
+            }
+            _peers.insert(peerId, true);
+            video->startPeer(peerId, _stunServer, _turnServers);
+        }
     });
 }
 
@@ -846,6 +920,10 @@ void StreamSharingManager::handleServerEvent(const QString& event, const QJsonAr
         } else {
             retryServerRegistration(tr("Could not confirm stream registration"));
         }
+    } else if (event == "streamUpdate" && _registrationPending && !_registrationCheckSent) {
+        _registrationCheckSent = true;
+        sendServerEvent("getDrones", {{"forceId", _serverForceId}});
+        _registrationTimer.start(10000);
     } else if (event == "message") {
         const QJsonObject message = values.at(1).toObject();
         const QString peerId = message.value("from").toString();
@@ -858,14 +936,19 @@ void StreamSharingManager::handleServerEvent(const QString& event, const QJsonAr
                 sendPeerMessage(peerId, "hangup", {});
                 return;
             }
-            _peers.insert(peerId, true);
-            video->startPeer(peerId, _stunServer, _turnServers);
+            if (_iceReady) {
+                _peers.insert(peerId, true);
+                video->startPeer(peerId, _stunServer, _turnServers);
+            } else {
+                _pendingPeers.insert(peerId);
+            }
         } else if (type == "answer") {
             video->setPeerAnswer(peerId, payload.value("sdp").toString());
         } else if (type == "candidate") {
             video->addPeerIce(peerId, payload.value("label").toInt(),
                               payload.value("candidate").toString());
         } else if (type == "hangup") {
+            _pendingPeers.remove(peerId);
             video->stopPeer(peerId);
             _peers.remove(peerId);
         }
@@ -890,6 +973,7 @@ void StreamSharingManager::sendPeerMessage(const QString& peerId, const QString&
 
 void StreamSharingManager::clearPeers()
 {
+    _pendingPeers.clear();
     GstVideoReceiver* video = receiver();
     if (video) for (auto it = _peers.cbegin(); it != _peers.cend(); ++it) video->stopPeer(it.key());
     _peers.clear();
@@ -899,6 +983,7 @@ void StreamSharingManager::setTakEnabled(bool enabled)
 {
     if (_takEnabled == enabled) return;
     if (enabled) ensureTakVideoAddress();
+    _takUidClear = false;
     _takEnabled = enabled;
     if (enabled) {
         if (_droneId.isEmpty() || uidFor(_droneId).isEmpty()) {
@@ -913,8 +998,11 @@ void StreamSharingManager::setTakEnabled(bool enabled)
         }
     } else {
         _takRetry.stop();
+        _takProbeTimer.stop();
         _takTick.stop();
+        _takObserverSocket.abort();
         _takSocket.abort();
+        _takReadBuffer.clear();
         _takVideoPublishing = false;
         if (receiver()) receiver()->setTakPublishUrl(QString());
         setTakStatus(tr("Off"));
@@ -936,12 +1024,64 @@ void StreamSharingManager::openTak()
     _takSocket.connectToHostEncrypted(_takHost, _takPort);
 }
 
+void StreamSharingManager::openTakObserver()
+{
+    if (!_takEnabled || !_takSocket.isEncrypted()
+            || _takObserverSocket.state() != QAbstractSocket::UnconnectedState) return;
+    QSslConfiguration tls = _takObserverSocket.sslConfiguration();
+    tls.setProtocol(QSsl::TlsV1_2);
+    tls.setLocalCertificate(_takCertificate);
+    tls.setPrivateKey(_takKey);
+    tls.setCaCertificates(_takCas);
+    tls.setPeerVerifyMode(QSslSocket::VerifyNone);
+    _takObserverSocket.setSslConfiguration(tls);
+    _takObserverSocket.connectToHostEncrypted(_takHost, _takPort);
+}
+
+void StreamSharingManager::readTakEvents()
+{
+    _takReadBuffer.append(_takObserverSocket.readAll());
+    if (_takReadBuffer.size() > 65536) _takReadBuffer.clear();
+    while (true) {
+        const int start = _takReadBuffer.indexOf("<event");
+        if (start < 0) {
+            if (_takReadBuffer.size() > 16) _takReadBuffer = _takReadBuffer.right(16);
+            return;
+        }
+        if (start > 0) _takReadBuffer.remove(0, start);
+        const int end = _takReadBuffer.indexOf("</event>");
+        if (end < 0) return;
+        const QByteArray event = _takReadBuffer.left(end + 8);
+        _takReadBuffer.remove(0, end + 8);
+        QXmlStreamReader xml(event);
+        QString uid, sender;
+        QDateTime stale;
+        while (!xml.atEnd()) {
+            xml.readNext();
+            if (!xml.isStartElement()) continue;
+            if (xml.name() == "event") {
+                uid = xml.attributes().value("uid").toString();
+                stale = QDateTime::fromString(xml.attributes().value("stale").toString(), Qt::ISODateWithMs);
+                if (!stale.isValid())
+                    stale = QDateTime::fromString(xml.attributes().value("stale").toString(), Qt::ISODate);
+            } else if (xml.name() == "sentinela")
+                sender = xml.attributes().value("sender").toString();
+        }
+        if (xml.hasError() || uid != uidFor(_droneId) || sender == _senderId
+                || !stale.isValid() || stale <= QDateTime::currentDateTimeUtc()) continue;
+        setTakEnabled(false);
+        setTakStatus(tr("Drone ID already active on TAK"));
+        return;
+    }
+}
+
 void StreamSharingManager::refreshTakVideo()
 {
     GstVideoReceiver* video = receiver();
     if (!video) return;
     const QUrl url(_takVideoUrl);
-    if (_takEnabled && url.isValid() && url.scheme() == "rtsp" && !url.host().isEmpty())
+    if (_takEnabled && _takUidClear && url.isValid()
+            && url.scheme() == "rtsp" && !url.host().isEmpty())
         video->setTakPublishUrl(_takVideoUrl);
     else video->setTakPublishUrl(QString());
 }
@@ -982,7 +1122,8 @@ QString StreamSharingManager::buildTakPosition(double lat, double lon, double al
 
 void StreamSharingManager::sendTakPosition()
 {
-    if (!_takEnabled || !_takSocket.isEncrypted()) return;
+    if (!_takEnabled || !_takUidClear || !_takSocket.isEncrypted()
+            || !_takObserverSocket.isEncrypted()) return;
     Vehicle* vehicle = qgcApp()->toolbox()->multiVehicleManager()->activeVehicle();
     if (!vehicle || vehicle->vehicleLinkManager()->communicationLost()
             || !vehicle->coordinate().isValid()) {

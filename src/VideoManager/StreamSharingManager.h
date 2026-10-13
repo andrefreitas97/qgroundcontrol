@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QNetworkAccessManager>
+#include <QSet>
 #include <QSslCertificate>
 #include <QSslKey>
 #include <QSslSocket>
@@ -97,6 +98,8 @@ private:
     void clearPeers();
     GstVideoReceiver* receiver() const;
     void openTak();
+    void openTakObserver();
+    void readTakEvents();
     void sendTakPosition();
     bool loadTakIdentity();
     bool parseTakIdentity(const QByteArray& data);
@@ -119,7 +122,10 @@ private:
     QTimer _pickerTimeout;
     QTimer _takRetry;
     QTimer _takTick;
+    QTimer _takProbeTimer;
     QSslSocket _takSocket;
+    QSslSocket _takObserverSocket;
+    QByteArray _takReadBuffer;
     QSslCertificate _takCertificate;
     QSslKey _takKey;
     QList<QSslCertificate> _takCas;
@@ -149,9 +155,11 @@ private:
     QStringList _turnServers;
     QNetworkReply* _iceReply = nullptr;
     QHash<QString, bool> _peers;
+    QSet<QString> _pendingPeers;
     quint16 _takPort = 0;
     bool _serverEnabled = false;
     bool _serverRegistered = false;
+    bool _iceReady = false;
     bool _availabilityPending = false;
     bool _registrationPending = false;
     bool _registrationCheckSent = false;
@@ -162,6 +170,7 @@ private:
     bool _pickerComplete = true;
     bool _superAdmin = false;
     bool _takEnabled = false;
+    bool _takUidClear = false;
     bool _takVideoPublishing = false;
 };
 
