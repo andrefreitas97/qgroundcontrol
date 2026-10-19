@@ -19,6 +19,7 @@ public:
     explicit GstShareBridge(QObject* parent = nullptr);
     ~GstShareBridge() override;
     void setCaps(GstCaps* caps);
+    void setH264ParameterSets(const QString& value);
     void push(GstBuffer* buffer);
     void reset();
     void startPeer(const QString& id, const QString& stun, const QStringList& turns);
@@ -26,6 +27,8 @@ public:
     void setAnswer(const QString& id, const QString& sdp);
     void addIce(const QString& id, int line, const QString& candidate);
     void setTakUrl(const QString& url);
+
+    Q_INVOKABLE void requestOffer(const QString& id);
 
 signals:
     void offerReady(const QString& id, const QString& sdp);
@@ -41,8 +44,8 @@ private:
         GstElement* pipeline = nullptr;
         GstElement* source = nullptr;
         GstElement* webrtc = nullptr;
-        bool answerReceived = false;
         bool waitingForKeyframe = true;
+        bool offerStarted = false;
     };
     static void onOfferCreated(GstPromise* promise, gpointer data);
     static void onIce(GstElement* webrtc, guint line, gchar* candidate, gpointer data);
@@ -57,6 +60,8 @@ private:
     QMutex _mutex{QMutex::Recursive};
     QHash<QString, Peer*> _peers;
     GstCaps* _caps = nullptr;
+    QString _h264ParameterSets;
+    QString _h264ProfileLevelId;
     std::atomic<bool> _droppedInput{false};
     GstElement* _takPipeline = nullptr;
     GstElement* _takSource = nullptr;

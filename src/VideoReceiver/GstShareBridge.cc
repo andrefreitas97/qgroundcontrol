@@ -21,6 +21,21 @@ struct OfferContext {
     GstElement* webrtc;
 };
 
+struct OfferTrigger {
+    QPointer<GstShareBridge> bridge;
+    QString id;
+    std::atomic<bool> started{false};
+};
+
+GstPadProbeReturn onFirstPacket(GstPad*, GstPadProbeInfo*, gpointer data)
+{
+    OfferTrigger* trigger = static_cast<OfferTrigger*>(data);
+    if (!trigger->started.exchange(true, std::memory_order_relaxed) && trigger->bridge)
+        QMetaObject::invokeMethod(trigger->bridge, "requestOffer", Qt::QueuedConnection,
+                                  Q_ARG(QString, trigger->id));
+    return GST_PAD_PROBE_OK;
+}
+
 }
 
 GstShareBridge::GstShareBridge(QObject* parent) : QObject(parent) {}
@@ -57,6 +72,15 @@ void GstShareBridge::setCaps(GstCaps* caps)
     startTakPipeline();
 }
 
+void GstShareBridge::setH264ParameterSets(const QString& value)
+{
+    QMutexLocker lock(&_mutex);
+    _h264ParameterSets = value;
+    const QByteArray sps = QByteArray::fromBase64(value.section(',', 0, 0).toLatin1());
+    _h264ProfileLevelId = sps.size() >= 4
+            ? QString::fromLatin1(sps.mid(1, 3).toHex()) : QString();
+}
+
 void GstShareBridge::push(GstBuffer* buffer)
 {
     if (!buffer) return;
@@ -74,7 +98,9 @@ void GstShareBridge::push(GstBuffer* buffer)
             continue;
         }
         if (peer->waitingForKeyframe
-                && GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DELTA_UNIT)) continue;
+                && GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DELTA_UNIT)) {
+            continue;
+        }
         GstBuffer* copy = gst_buffer_copy(buffer);
         if (!copy) {
             peer->waitingForKeyframe = true;
@@ -113,6 +139,8 @@ void GstShareBridge::reset()
     stopTakPipeline();
     if (_caps) gst_caps_unref(_caps);
     _caps = nullptr;
+    _h264ParameterSets.clear();
+    _h264ProfileLevelId.clear();
     _droppedInput.store(false, std::memory_order_relaxed);
 }
 
@@ -144,12 +172,18 @@ void GstShareBridge::stopPeer(const QString& id)
 void GstShareBridge::startPeerPipeline(Peer* peer)
 {
     if (!_caps || !peer) return;
-    peer->answerReceived = false;
     peer->waitingForKeyframe = true;
-    const QString codec = h264Input() ? QStringLiteral("h264parse")
-            : QStringLiteral("h265parse ! avdec_h265 ! videoconvert ! x264enc tune=zerolatency speed-preset=ultrafast bitrate=2000 key-int-max=30 ! h264parse");
-    const QByteArray description = QStringLiteral("appsrc name=source is-live=true format=time do-timestamp=true block=false max-bytes=1048576 ! queue max-size-buffers=8 max-size-bytes=0 max-size-time=0 leaky=no ! %1 ! rtph264pay pt=96 config-interval=-1 ! application/x-rtp,media=video,encoding-name=H264,payload=96,packetization-mode=(string)1 ! webrtcbin name=rtc bundle-policy=max-bundle")
-            .arg(codec).toUtf8();
+    peer->offerStarted = false;
+    const bool screenCodec = h264Input() && !_h264ParameterSets.isEmpty();
+    const QString codec = screenCodec
+            ? QStringLiteral("h264parse ! avdec_h264 ! video/x-raw,format=I420 ! x264enc tune=zerolatency speed-preset=ultrafast bitrate=1800 key-int-max=15 bframes=0 cabac=false byte-stream=true ! video/x-h264,profile=constrained-baseline ! h264parse ! video/x-h264,stream-format=avc,alignment=au")
+            : h264Input() ? QStringLiteral("h264parse name=qgc-parser ! video/x-h264,stream-format=avc,alignment=au")
+            : QStringLiteral("h265parse ! avdec_h265 ! videoconvert ! x264enc tune=zerolatency speed-preset=ultrafast bitrate=2000 key-int-max=30 ! h264parse name=qgc-parser");
+    QString rtpCaps = QStringLiteral("application/x-rtp,media=video,encoding-name=H264,payload=96,packetization-mode=(string)1");
+    if (!screenCodec && !_h264ProfileLevelId.isEmpty())
+        rtpCaps += QStringLiteral(",profile-level-id=(string)") + _h264ProfileLevelId;
+    const QByteArray description = QStringLiteral("appsrc name=source is-live=true format=time do-timestamp=true block=false max-bytes=1048576 ! queue max-size-buffers=8 max-size-bytes=0 max-size-time=0 leaky=no ! %1 ! rtph264pay name=qgc-pay pt=96 config-interval=-1 aggregate-mode=zero-latency ! %2 ! webrtcbin name=rtc bundle-policy=max-bundle")
+            .arg(codec, rtpCaps).toUtf8();
     GError* error = nullptr;
     peer->pipeline = gst_parse_launch(description.constData(), &error);
     if (error) {
@@ -169,6 +203,18 @@ void GstShareBridge::startPeerPipeline(Peer* peer)
         emit peerFailed(peer->id);
         return;
     }
+    if (screenCodec) {
+        GstElement* payloader = gst_bin_get_by_name(GST_BIN(peer->pipeline), "qgc-pay");
+        GstPad* pad = payloader ? gst_element_get_static_pad(payloader, "src") : nullptr;
+        if (pad) {
+            gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, onFirstPacket,
+                    new OfferTrigger{this, peer->id}, [](gpointer data) {
+                        delete static_cast<OfferTrigger*>(data);
+                    });
+            gst_object_unref(pad);
+        }
+        if (payloader) gst_object_unref(payloader);
+    }
     gst_app_src_set_caps(GST_APP_SRC(peer->source), _caps);
     if (!peer->stun.isEmpty()) g_object_set(peer->webrtc, "stun-server", peer->stun.toUtf8().constData(), nullptr);
     for (const QString& turn : peer->turns) {
@@ -181,16 +227,25 @@ void GstShareBridge::startPeerPipeline(Peer* peer)
         emit peerFailed(peer->id);
         return;
     }
+    if (!screenCodec) requestOffer(peer->id);
+}
+
+void GstShareBridge::requestOffer(const QString& id)
+{
+    QMutexLocker lock(&_mutex);
+    Peer* peer = _peers.value(id, nullptr);
+    if (!peer || !peer->webrtc || peer->offerStarted) return;
+    peer->offerStarted = true;
     GstPromise* promise = gst_promise_new_with_change_func(onOfferCreated,
-            new OfferContext{this, peer->id, GST_ELEMENT(gst_object_ref(peer->webrtc))}, nullptr);
+            new OfferContext{this, id, GST_ELEMENT(gst_object_ref(peer->webrtc))}, nullptr);
     g_signal_emit_by_name(peer->webrtc, "create-offer", nullptr, promise);
 }
 
 void GstShareBridge::stopPeerPipeline(Peer* peer)
 {
     if (!peer) return;
-    peer->answerReceived = false;
     peer->waitingForKeyframe = true;
+    peer->offerStarted = false;
     if (!peer->pipeline) return;
     if (peer->webrtc) g_signal_handlers_disconnect_by_data(peer->webrtc, this);
     gst_element_set_state(peer->pipeline, GST_STATE_NULL);
@@ -245,7 +300,6 @@ void GstShareBridge::setAnswer(const QString& id, const QString& text)
                 gst_webrtc_session_description_new(GST_WEBRTC_SDP_TYPE_ANSWER, sdp);
         g_signal_emit_by_name(peer->webrtc, "set-remote-description", answer, nullptr);
         gst_webrtc_session_description_free(answer);
-        peer->answerReceived = true;
         peer->waitingForKeyframe = true;
     } else gst_sdp_message_free(sdp);
 }
@@ -255,8 +309,10 @@ void GstShareBridge::addIce(const QString& id, int line, const QString& candidat
     QMutexLocker lock(&_mutex);
     Peer* peer = _peers.value(id, nullptr);
     if (peer && peer->webrtc)
+    {
         g_signal_emit_by_name(peer->webrtc, "add-ice-candidate", static_cast<guint>(line),
                               candidate.toUtf8().constData());
+    }
 }
 
 void GstShareBridge::onIce(GstElement* webrtc, guint line, gchar* candidate, gpointer data)

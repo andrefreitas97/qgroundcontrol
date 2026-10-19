@@ -75,7 +75,6 @@ ui_*
 
 # android
 android/local.properties
-/android/assets/tak-default.zip
 android/gradle.properties
 
 # doxygen

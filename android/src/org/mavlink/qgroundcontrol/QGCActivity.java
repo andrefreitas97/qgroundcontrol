@@ -62,6 +62,10 @@ import android.widget.Toast;
 import android.util.Log;
 import android.os.PowerManager;
 import android.net.wifi.WifiManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.media.projection.MediaProjectionManager;
 import android.os.Bundle;
 import android.content.SharedPreferences;
 import android.security.keystore.KeyGenParameterSpec;
@@ -204,6 +208,8 @@ public class QGCActivity extends QtActivity
     private static native void nativeTakPackageSelected(byte[] bytes);
     private static native void nativeStopStreamSharing();
     private static final int TAK_PACKAGE_REQUEST = 7106;
+    private static final int SCREEN_CAPTURE_REQUEST = 7107;
+    private static volatile boolean screenCaptureRequested = false;
     private static final String STREAM_PASSWORD_ALIAS = "qgc_stream_password_v1";
     private static final String STREAM_PASSWORD_PREF = "qgc_stream_password";
 
@@ -269,6 +275,63 @@ public class QGCActivity extends QtActivity
         }
     }
 
+    public static boolean hasInternetConnection()
+    {
+        if (_instance == null) return false;
+        ConnectivityManager manager = (ConnectivityManager)
+                _instance.getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (manager == null) return false;
+        Network network = manager.getActiveNetwork();
+        NetworkCapabilities capabilities = network == null ? null : manager.getNetworkCapabilities(network);
+        return capabilities != null
+                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    }
+
+    public static void requestScreenCapture()
+    {
+        if (_instance == null) {
+            QGCScreenCaptureService.reportStopped("Screen capture unavailable");
+            return;
+        }
+        _instance.runOnUiThread(() -> {
+            if (screenCaptureRequested) return;
+            MediaProjectionManager manager = (MediaProjectionManager)
+                    _instance.getSystemService(Context.MEDIA_PROJECTION_SERVICE);
+            if (manager == null) {
+                QGCScreenCaptureService.reportStopped("Screen capture unavailable");
+                return;
+            }
+            screenCaptureRequested = true;
+            Intent captureIntent = manager.createScreenCaptureIntent();
+            if (android.os.Build.VERSION.SDK_INT >= 34) {
+                try {
+                    Class<?> configClass = Class.forName("android.media.projection.MediaProjectionConfig");
+                    Object config = configClass.getMethod("createConfigForDefaultDisplay").invoke(null);
+                    captureIntent = (Intent) manager.getClass()
+                            .getMethod("createScreenCaptureIntent", configClass).invoke(manager, config);
+                } catch (Exception error) {
+                    Log.w(TAG, "Default display capture unavailable", error);
+                }
+            }
+            _instance.startActivityForResult(captureIntent, SCREEN_CAPTURE_REQUEST);
+        });
+    }
+
+    public static void stopScreenCapture()
+    {
+        screenCaptureRequested = false;
+        if (_instance != null) {
+            _instance.stopService(new Intent(_instance, QGCScreenCaptureService.class));
+        }
+    }
+
+    static void onScreenCaptureStopped(String reason)
+    {
+        screenCaptureRequested = false;
+        QGCScreenCaptureService.reportStopped(reason);
+    }
+
     public static byte[] loadDefaultTakPackage()
     {
         if (_instance == null) return null;
@@ -302,6 +365,25 @@ public class QGCActivity extends QtActivity
     protected void onActivityResult(int requestCode, int resultCode, Intent data)
     {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == SCREEN_CAPTURE_REQUEST) {
+            if (!screenCaptureRequested) return;
+            if (resultCode != Activity.RESULT_OK || data == null) {
+                onScreenCaptureStopped("Screen capture cancelled");
+                return;
+            }
+            Intent service = new Intent(this, QGCScreenCaptureService.class)
+                    .setAction(QGCScreenCaptureService.ACTION_START)
+                    .putExtra(QGCScreenCaptureService.EXTRA_RESULT_CODE, resultCode)
+                    .putExtra(QGCScreenCaptureService.EXTRA_RESULT_DATA, data);
+            try {
+                if (android.os.Build.VERSION.SDK_INT >= 26) startForegroundService(service);
+                else startService(service);
+            } catch (Exception error) {
+                Log.e(TAG, "Screen capture service failed", error);
+                onScreenCaptureStopped("Screen capture could not start");
+            }
+            return;
+        }
         if (requestCode != TAK_PACKAGE_REQUEST || resultCode != Activity.RESULT_OK || data == null) return;
         m_Executor.execute(() -> {
             try (InputStream input = getContentResolver().openInputStream(data.getData());
@@ -409,6 +491,7 @@ public class QGCActivity extends QtActivity
     @Override
     protected void onDestroy()
     {
+        stopScreenCapture();
         nativeStopStreamSharing();
         if (probeAccessoriesTimer != null) {
             probeAccessoriesTimer.cancel();

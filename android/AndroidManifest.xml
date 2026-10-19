@@ -10,7 +10,9 @@
 
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
 
     <supports-screens android:largeScreens="true" android:normalScreens="true" android:anyDensity="true" android:smallScreens="true"/>
     <application android:hardwareAccelerated="true" android:name="org.qtproject.qt5.android.bindings.QtApplication" android:label="BRAVO QGC 4.4" android:extractNativeLibs="true" android:icon="@drawable/icon">
@@ -87,6 +89,9 @@
         <!-- Keeps QGC alive in the background so MAVLink Forwarding to Sentinela keeps running -->
         <service android:name="org.mavlink.qgroundcontrol.QGCBackgroundService"
                  android:foregroundServiceType="connectedDevice"
+                 android:exported="false"/>
+        <service android:name="org.mavlink.qgroundcontrol.QGCScreenCaptureService"
+                 android:foregroundServiceType="mediaProjection"
                  android:exported="false"/>
         <!-- For adding service(s) please check: https://wiki.qt.io/AndroidServices -->
     </application>

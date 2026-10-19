@@ -15,6 +15,9 @@ Rectangle {
     property var stream: QGroundControl.videoManager.shareManager
     property real margin: ScreenTools.defaultFontPixelWidth
     property bool showPassword: false
+    property bool serverSettingsEditable: false
+    property bool takSettingsEditable: false
+    property string passwordDraft: stream.savedPassword
     property var droneFamilies: {
         var ids = stream.availableDrones
         var families = []
@@ -57,11 +60,20 @@ Rectangle {
 
     function refreshDrones() {
         if (stream.serverEnabled || serverAddress.text.trim().length === 0
-                || serverEmail.text.trim().length === 0 || serverPassword.text.length === 0) return
+                || serverEmail.text.trim().length === 0 || root.passwordDraft.length === 0) return
         stream.serverUrl = serverAddress.text.trim()
         stream.email = serverEmail.text.trim()
-        stream.savedPassword = serverPassword.text
-        stream.loadAvailableDrones(serverPassword.text)
+        stream.savedPassword = root.passwordDraft
+        stream.loadAvailableDrones(root.passwordDraft)
+    }
+
+    function beginStream(screen) {
+        sourceDialog.close()
+        stream.serverUrl = serverAddress.text.trim()
+        stream.email = serverEmail.text.trim()
+        stream.savedPassword = root.passwordDraft
+        root.serverSettingsEditable = false
+        stream.startServer(root.passwordDraft, screen)
     }
 
     Component.onCompleted: {
@@ -91,11 +103,38 @@ Rectangle {
         running: root.visible && !stream.serverEnabled
                  && serverAddress.text.trim().length > 0
                  && serverEmail.text.trim().length > 0
-                 && serverPassword.text.length > 0
+                 && root.passwordDraft.length > 0
         onTriggered: root.refreshDrones()
     }
 
     QGCPalette { id: palette }
+
+    Dialog {
+        id: sourceDialog
+        parent: root
+        x: (root.width - width) / 2
+        y: (root.height - height) / 2
+        width: Math.min(root.width - 2 * margin, ScreenTools.defaultFontPixelWidth * 38)
+        modal: true
+        title: qsTr("Stream source")
+        standardButtons: Dialog.Cancel
+
+        ColumnLayout {
+            width: parent.width
+            spacing: margin
+            QGCButton {
+                Layout.fillWidth: true
+                visible: stream.videoAvailable
+                text: qsTr("Camera")
+                onClicked: root.beginStream(false)
+            }
+            QGCButton {
+                Layout.fillWidth: true
+                text: qsTr("Screen")
+                onClicked: root.beginStream(true)
+            }
+        }
+    }
 
     QGCFlickable {
         anchors.fill: parent
@@ -118,19 +157,19 @@ Rectangle {
                 }
                 Item { Layout.fillWidth: true }
                 QGCLabel { text: qsTr("Stream to server") }
+                QGCLabel {
+                    text: stream.serverConnected ? qsTr("Connected")
+                         : stream.serverStarting ? stream.serverStatus
+                         : stream.serverEnabled ? qsTr("Connecting...")
+                         : stream.serverStatus === qsTr("Off")
+                           ? qsTr("Not connected") : stream.serverStatus
+                }
                 QGCSwitch {
-                    checked: stream.serverEnabled
-                    enabled: stream.serverEnabled || (serverAddress.text.trim().length > 0
-                             && serverEmail.text.trim().length > 0
-                             && serverPassword.text.length > 0
-                             && stream.videoAvailable
-                             && stream.availableDrones.indexOf(stream.droneId) >= 0)
+                    checked: stream.serverEnabled || stream.serverStarting || sourceDialog.visible
+                    enabled: true
                     onClicked: {
-                        stream.serverUrl = serverAddress.text.trim()
-                        stream.email = serverEmail.text.trim()
-                        stream.savedPassword = serverPassword.text
-                        if (checked) stream.startServer(serverPassword.text)
-                        else stream.stopServer()
+                        if (stream.serverEnabled || stream.serverStarting) stream.stopServer()
+                        else sourceDialog.open()
                     }
                 }
             }
@@ -146,7 +185,16 @@ Rectangle {
                     anchors.margins: margin
                     spacing: margin / 2
 
-                    QGCLabel { text: qsTr("Own server"); font.bold: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QGCCheckBox {
+                            checked: root.serverSettingsEditable
+                            enabled: !stream.serverEnabled
+                            onClicked: root.serverSettingsEditable = checked
+                        }
+                        QGCLabel { text: qsTr("Own server"); font.bold: true }
+                        Item { Layout.fillWidth: true }
+                    }
                     QGCLabel {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
@@ -157,7 +205,7 @@ Rectangle {
                         id: serverAddress
                         Layout.fillWidth: true
                         text: stream.serverUrl
-                        enabled: !stream.serverEnabled
+                        enabled: root.serverSettingsEditable && !stream.serverEnabled
                         placeholderText: qsTr("https://dronestream.arditi.pt")
                         onEditingFinished: {
                             stream.serverUrl = text.trim()
@@ -169,7 +217,7 @@ Rectangle {
                         id: serverEmail
                         Layout.fillWidth: true
                         text: stream.email
-                        enabled: !stream.serverEnabled
+                        enabled: root.serverSettingsEditable && !stream.serverEnabled
                         inputMethodHints: Qt.ImhEmailCharactersOnly | Qt.ImhNoAutoUppercase
                         onEditingFinished: {
                             stream.email = text.trim()
@@ -183,12 +231,23 @@ Rectangle {
                         QGCTextField {
                             id: serverPassword
                             anchors.fill: parent
-                            text: stream.savedPassword
+                            text: root.passwordDraft
                             echoMode: root.showPassword ? TextInput.Normal : TextInput.Password
-                            enabled: !stream.serverEnabled
+                            enabled: root.serverSettingsEditable && !stream.serverEnabled
+                            onTextChanged: {
+                                if (activeFocus && enabled) {
+                                    root.passwordDraft = text
+                                }
+                            }
                             onEditingFinished: {
-                                stream.savedPassword = text
-                                refreshDebounce.restart()
+                                if (enabled) {
+                                    root.passwordDraft = text
+                                    stream.savedPassword = root.passwordDraft
+                                    refreshDebounce.restart()
+                                }
+                            }
+                            onEnabledChanged: {
+                                if (enabled && !activeFocus) text = root.passwordDraft
                             }
                         }
                         Rectangle {
@@ -227,17 +286,19 @@ Rectangle {
                         id: institutionCombo
                         Layout.fillWidth: true
                         visible: stream.superAdmin
-                        enabled: !stream.serverEnabled && stream.institutionNames.length > 0
+                        enabled: root.serverSettingsEditable && !stream.serverEnabled
+                                 && stream.institutionNames.length > 0
                         model: [qsTr("Select institution")].concat(stream.institutionNames)
                         onModelChanged: Qt.callLater(root.restoreInstitution)
                         onActivated: stream.selectInstitution(index > 0
-                                ? stream.institutionIds[index - 1] : "", serverPassword.text)
+                                ? stream.institutionIds[index - 1] : "", root.passwordDraft)
                     }
                     QGCLabel { text: qsTr("Drone family") }
                     QGCComboBox {
                         id: familyCombo
                         Layout.fillWidth: true
-                        enabled: !stream.serverEnabled && root.droneFamilies.length > 0
+                        enabled: root.serverSettingsEditable && !stream.serverEnabled
+                                 && root.droneFamilies.length > 0
                         model: [qsTr("Select family")].concat(root.droneFamilies)
                         onModelChanged: Qt.callLater(root.restoreSelection)
                         onActivated: stream.droneId = ""
@@ -246,7 +307,8 @@ Rectangle {
                     QGCComboBox {
                         id: idCombo
                         Layout.fillWidth: true
-                        enabled: !stream.serverEnabled && familyCombo.currentIndex > 0
+                        enabled: root.serverSettingsEditable && !stream.serverEnabled
+                                 && familyCombo.currentIndex > 0
                         model: familyCombo.currentIndex > 0
                                ? [qsTr("Select ID")].concat(root.idsInFamily(familyCombo.currentText))
                                : [qsTr("Select ID")]
@@ -267,7 +329,16 @@ Rectangle {
                     anchors.margins: margin
                     spacing: margin / 2
 
-                    QGCLabel { text: qsTr("TAK"); font.bold: true }
+                    RowLayout {
+                        Layout.fillWidth: true
+                        QGCCheckBox {
+                            checked: root.takSettingsEditable
+                            enabled: !stream.takEnabled
+                            onClicked: root.takSettingsEditable = checked
+                        }
+                        QGCLabel { text: qsTr("TAK"); font.bold: true }
+                        Item { Layout.fillWidth: true }
+                    }
                     QGCLabel {
                         Layout.fillWidth: true
                         wrapMode: Text.WordWrap
@@ -278,11 +349,13 @@ Rectangle {
                         id: takVideoAddress
                         Layout.fillWidth: true
                         text: stream.takVideoUrl
+                        enabled: root.takSettingsEditable && !stream.takEnabled
                         placeholderText: qsTr("rtsp://video-host/path")
                         onEditingFinished: stream.takVideoUrl = text.trim()
                     }
                     QGCButton {
                         text: qsTr("Import TAK certificates")
+                        enabled: root.takSettingsEditable && !stream.takEnabled
                         onClicked: stream.importTakPackage()
                     }
                     QGCLabel {
@@ -298,6 +371,7 @@ Rectangle {
                         onClicked: {
                             stream.takVideoUrl = takVideoAddress.text.trim()
                             stream.takEnabled = checked
+                            if (checked) root.takSettingsEditable = false
                         }
                     }
                     QGCLabel {

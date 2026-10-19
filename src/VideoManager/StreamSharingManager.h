@@ -15,6 +15,7 @@
 #include <QWebSocket>
 
 class GstVideoReceiver;
+class GstShareBridge;
 class QNetworkReply;
 class VideoManager;
 
@@ -31,6 +32,8 @@ class StreamSharingManager : public QObject
     Q_PROPERTY(QStringList institutionIds READ institutionIds NOTIFY availableDronesChanged)
     Q_PROPERTY(QString takVideoUrl READ takVideoUrl WRITE setTakVideoUrl NOTIFY settingsChanged)
     Q_PROPERTY(bool serverEnabled READ serverEnabled NOTIFY serverChanged)
+    Q_PROPERTY(bool serverStarting READ serverStarting NOTIFY serverChanged)
+    Q_PROPERTY(bool serverConnected READ serverConnected NOTIFY serverChanged)
     Q_PROPERTY(QString serverStatus READ serverStatus NOTIFY serverChanged)
     Q_PROPERTY(bool videoAvailable READ videoAvailable NOTIFY videoAvailableChanged)
     Q_PROPERTY(bool takEnabled READ takEnabled WRITE setTakEnabled NOTIFY takChanged)
@@ -54,6 +57,8 @@ public:
     QStringList institutionIds() const { return _institutionIds; }
     QString takVideoUrl() const { return _takVideoUrl; }
     bool serverEnabled() const { return _serverEnabled; }
+    bool serverStarting() const { return _serverStarting; }
+    bool serverConnected() const { return _serverRegistered; }
     QString serverStatus() const { return _serverStatus; }
     bool videoAvailable() const { return _videoAvailable; }
     bool takEnabled() const { return _takEnabled; }
@@ -71,12 +76,14 @@ public:
     void setTakVideoUrl(const QString& value);
     void setTakEnabled(bool enabled);
 
-    Q_INVOKABLE void startServer(const QString& password);
+    Q_INVOKABLE void startServer(const QString& password, bool screen);
     Q_INVOKABLE void stopServer();
     Q_INVOKABLE void importTakPackage();
     Q_INVOKABLE void loadAvailableDrones(const QString& password);
     Q_INVOKABLE void selectInstitution(const QString& id, const QString& password);
     void importTakPackageData(const QByteArray& data);
+    void onScreenFrame(const QByteArray& data, bool keyFrame);
+    void onScreenCaptureStopped(const QString& reason);
 
 signals:
     void settingsChanged();
@@ -97,6 +104,12 @@ private:
     void sendPeerMessage(const QString& peerId, const QString& type, const QJsonObject& payload);
     void clearPeers();
     GstVideoReceiver* receiver() const;
+    bool hasActiveFrames() const;
+    void beginServer();
+    void startActivePeer(const QString& id);
+    void stopActivePeer(const QString& id);
+    void setActivePeerAnswer(const QString& id, const QString& sdp);
+    void addActivePeerIce(const QString& id, int line, const QString& candidate);
     void openTak();
     void openTakObserver();
     void readTakEvents();
@@ -111,6 +124,7 @@ private:
                              const QString& videoUrl) const;
 
     VideoManager* _videoManager = nullptr;
+    GstShareBridge* _screenBridge = nullptr;
     QWebSocket _serverSocket;
     QWebSocket _pickerSocket;
     QNetworkAccessManager _network;
@@ -154,10 +168,16 @@ private:
     QString _stunServer;
     QStringList _turnServers;
     QNetworkReply* _iceReply = nullptr;
+    QNetworkReply* _connectivityReply = nullptr;
     QHash<QString, bool> _peers;
     QSet<QString> _pendingPeers;
     quint16 _takPort = 0;
     bool _serverEnabled = false;
+    bool _serverStarting = false;
+    bool _screenRequested = false;
+    bool _screenActive = false;
+    bool _screenCapsReady = false;
+    qint64 _lastScreenFrameMs = 0;
     bool _serverRegistered = false;
     bool _iceReady = false;
     bool _availabilityPending = false;

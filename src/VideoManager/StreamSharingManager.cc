@@ -1,6 +1,7 @@
 #include "StreamSharingManager.h"
 
 #include "GstVideoReceiver.h"
+#include "GstShareBridge.h"
 #include "MultiVehicleManager.h"
 #include "QGCApplication.h"
 #include "QGCToolbox.h"
@@ -38,6 +39,53 @@
 #endif
 
 namespace {
+QPair<QByteArray, QByteArray> h264ParameterSets(const QByteArray& data)
+{
+    QByteArray sps;
+    QByteArray pps;
+    int offset = 0;
+    while (offset + 4 <= data.size()) {
+        int prefix = 0;
+        for (; offset + 4 <= data.size(); ++offset) {
+            if (data[offset] == 0 && data[offset + 1] == 0) {
+                if (data[offset + 2] == 1) { prefix = 3; break; }
+                if (data[offset + 2] == 0 && data[offset + 3] == 1) { prefix = 4; break; }
+            }
+        }
+        if (!prefix) break;
+        const int start = offset + prefix;
+        int end = start;
+        for (; end + 3 < data.size(); ++end) {
+            if (data[end] == 0 && data[end + 1] == 0
+                    && (data[end + 2] == 1 || (data[end + 2] == 0 && data[end + 3] == 1))) break;
+        }
+        if (end + 3 >= data.size()) end = data.size();
+        if (start < end) {
+            const QByteArray unit = data.mid(start, end - start);
+            const int type = static_cast<unsigned char>(unit[0]) & 31;
+            if (type == 7 && sps.isEmpty()) sps = unit;
+            else if (type == 8 && pps.isEmpty()) pps = unit;
+        }
+        if (!sps.isEmpty() && !pps.isEmpty()) break;
+        offset = end;
+    }
+    return {sps, pps};
+}
+
+bool h264ContainsPicture(const QByteArray& data)
+{
+    for (int offset = 0; offset + 4 < data.size(); ++offset) {
+        if (data[offset] != 0 || data[offset + 1] != 0) continue;
+        const int prefix = data[offset + 2] == 1 ? 3
+                : data[offset + 2] == 0 && data[offset + 3] == 1 ? 4 : 0;
+        if (!prefix) continue;
+        const int type = static_cast<unsigned char>(data[offset + prefix]) & 31;
+        if (type == 1 || type == 5) return true;
+        offset += prefix;
+    }
+    return false;
+}
+
 QString xmlEscape(QString value)
 {
     return value.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
@@ -122,6 +170,26 @@ QList<QSslCertificate> caFromPkcs12(const QByteArray& data, const QByteArray& pa
 StreamSharingManager::StreamSharingManager(VideoManager* videoManager)
     : QObject(videoManager), _videoManager(videoManager)
 {
+    _screenBridge = new GstShareBridge(this);
+    connect(_screenBridge, &GstShareBridge::offerReady, this,
+            [this](const QString& id, const QString& sdp) {
+        if (_screenActive) sendPeerMessage(id, "offer", {{"type", "offer"}, {"sdp", sdp}});
+    });
+    connect(_screenBridge, &GstShareBridge::iceReady, this,
+            [this](const QString& id, int line, const QString& mid, const QString& candidate) {
+        if (_screenActive) sendPeerMessage(id, "candidate", {{"id", mid}, {"label", line}, {"candidate", candidate}});
+    });
+    connect(_screenBridge, &GstShareBridge::peerFailed, this, [this](const QString& id) {
+        if (!_screenActive) return;
+        sendPeerMessage(id, "hangup", {});
+        _peers.remove(id);
+        setServerStatus(tr("Video publisher unavailable"));
+    });
+    connect(_screenBridge, &GstShareBridge::takPublishingChanged, this, [this](bool active) {
+        if (!_screenActive) return;
+        _takVideoPublishing = active;
+        if (_takEnabled && _takSocket.isEncrypted()) sendTakPosition();
+    });
     QSettings settings;
     _serverUrl = settings.value("StreamSharing/serverUrl", "https://dronestream.arditi.pt").toString();
     _email = settings.value("StreamSharing/email").toString();
@@ -203,13 +271,15 @@ StreamSharingManager::StreamSharingManager(VideoManager* videoManager)
             _videoAvailable = available;
             emit videoAvailableChanged();
         }
-        if (available) _videoMissingSince = 0;
+        const bool activeFrames = hasActiveFrames();
+        if (activeFrames) _videoMissingSince = 0;
         else if (_serverEnabled) {
             if (_videoMissingSince == 0)
                 _videoMissingSince = QDateTime::currentMSecsSinceEpoch();
             if (QDateTime::currentMSecsSinceEpoch() - _videoMissingSince < 5000) return;
-            qInfo() << "Stream video stale during publish" << (video ? video->shareFrameAgeMs() : -1)
-                    << (video ? video->previewFrameAgeMs() : -1);
+            qInfo() << "Stream video stale during publish" << (_screenActive
+                    ? QDateTime::currentMSecsSinceEpoch() - _lastScreenFrameMs
+                    : video ? video->shareFrameAgeMs() : -1);
             stopServer();
             setServerStatus(tr("Video feed unavailable"));
         }
@@ -325,6 +395,7 @@ StreamSharingManager::StreamSharingManager(VideoManager* videoManager)
             setServerStatus(tr("Video publisher unavailable"));
         });
         connect(video, &GstVideoReceiver::takPublishingChanged, this, [this](bool active) {
+            if (_screenActive) return;
             _takVideoPublishing = active;
             if (_takEnabled && _takSocket.isEncrypted()) sendTakPosition();
         });
@@ -632,29 +703,78 @@ GstVideoReceiver* StreamSharingManager::receiver() const
 #endif
 }
 
-void StreamSharingManager::startServer(const QString& password)
+void StreamSharingManager::onScreenFrame(const QByteArray& data, bool keyFrame)
 {
-    QUrl base(_serverUrl);
-    if (!base.isValid() || base.host().isEmpty()
-            || (base.scheme() != "https" && base.scheme() != "http")
-            || _email.isEmpty() || password.isEmpty() || _droneId.isEmpty()
-            || !_availableDrones.contains(_droneId)) {
-        _serverEnabled = false;
-        setServerStatus(tr("Enter account details and select an available drone"));
-        emit serverChanged();
-        return;
+    if (data.isEmpty() || !_screenRequested || (!_serverStarting && !_serverEnabled)) return;
+    if (!_screenActive && !keyFrame) return;
+    if (!_screenCapsReady) {
+        const auto parameters = h264ParameterSets(data);
+        if (parameters.first.size() < 4 || parameters.second.isEmpty()) return;
+        _screenBridge->setH264ParameterSets(QString::fromLatin1(parameters.first.toBase64())
+                + ',' + QString::fromLatin1(parameters.second.toBase64()));
+        GstCaps* caps = gst_caps_from_string("video/x-h264,stream-format=byte-stream,alignment=au");
+        if (!caps) return;
+        _screenBridge->setCaps(caps);
+        gst_caps_unref(caps);
+        _screenCapsReady = true;
     }
+    GstBuffer* buffer = gst_buffer_new_allocate(nullptr, static_cast<gsize>(data.size()), nullptr);
+    if (!buffer) return;
+    gst_buffer_fill(buffer, 0, data.constData(), static_cast<gsize>(data.size()));
+    if (!keyFrame) GST_BUFFER_FLAG_SET(buffer, GST_BUFFER_FLAG_DELTA_UNIT);
+    _screenBridge->push(buffer);
+    gst_buffer_unref(buffer);
+    if (!h264ContainsPicture(data)) return;
+    _lastScreenFrameMs = QDateTime::currentMSecsSinceEpoch();
+    _screenActive = true;
+    if (_serverStarting) beginServer();
+}
+
+void StreamSharingManager::onScreenCaptureStopped(const QString& reason)
+{
+    if (!_screenRequested) return;
+    stopServer();
+    setServerStatus(reason.isEmpty() ? tr("Screen capture stopped") : reason);
+}
+
+void StreamSharingManager::startActivePeer(const QString& id)
+{
+    if (_screenActive) _screenBridge->startPeer(id, _stunServer, _turnServers);
+    else if (GstVideoReceiver* video = receiver())
+        video->startPeer(id, _stunServer, _turnServers);
+}
+
+void StreamSharingManager::stopActivePeer(const QString& id)
+{
+    _screenBridge->stopPeer(id);
+    if (GstVideoReceiver* video = receiver()) video->stopPeer(id);
+}
+
+void StreamSharingManager::setActivePeerAnswer(const QString& id, const QString& sdp)
+{
+    if (_screenActive) _screenBridge->setAnswer(id, sdp);
+    else if (GstVideoReceiver* video = receiver()) video->setPeerAnswer(id, sdp);
+}
+
+void StreamSharingManager::addActivePeerIce(const QString& id, int line,
+                                             const QString& candidate)
+{
+    if (_screenActive) _screenBridge->addIce(id, line, candidate);
+    else if (GstVideoReceiver* video = receiver()) video->addPeerIce(id, line, candidate);
+}
+
+bool StreamSharingManager::hasActiveFrames() const
+{
+    if (_screenActive)
+        return _lastScreenFrameMs > 0
+                && QDateTime::currentMSecsSinceEpoch() - _lastScreenFrameMs < 2500;
     GstVideoReceiver* video = receiver();
-    if (!video || !video->hasFreshFrames()) {
-        qInfo() << "Stream video stale at start" << (video ? video->shareFrameAgeMs() : -1)
-                << (video ? video->previewFrameAgeMs() : -1);
-        _serverEnabled = false;
-        setServerStatus(tr("Video feed unavailable"));
-        emit serverChanged();
-        return;
-    }
-    setSavedPassword(password);
-    _password = password;
+    return video && video->hasFreshFrames();
+}
+
+void StreamSharingManager::beginServer()
+{
+    _serverStarting = false;
     _serverEnabled = true;
     _pickerComplete = true;
     _pickerTimeout.stop();
@@ -666,8 +786,92 @@ void StreamSharingManager::startServer(const QString& password)
     _registrationAttempts = 0;
     _videoMissingSince = 0;
     emit serverChanged();
+    refreshTakVideo();
     fetchIceConfiguration();
     openServer();
+}
+
+void StreamSharingManager::startServer(const QString& password, bool screen)
+{
+    if (_serverEnabled || _serverStarting) return;
+    QUrl base(_serverUrl);
+    if (!base.isValid() || base.host().isEmpty()
+            || (base.scheme() != "https" && base.scheme() != "http")) {
+        setServerStatus(tr("Enter a valid server address"));
+        emit serverChanged();
+        return;
+    }
+#ifdef Q_OS_ANDROID
+    if (!QAndroidJniObject::callStaticMethod<jboolean>(
+            "org/mavlink/qgroundcontrol/QGCActivity", "hasInternetConnection")) {
+        setServerStatus(tr("No internet connection"));
+        emit serverChanged();
+        return;
+    }
+#else
+    if (screen) {
+        setServerStatus(tr("Screen capture is available on Android only"));
+        emit serverChanged();
+        return;
+    }
+#endif
+    if (_email.isEmpty() || password.isEmpty() || _droneId.isEmpty()
+            || !_availableDrones.contains(_droneId)) {
+        setServerStatus(tr("Enter account details and select an available drone"));
+        emit serverChanged();
+        return;
+    }
+    if (!screen && !hasActiveFrames()) {
+        setServerStatus(tr("Video feed unavailable"));
+        emit serverChanged();
+        return;
+    }
+    setSavedPassword(password);
+    _password = password;
+    _screenRequested = screen;
+    _serverStarting = true;
+    setServerStatus(tr("Checking internet connection"));
+    emit serverChanged();
+    base.setPath("/runtime-config.js");
+    QNetworkRequest request(base);
+    request.setAttribute(QNetworkRequest::CacheLoadControlAttribute, QNetworkRequest::AlwaysNetwork);
+    QNetworkReply* reply = _network.get(request);
+    _connectivityReply = reply;
+    QTimer::singleShot(7000, reply, [reply]() {
+        if (!reply->isFinished()) reply->abort();
+    });
+    connect(reply, &QNetworkReply::finished, this, [this, reply]() {
+        const bool reachable = reply->error() == QNetworkReply::NoError
+                && reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt() < 400;
+        reply->deleteLater();
+        if (_connectivityReply != reply) return;
+        _connectivityReply = nullptr;
+        if (!_serverStarting) return;
+        if (!reachable) {
+            _serverStarting = false;
+            _screenRequested = false;
+            _password.clear();
+            setServerStatus(tr("No internet connection or server unavailable"));
+            emit serverChanged();
+            return;
+        }
+        if (!_screenRequested) {
+            if (!hasActiveFrames()) {
+                _serverStarting = false;
+                _password.clear();
+                setServerStatus(tr("Video feed unavailable"));
+                emit serverChanged();
+                return;
+            }
+            beginServer();
+            return;
+        }
+        setServerStatus(tr("Allow screen capture"));
+#ifdef Q_OS_ANDROID
+        QAndroidJniObject::callStaticMethod<void>(
+                "org/mavlink/qgroundcontrol/QGCActivity", "requestScreenCapture");
+#endif
+    });
 }
 
 void StreamSharingManager::stopServer()
@@ -675,6 +879,17 @@ void StreamSharingManager::stopServer()
     if (_serverRegistered || _registrationPending)
         sendServerEvent("leave", {});
     _serverEnabled = false;
+    _serverStarting = false;
+    const bool wasScreen = _screenRequested || _screenActive;
+    _screenRequested = false;
+    _screenActive = false;
+    _screenCapsReady = false;
+    _lastScreenFrameMs = 0;
+    if (_connectivityReply) {
+        QNetworkReply* reply = _connectivityReply;
+        _connectivityReply = nullptr;
+        reply->abort();
+    }
     _iceReady = false;
     _pendingPeers.clear();
     _videoMissingSince = 0;
@@ -693,6 +908,16 @@ void StreamSharingManager::stopServer()
     }
     clearPeers();
     _serverSocket.close();
+    if (wasScreen) {
+        _screenBridge->reset();
+        _takVideoPublishing = false;
+#ifdef Q_OS_ANDROID
+        QAndroidJniObject::callStaticMethod<void>(
+                "org/mavlink/qgroundcontrol/QGCActivity", "stopScreenCapture");
+#endif
+        refreshTakVideo();
+        if (_takEnabled && _takSocket.isEncrypted()) sendTakPosition();
+    }
     setServerStatus(tr("Off"));
     emit serverChanged();
 }
@@ -763,14 +988,13 @@ void StreamSharingManager::fetchIceConfiguration()
         _iceReady = true;
         const QSet<QString> pending = _pendingPeers;
         _pendingPeers.clear();
-        GstVideoReceiver* video = receiver();
         for (const QString& peerId : pending) {
-            if (!video || !video->hasFreshFrames()) {
+            if (!hasActiveFrames()) {
                 sendPeerMessage(peerId, "hangup", {});
                 continue;
             }
             _peers.insert(peerId, true);
-            video->startPeer(peerId, _stunServer, _turnServers);
+            startActivePeer(peerId);
         }
     });
 }
@@ -869,7 +1093,7 @@ void StreamSharingManager::handleServerEvent(const QString& event, const QJsonAr
             setServerStatus(tr("Drone ID is not assigned to this account"));
             return;
         }
-        if (!receiver() || !receiver()->hasFreshFrames()) {
+        if (!hasActiveFrames()) {
             stopServer();
             setServerStatus(tr("Video feed unavailable"));
             return;
@@ -892,7 +1116,7 @@ void StreamSharingManager::handleServerEvent(const QString& event, const QJsonAr
             retryServerRegistration(tr("Selected drone is no longer available"));
             return;
         }
-        if (!receiver() || !receiver()->hasFreshFrames()) {
+        if (!hasActiveFrames()) {
             stopServer();
             setServerStatus(tr("Video feed unavailable"));
             return;
@@ -929,27 +1153,26 @@ void StreamSharingManager::handleServerEvent(const QString& event, const QJsonAr
         const QString peerId = message.value("from").toString();
         const QString type = message.value("type").toString();
         const QJsonObject payload = message.value("payload").toObject();
-        GstVideoReceiver* video = receiver();
-        if (!video || peerId.isEmpty()) return;
+        if (peerId.isEmpty()) return;
         if (type == "init") {
-            if (!video->hasFreshFrames()) {
+            if (!hasActiveFrames()) {
                 sendPeerMessage(peerId, "hangup", {});
                 return;
             }
             if (_iceReady) {
                 _peers.insert(peerId, true);
-                video->startPeer(peerId, _stunServer, _turnServers);
+                startActivePeer(peerId);
             } else {
                 _pendingPeers.insert(peerId);
             }
         } else if (type == "answer") {
-            video->setPeerAnswer(peerId, payload.value("sdp").toString());
+            setActivePeerAnswer(peerId, payload.value("sdp").toString());
         } else if (type == "candidate") {
-            video->addPeerIce(peerId, payload.value("label").toInt(),
-                              payload.value("candidate").toString());
+            addActivePeerIce(peerId, payload.value("label").toInt(),
+                             payload.value("candidate").toString());
         } else if (type == "hangup") {
             _pendingPeers.remove(peerId);
-            video->stopPeer(peerId);
+            stopActivePeer(peerId);
             _peers.remove(peerId);
         }
     }
@@ -974,8 +1197,7 @@ void StreamSharingManager::sendPeerMessage(const QString& peerId, const QString&
 void StreamSharingManager::clearPeers()
 {
     _pendingPeers.clear();
-    GstVideoReceiver* video = receiver();
-    if (video) for (auto it = _peers.cbegin(); it != _peers.cend(); ++it) video->stopPeer(it.key());
+    for (auto it = _peers.cbegin(); it != _peers.cend(); ++it) stopActivePeer(it.key());
     _peers.clear();
 }
 
@@ -1005,6 +1227,7 @@ void StreamSharingManager::setTakEnabled(bool enabled)
         _takReadBuffer.clear();
         _takVideoPublishing = false;
         if (receiver()) receiver()->setTakPublishUrl(QString());
+        _screenBridge->setTakUrl(QString());
         setTakStatus(tr("Off"));
     }
     emit takChanged();
@@ -1078,12 +1301,13 @@ void StreamSharingManager::readTakEvents()
 void StreamSharingManager::refreshTakVideo()
 {
     GstVideoReceiver* video = receiver();
-    if (!video) return;
     const QUrl url(_takVideoUrl);
-    if (_takEnabled && _takUidClear && url.isValid()
-            && url.scheme() == "rtsp" && !url.host().isEmpty())
-        video->setTakPublishUrl(_takVideoUrl);
-    else video->setTakPublishUrl(QString());
+    const bool publish = _takEnabled && _takUidClear && url.isValid()
+            && url.scheme() == "rtsp" && !url.host().isEmpty();
+    if (video) video->setTakPublishUrl(publish && !_screenActive
+            ? _takVideoUrl : QString());
+    _screenBridge->setTakUrl(publish && _screenActive
+            ? _takVideoUrl : QString());
 }
 
 QString StreamSharingManager::buildTakPosition(double lat, double lon, double alt,
@@ -1317,6 +1541,34 @@ Java_org_mavlink_qgroundcontrol_QGCActivity_nativeTakPackageSelected(
             ? qgcApp()->toolbox()->videoManager()->shareManager() : nullptr;
     if (manager) QMetaObject::invokeMethod(manager, [manager, data]() {
         manager->importTakPackageData(data);
+    }, Qt::QueuedConnection);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_mavlink_qgroundcontrol_QGCScreenCaptureService_nativeScreenFrame(
+    JNIEnv* env, jclass, jbyteArray bytes, jboolean keyFrame)
+{
+    if (!bytes) return;
+    const jsize length = env->GetArrayLength(bytes);
+    if (length < 1 || length > 1024 * 1024) return;
+    QByteArray data(length, Qt::Uninitialized);
+    env->GetByteArrayRegion(bytes, 0, length, reinterpret_cast<jbyte*>(data.data()));
+    StreamSharingManager* manager = qgcApp() && qgcApp()->toolbox()
+            ? qgcApp()->toolbox()->videoManager()->shareManager() : nullptr;
+    if (manager) QMetaObject::invokeMethod(manager, [manager, data, keyFrame]() {
+        manager->onScreenFrame(data, keyFrame == JNI_TRUE);
+    }, Qt::QueuedConnection);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_mavlink_qgroundcontrol_QGCScreenCaptureService_nativeScreenCaptureStopped(
+    JNIEnv* env, jclass, jstring reason)
+{
+    const QString text = reason ? QAndroidJniObject(reason).toString() : QString();
+    StreamSharingManager* manager = qgcApp() && qgcApp()->toolbox()
+            ? qgcApp()->toolbox()->videoManager()->shareManager() : nullptr;
+    if (manager) QMetaObject::invokeMethod(manager, [manager, text]() {
+        manager->onScreenCaptureStopped(text);
     }, Qt::QueuedConnection);
 }
 #endif
