@@ -1,0 +1,526 @@
+/****************************************************************************
+ *
+ * Settings drawer for a SIYI camera (ZT6 gimbal or R1M FPV), opened from the
+ * cog on the camera rail. Every SDK function that is not a flight-time
+ * one-tap action lives here.
+ *
+ ****************************************************************************/
+
+import QtQuick 2.12
+import QtQuick.Controls 2.12
+
+import QGroundControl.ScreenTools 1.0
+import QGroundControl.Controls 1.0
+
+import SiYi.Object 1.0
+
+Rectangle {
+    id: drawer
+
+    property var    camera:     null
+    property var    overlay:    null            // SiYiCameraOverlay (for gimbal helpers)
+    property real   rightEdge:  parent ? parent.width : 0
+    readonly property bool opened: _open
+
+    readonly property real  _unit:      ScreenTools.defaultFontPixelHeight
+    readonly property bool  _ok:        camera !== null && camera !== undefined && camera.connected
+    readonly property bool  _isZt6:     _ok && camera.hasThermal
+    readonly property color _accent:    "#ffcf3d"
+    readonly property color _muted:     Qt.rgba(1, 1, 1, 0.55)
+    property bool _open: false
+
+    function open()  { _open = true;  if (_ok) camera.refreshAll() }
+    function close() { _open = false }
+
+    width:      Math.min(_unit * 24, (parent ? parent.width : _unit * 24) * 0.5)
+    x:          rightEdge - width
+    visible:    opacity > 0
+    opacity:    _open ? 1 : 0
+    color:      Qt.rgba(0.07, 0.08, 0.09, 0.92)
+    radius:     _unit * 0.6
+    Behavior on opacity { NumberAnimation { duration: 140 } }
+
+    // Swallow clicks so they do not reach the video / map underneath
+    MouseArea { anchors.fill: parent; onWheel: wheel.accepted = true }
+
+    // ---- Header ---------------------------------------------------------------
+    Item {
+        id:         header
+        anchors.top: parent.top
+        anchors.left: parent.left
+        anchors.right: parent.right
+        height:     _unit * 3.6
+        Column {
+            anchors.left:           parent.left
+            anchors.leftMargin:     _unit * 0.8
+            anchors.verticalCenter: parent.verticalCenter
+            QGCLabel {
+                text:       drawer.camera ? (drawer._ok ? drawer.camera.model : drawer.camera.role) + qsTr(" camera") : ""
+                color:      "white"
+                font.bold:  true
+                font.pointSize: ScreenTools.mediumFontPointSize
+            }
+            QGCLabel {
+                text: drawer.camera ? drawer.camera.ip + "  •  " + (drawer._ok ? qsTr("connected") : qsTr("not responding")) : ""
+                color: drawer._ok ? "#34c759" : drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+            }
+        }
+        Rectangle {
+            anchors.right:          parent.right
+            anchors.rightMargin:    _unit * 0.5
+            anchors.verticalCenter: parent.verticalCenter
+            width: _unit * 2.2; height: width; radius: width / 2
+            color: closeMouse.pressed ? Qt.rgba(1,1,1,0.2) : "transparent"
+            QGCLabel { anchors.centerIn: parent; text: "✕"; color: "white"; font.pointSize: ScreenTools.mediumFontPointSize }
+            MouseArea { id: closeMouse; anchors.fill: parent; onClicked: drawer.close() }
+        }
+    }
+
+    // ---- Body -------------------------------------------------------------------
+    Flickable {
+        id:                 flick
+        anchors.top:        header.bottom
+        anchors.left:       parent.left
+        anchors.right:      parent.right
+        anchors.bottom:     parent.bottom
+        anchors.margins:    _unit * 0.8
+        anchors.topMargin:  0
+        contentHeight:      body.height
+        clip:               true
+        boundsBehavior:     Flickable.StopAtBounds
+        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        Column {
+            id:         body
+            width:      flick.width - _unit * 0.4
+            spacing:    _unit * 0.5
+
+            QGCLabel {
+                visible:    !drawer._ok
+                width:      parent.width
+                wrapMode:   Text.WordWrap
+                color:      drawer._muted
+                text:       qsTr("The camera is not answering on %1 (SIYI SDK, UDP port 37260). Check that it is powered and that the stream address in Video settings points to it.").arg(drawer.camera ? drawer.camera.ip : "")
+            }
+
+            // ================= IMAGE ==================================================
+            SiYiDrawerHeader { text: qsTr("Image"); visible: drawer._isZt6 }
+            QGCLabel { visible: drawer._isZt6; text: qsTr("Main stream shows"); color: "white" }
+            SiYiSegmented {
+                visible:    drawer._isZt6
+                width:      parent.width
+                accent:     drawer._accent
+                model: [
+                    { text: qsTr("Split"),   value: 0 },
+                    { text: qsTr("Zoom"),    value: 3 },
+                    { text: qsTr("Thermal"), value: 7 }
+                ]
+                current:    drawer._ok ? drawer.camera.imageMode : -1
+                onActivated: drawer.camera.setImageMode(value)
+            }
+            QGCLabel {
+                visible:    drawer._isZt6 && [0, 3, 7, -1].indexOf(drawer.camera.imageMode) < 0
+                text:       qsTr("Current mode: %1").arg(drawer._ok ? drawer.camera.imageMode : "")
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+            }
+            SiYiSwitchRow {
+                visible:    drawer._isZt6
+                text:       qsTr("Sync thermal zoom with optical zoom")
+                checked:    drawer._ok && drawer.camera.zoomLinkage === 1
+                known:      drawer._ok && drawer.camera.zoomLinkage >= 0
+                accent:     drawer._accent
+                onToggled:  drawer.camera.toggleZoomLinkage()
+            }
+
+            // ================= THERMAL ================================================
+            SiYiDrawerHeader { text: qsTr("Thermal"); visible: drawer._isZt6 }
+            QGCLabel { visible: drawer._isZt6; text: qsTr("Palette"); color: "white" }
+            Grid {
+                id:         paletteGrid
+                visible:    drawer._isZt6
+                width:      parent.width
+                columns:    3
+                spacing:    _unit * 0.35
+                Repeater {
+                    // Swatches approximate each SIYI palette
+                    model: [
+                        { id: 0,  name: qsTr("White hot"), stops: ["#000000", "#ffffff"] },
+                        { id: 10, name: qsTr("Black hot"), stops: ["#ffffff", "#000000"] },
+                        { id: 3,  name: qsTr("Ironbow"),   stops: ["#0b0016", "#5b0a8a", "#d0213c", "#ff8a00", "#fff8b0"] },
+                        { id: 4,  name: qsTr("Rainbow"),   stops: ["#1a1aff", "#00d2ff", "#2bd92b", "#ffe600", "#ff1a1a"] },
+                        { id: 7,  name: qsTr("Red hot"),   stops: ["#1d1d1d", "#9a9a9a", "#ff2a00"] },
+                        { id: 2,  name: qsTr("Sepia"),     stops: ["#1e130a", "#8a5a32", "#f3e1c1"] },
+                        { id: 5,  name: qsTr("Night"),     stops: ["#001400", "#0d7a1f", "#b8ffb0"] },
+                        { id: 6,  name: qsTr("Aurora"),    stops: ["#05103a", "#0f7f8f", "#5ef08a", "#f6ff9a"] },
+                        { id: 8,  name: qsTr("Jungle"),    stops: ["#04220f", "#2f7d1d", "#c7d42a", "#ff9b2f"] },
+                        { id: 9,  name: qsTr("Medical"),   stops: ["#0f1d8f", "#16c1d9", "#46d33a", "#ffd400", "#ff2b2b"] },
+                        { id: 11, name: qsTr("Glory hot"), stops: ["#120a3a", "#7a1fa2", "#ff5c8a", "#ffe28a"] }
+                    ]
+                    delegate: Rectangle {
+                        readonly property bool selected: drawer._ok && drawer.camera.palette === modelData.id
+                        width:  (paletteGrid.width - paletteGrid.spacing * 2) / 3
+                        height: _unit * 2.9
+                        radius: _unit * 0.35
+                        color:  "transparent"
+                        border.width: selected ? 2 : 1
+                        border.color: selected ? drawer._accent : Qt.rgba(1, 1, 1, 0.15)
+                        Rectangle {
+                            anchors.left: parent.left; anchors.right: parent.right; anchors.top: parent.top
+                            anchors.margins: 3
+                            height: _unit * 0.9
+                            radius: _unit * 0.2
+                            gradient: Gradient {
+                                orientation: Gradient.Horizontal
+                                GradientStop { position: 0.0;  color: drawer._ramp(modelData.stops, 0.0) }
+                                GradientStop { position: 0.25; color: drawer._ramp(modelData.stops, 0.25) }
+                                GradientStop { position: 0.5;  color: drawer._ramp(modelData.stops, 0.5) }
+                                GradientStop { position: 0.75; color: drawer._ramp(modelData.stops, 0.75) }
+                                GradientStop { position: 1.0;  color: drawer._ramp(modelData.stops, 1.0) }
+                            }
+                        }
+                        QGCLabel {
+                            anchors.bottom: parent.bottom; anchors.bottomMargin: _unit * 0.15
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: modelData.name
+                            color: parent.selected ? drawer._accent : "white"
+                            font.pointSize: ScreenTools.smallFontPointSize
+                        }
+                        MouseArea { anchors.fill: parent; onClicked: drawer.camera.setPalette(modelData.id) }
+                    }
+                }
+            }
+
+            QGCLabel { visible: drawer._isZt6; text: qsTr("Temperature range (gain)"); color: "white" }
+            SiYiSegmented {
+                visible:    drawer._isZt6
+                width:      parent.width
+                accent:     drawer._accent
+                model: [
+                    { text: qsTr("High gain  −20…150°C"), value: 1 },
+                    { text: qsTr("Low gain  50…550°C"),       value: 0 }
+                ]
+                current:    drawer._ok ? drawer.camera.irGain : -1
+                onActivated: drawer.camera.setIrGain(value)
+            }
+            Row {
+                visible:    drawer._isZt6
+                width:      parent.width
+                spacing:    _unit * 0.5
+                SiYiActionButton {
+                    width:  (parent.width - parent.spacing) / 2
+                    text:   qsTr("Calibrate shutter")
+                    onTriggered: drawer.camera.refreshShutter()
+                }
+                SiYiActionButton {
+                    width:  (parent.width - parent.spacing) / 2
+                    text:   drawer.overlay && drawer.overlay.thermalTool === "global" ? qsTr("Hide hot/cold") : qsTr("Show hot/cold")
+                    onTriggered: if (drawer.overlay) drawer.overlay.thermalTool = (drawer.overlay.thermalTool === "global" ? "" : "global")
+                }
+            }
+
+            // Environment correction
+            SiYiSwitchRow {
+                visible:    drawer._isZt6
+                text:       qsTr("Environment correction")
+                hint:       qsTr("Compensates temperature readings for distance, emissivity and atmosphere")
+                checked:    drawer._ok && drawer.camera.envCorrection === 1
+                known:      drawer._ok && drawer.camera.envCorrection >= 0
+                accent:     drawer._accent
+                onToggled:  drawer.camera.setEnvCorrection(on)
+            }
+            Column {
+                id:         envFields
+                visible:    drawer._isZt6 && drawer.camera.envCorrection === 1
+                width:      parent.width
+                spacing:    _unit * 0.2
+                SiYiNumberField { id: envDist; label: qsTr("Target distance"); unit: "m";  from: 0;   to: 655; decimals: 1; value: drawer._ok ? drawer.camera.envDistance : 0 }
+                SiYiNumberField { id: envEms;  label: qsTr("Emissivity");      unit: "%";  from: 1;   to: 100; decimals: 0; value: drawer._ok ? drawer.camera.envEmissivity : 95 }
+                SiYiNumberField { id: envHum;  label: qsTr("Humidity");        unit: "%";  from: 0;   to: 100; decimals: 0; value: drawer._ok ? drawer.camera.envHumidity : 50 }
+                SiYiNumberField { id: envTa;   label: qsTr("Air temperature"); unit: "°C"; from: -40; to: 120; decimals: 1; value: drawer._ok ? drawer.camera.envAirTemp : 20 }
+                SiYiNumberField { id: envTu;   label: qsTr("Reflected temperature"); unit: "°C"; from: -40; to: 120; decimals: 1; value: drawer._ok ? drawer.camera.envReflectedTemp : 20 }
+                SiYiActionButton {
+                    width:  parent.width
+                    text:   qsTr("Apply correction values")
+                    onTriggered: drawer.camera.setEnvParams(envDist.edited, envEms.edited, envHum.edited, envTa.edited, envTu.edited)
+                }
+            }
+            QGCLabel { visible: drawer._isZt6; text: qsTr("Thermal output"); color: "white" }
+            SiYiSegmented {
+                visible:    drawer._isZt6
+                width:      parent.width
+                accent:     drawer._accent
+                model: [
+                    { text: qsTr("30 fps"),               value: 0 },
+                    { text: qsTr("25 fps + temp. data"),  value: 1 }
+                ]
+                current:    drawer._ok ? drawer.camera.thermalOutputMode : -1
+                onActivated: drawer.camera.setThermalOutputMode(value)
+            }
+
+            // ================= GIMBAL =================================================
+            SiYiDrawerHeader { text: qsTr("Gimbal"); visible: drawer._ok && drawer.camera.hasGimbal }
+            QGCLabel {
+                visible:    drawer._ok && drawer.camera.hasGimbal && drawer.camera.attitudeValid
+                text:       drawer._ok ? qsTr("Yaw %1°   Pitch %2°   Roll %3°").arg(drawer.camera.yaw.toFixed(1)).arg(drawer.camera.pitch.toFixed(1)).arg(drawer.camera.roll.toFixed(1)) : ""
+                color:      "white"
+                font.family: ScreenTools.fixedFontFamily
+            }
+            QGCLabel { visible: drawer._ok && drawer.camera.hasGimbal; text: qsTr("Motion mode"); color: "white" }
+            SiYiSegmented {
+                visible:    drawer._ok && drawer.camera.hasGimbal
+                width:      parent.width
+                accent:     drawer._accent
+                model: [
+                    { text: qsTr("Lock"),   value: 0 },
+                    { text: qsTr("Follow"), value: 1 },
+                    { text: qsTr("FPV"),    value: 2 }
+                ]
+                current:    drawer._ok ? drawer.camera.motionMode : -1
+                onActivated: drawer.camera.setMotionMode(value)
+            }
+            QGCLabel {
+                visible:    drawer._ok && drawer.camera.hasGimbal
+                width:      parent.width
+                wrapMode:   Text.WordWrap
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+                text:       qsTr("ArduPilot also drives this gimbal (MNT1_TYPE 8) and may change the mode back when the RC yaw-lock switch changes.")
+            }
+            Row {
+                visible:    drawer._ok && drawer.camera.hasGimbal
+                width:      parent.width
+                spacing:    _unit * 0.4
+                SiYiActionButton { width: (parent.width - parent.spacing * 2) / 3; text: qsTr("Center");        onTriggered: drawer.overlay ? drawer.overlay.centerGimbal() : drawer.camera.center(SiYiSdkCamera.CenterReturn) }
+                SiYiActionButton { width: (parent.width - parent.spacing * 2) / 3; text: qsTr("Center + down"); onTriggered: drawer.camera.center(SiYiSdkCamera.CenterAndDown) }
+                SiYiActionButton { width: (parent.width - parent.spacing * 2) / 3; text: qsTr("Down");          onTriggered: drawer.overlay ? drawer.overlay.pointDown() : drawer.camera.center(SiYiSdkCamera.DownOnly) }
+            }
+            QGCLabel {
+                visible:    drawer._ok && drawer.camera.mountingDir > 0
+                text:       drawer._ok ? qsTr("Mounting: %1   \u2022   Yaw range \u00b1%2\u00b0, pitch \u221290\u2026+25\u00b0").arg(drawer.camera.mountingDir === 2 ? qsTr("upside down") : qsTr("normal")).arg(drawer.camera.yawLimit) : ""
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+            }
+
+            // ================= RECORDING & STREAMS ==================================
+            SiYiDrawerHeader { text: qsTr("Recording & streams"); visible: drawer._ok }
+            QGCLabel {
+                visible:    drawer._ok
+                text:       qsTr("Recording resolution")
+                color:      "white"
+            }
+            SiYiSegmented {
+                id:         recordRes
+                visible:    drawer._ok
+                width:      parent.width
+                accent:     drawer._accent
+                model: drawer._ok && drawer.camera.family === "R1"
+                       ? [ { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
+                       : [ { text: "4K", value: 2160 }, { text: "2K", value: 1440 }, { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
+                current:    drawer._ok && drawer.camera.recordCodec.height ? drawer.camera.recordCodec.height : -1
+                onActivated: {
+                    var widths = { 2160: 3840, 1440: 2560, 1080: 1920, 720: 1280 }
+                    var c = drawer.camera.recordCodec
+                    var enc = c.enc ? c.enc : 2
+                    // Bitrates from the SIYI manuals (H.265 storage bitrate per model)
+                    var family = drawer.camera.family
+                    var bitrate = family === "A8" ? (value >= 1440 ? 20000 : 15000)
+                                : family === "R1" ? 12000 : 15000
+                    drawer.camera.setCodec(SiYiSdkCamera.StreamRecord, enc, widths[value], value, bitrate)
+                }
+            }
+            QGCLabel {
+                visible:    drawer._ok && drawer.camera.family === "A8"
+                width:      parent.width
+                wrapMode:   Text.WordWrap
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+                text:       qsTr("A8 mini digital zoom depends on the recording resolution: none in 4K, up to 3.5\u00d7 in 2K, 5.5\u00d7 in 1080p, 6\u00d7 in 720p.")
+            }
+            QGCLabel {
+                visible:    drawer._ok && drawer.camera.recordCodec.width !== undefined
+                text:       drawer._ok ? drawer._codecText(drawer.camera.recordCodec) : ""
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+            }
+
+            Repeater {
+                model: drawer._ok && drawer.camera.hasSubStream ? [ { stream: 1, name: qsTr("Live main stream") }, { stream: 2, name: qsTr("Live sub stream") } ]
+                                     : (drawer._ok ? [ { stream: 1, name: qsTr("Live stream") } ] : [])
+                delegate: Column {
+                    width:      body.width
+                    spacing:    _unit * 0.3
+                    readonly property var codec: modelData.stream === 1 ? drawer.camera.mainCodec : drawer.camera.subCodec
+                    QGCLabel { text: modelData.name; color: "white" }
+                    Row {
+                        width:   parent.width
+                        spacing: _unit * 0.4
+                        SiYiSegmented {
+                            width:   (parent.width - parent.spacing) * 0.55
+                            accent:  drawer._accent
+                            model:   [ { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
+                            current: codec.height ? codec.height : -1
+                            onActivated: drawer.camera.setCodec(modelData.stream, codec.enc ? codec.enc : 2,
+                                                                value === 1080 ? 1920 : 1280, value,
+                                                                codec.bitrate ? codec.bitrate : (value === 1080 ? 2000 : 1500))
+                        }
+                        SiYiSegmented {
+                            width:   (parent.width - parent.spacing) * 0.45
+                            accent:  drawer._accent
+                            model:   [ { text: "H.264", value: 1 }, { text: "H.265", value: 2 } ]
+                            current: codec.enc ? codec.enc : -1
+                            onActivated: drawer.camera.setCodec(modelData.stream, value,
+                                                                codec.width ? codec.width : 1920, codec.height ? codec.height : 1080,
+                                                                codec.bitrate ? codec.bitrate : 2000)
+                        }
+                    }
+                    QGCLabel {
+                        visible: codec.width !== undefined
+                        text:    drawer._codecText(codec)
+                        color:   drawer._muted
+                        font.pointSize: ScreenTools.smallFontPointSize
+                    }
+                }
+            }
+            QGCLabel {
+                visible:    drawer._ok
+                width:      parent.width
+                wrapMode:   Text.WordWrap
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+                text:       qsTr("Stream and recording changes take effect after the camera restarts.")
+            }
+
+            QGCLabel { visible: drawer._ok && drawer.camera.hasVideoOutput; text: qsTr("Video output port"); color: "white" }
+            SiYiSegmented {
+                visible:    drawer._ok && drawer.camera.hasVideoOutput
+                width:      parent.width
+                accent:     drawer._accent
+                model:      [ { text: "HDMI", value: 0 }, { text: "CVBS", value: 1 }, { text: qsTr("Off"), value: 2 } ]
+                current:    drawer._ok ? drawer.camera.videoOutput : -1
+                onActivated: drawer.camera.setVideoOutput(value)
+            }
+            SiYiSwitchRow {
+                visible:    drawer._ok && drawer.camera.hdmiOsd >= 0
+                text:       qsTr("Flight data OSD on HDMI output")
+                checked:    drawer._ok && drawer.camera.hdmiOsd === 1
+                accent:     drawer._accent
+                onToggled:  drawer.camera.setHdmiOsd(on)
+            }
+
+            // ================= STORAGE & SYSTEM =====================================
+            SiYiDrawerHeader { text: qsTr("Storage & system"); visible: drawer._ok }
+            QGCLabel {
+                visible:    drawer._ok
+                text: {
+                    if (!drawer._ok) return ""
+                    switch (drawer.camera.recordState) {
+                    case SiYiSdkCamera.RecordNoCard:    return qsTr("SD card: not inserted")
+                    case SiYiSdkCamera.RecordDataLoss:  return qsTr("SD card: data loss while recording")
+                    case SiYiSdkCamera.RecordOn:        return qsTr("SD card: recording")
+                    case SiYiSdkCamera.RecordOff:       return qsTr("SD card: ready")
+                    default:                            return qsTr("SD card: unknown")
+                    }
+                }
+                color: drawer._ok && (drawer.camera.sdCardMissing || drawer.camera.recordState === SiYiSdkCamera.RecordDataLoss) ? drawer._accent : "white"
+            }
+            Repeater {
+                model: drawer._ok ? [
+                    { type: 0, label: qsTr("Photo file names"), current: drawer.camera.photoNaming, show: drawer.camera.hasPhoto },
+                    { type: 2, label: qsTr("Video file names"), current: drawer.camera.videoNaming, show: true }
+                ] : []
+                delegate: Column {
+                    visible:    modelData.show && modelData.current >= 0
+                    width:      body.width
+                    spacing:    _unit * 0.3
+                    QGCLabel { text: modelData.label; color: "white" }
+                    SiYiSegmented {
+                        width:   parent.width
+                        accent:  drawer._accent
+                        model:   [ { text: qsTr("Sequence number"), value: SiYiSdkCamera.NamingIndex }, { text: qsTr("Date & time"), value: SiYiSdkCamera.NamingTimestamp } ]
+                        current: modelData.current
+                        onActivated: drawer.camera.setFileNaming(modelData.type, value)
+                    }
+                }
+            }
+            Row {
+                visible:    drawer._ok
+                width:      parent.width
+                spacing:    _unit * 0.4
+                SiYiActionButton {
+                    width:   (parent.width - parent.spacing) / 2
+                    text:    qsTr("Format SD card")
+                    confirm: true
+                    danger:  true
+                    enabled: drawer._ok && !drawer.camera.recording
+                    onTriggered: drawer.camera.formatSdCard()
+                }
+                SiYiActionButton {
+                    width:   (parent.width - parent.spacing) / 2
+                    text:    qsTr("Sync clock")
+                    onTriggered: drawer.camera.syncTime()
+                }
+            }
+            Row {
+                visible:    drawer._ok
+                width:      parent.width
+                spacing:    _unit * 0.4
+                SiYiActionButton {
+                    width:   drawer._ok && drawer.camera.hasGimbal ? (parent.width - parent.spacing) / 2 : parent.width
+                    text:    qsTr("Restart camera")
+                    confirm: true
+                    onTriggered: drawer.camera.reboot(true, false)
+                }
+                SiYiActionButton {
+                    visible: drawer._ok && drawer.camera.hasGimbal
+                    width:   (parent.width - parent.spacing) / 2
+                    text:    qsTr("Restart gimbal")
+                    confirm: true
+                    onTriggered: drawer.camera.reboot(false, true)
+                }
+            }
+
+            // ================= ABOUT ==================================================
+            SiYiDrawerHeader { text: qsTr("About"); visible: drawer._ok }
+            Grid {
+                visible:        drawer._ok
+                columns:        2
+                columnSpacing:  _unit
+                rowSpacing:     _unit * 0.15
+                Repeater {
+                    model: drawer._ok ? [
+                        qsTr("Model"),           drawer.camera.model,
+                        qsTr("Hardware ID"),     drawer.camera.hardwareId || "—",
+                        qsTr("Camera firmware"), drawer.camera.cameraFirmware || "—",
+                        qsTr("Gimbal firmware"), drawer.camera.gimbalFirmware || "—",
+                        qsTr("Zoom firmware"),   drawer.camera.zoomFirmware || "—",
+                        qsTr("Address"),         drawer.camera.ip
+                    ] : []
+                    QGCLabel {
+                        text:   modelData
+                        color:  index % 2 === 0 ? drawer._muted : "white"
+                        font.pointSize: ScreenTools.smallFontPointSize
+                    }
+                }
+            }
+            Item { width: 1; height: _unit }
+        }
+    }
+
+    // Colour at position p (0..1) of an evenly spaced list of colour stops
+    function _ramp(stops, p) {
+        var n = stops.length - 1
+        var f = p * n
+        var i = Math.min(Math.floor(f), n - 1)
+        var t = f - i
+        var a = Qt.lighter(stops[i], 1.0), b = Qt.lighter(stops[i + 1], 1.0)
+        return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1)
+    }
+
+    function _codecText(c) {
+        if (!c || c.width === undefined) return ""
+        return (c.enc === 2 ? "H.265" : "H.264") + "  " + c.width + "×" + c.height
+                + (c.fps ? "  " + c.fps + " fps" : "") + (c.bitrate ? "  " + (c.bitrate / 1000).toFixed(1) + " Mbps" : "")
+    }
+}

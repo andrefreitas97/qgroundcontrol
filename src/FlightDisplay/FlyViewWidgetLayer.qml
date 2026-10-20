@@ -59,11 +59,32 @@ Item {
 
     property bool   _mainWindowIsMap:       mapControl.pipState.state === mapControl.pipState.fullState
 
-    ThermalPointsOverlay {
-        anchors.fill: parent
-        rootWidth: _root.width
-        rootHeight: _root.height
-        visible: QGroundControl.settingsManager.appSettings.vehiclebravo.value && !_mainWindowIsMap
+    // SiYi cameras (ZT6 / A8 mini gimbal, R1M FPV) over the video, official SIYI SDK.
+    // Declared before the other widgets so QGC's own panels stay on top.
+    SiYiCameraOverlay {
+        id:                 siyiOverlay
+        anchors.fill:       parent
+        visible:            !_mainWindowIsMap && SiYi.activeCamera !== null
+        gimbalController:   _activeVehicle ? _activeVehicle.gimbalController : null
+        topInset:           _toolsMargin
+        bottomInset:        _totalToolInsets.bottomEdgeCenterInset + _toolsMargin
+        // Stay left of the right-hand column (stream selector, instrument panel, photo/video control)
+        rightInset:         Math.max(videoStreamSource.visible ? parent.width - videoStreamSource.x : 0,
+                                     instrumentPanel.visible ? parent.width - instrumentPanel.x : 0,
+                                     photoVideoControl.visible ? parent.width - photoVideoControl.x : 0) + _toolsMargin
+    }
+
+    // Tell the SiYi SDK which camera is on screen whenever the stream settings change
+    property var    _siyiVideo:     QGroundControl.settingsManager.videoSettings
+    property string _siyiStreamKey: [_siyiVideo.videoSource.rawValue, _siyiVideo.rtspUrl.value, _siyiVideo.rtspUrlFPV.value,
+                                     _siyiVideo.rtspUrlZT6Main.value, _siyiVideo.rtspUrlA8.value].join("|")
+    on_SiyiStreamKeyChanged:        _updateSiYiStreams()
+    Component.onCompleted:          _updateSiYiStreams()
+    function _updateSiYiStreams() {
+        var rtsp = _siyiVideo.videoSource.rawValue === _siyiVideo.rtspVideoSource
+        // The ZT6 and the A8 mini share the gimbal slot; it follows whichever gimbal stream is selected
+        SiYi.setStreamUrls(_siyiVideo.rtspUrlFPV.value, _siyiVideo.rtspUrlZT6Main.value, _siyiVideo.rtspUrlA8.value,
+                           rtsp ? _siyiVideo.rtspUrl.value : "")
     }
 
     QGCToolInsets {

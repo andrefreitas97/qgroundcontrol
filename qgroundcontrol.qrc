@@ -304,6 +304,16 @@
         <file alias="QGroundControl/FlightDisplay/FlyViewVideoSiYiController.qml">src/FlightDisplay/FlyViewVideoSiYiController.qml</file>
         <file alias="QGroundControl/FlightDisplay/FlyViewVideoSiYiControllerAiSettings.qml">src/FlightDisplay/FlyViewVideoSiYiControllerAiSettings.qml</file>
         <file alias="QGroundControl/FlightDisplay/ThermalPointsOverlay.qml">src/FlightDisplay/ThermalPointsOverlay.qml</file>
+        <file alias="QGroundControl/FlightDisplay/SiYiActionButton.qml">src/FlightDisplay/SiYiActionButton.qml</file>
+        <file alias="QGroundControl/FlightDisplay/SiYiCameraDrawer.qml">src/FlightDisplay/SiYiCameraDrawer.qml</file>
+        <file alias="QGroundControl/FlightDisplay/SiYiCameraOverlay.qml">src/FlightDisplay/SiYiCameraOverlay.qml</file>
+        <file alias="QGroundControl/FlightDisplay/SiYiDrawerHeader.qml">src/FlightDisplay/SiYiDrawerHeader.qml</file>
+        <file alias="QGroundControl/FlightDisplay/SiYiNumberField.qml">src/FlightDisplay/SiYiNumberField.qml</file>
+        <file alias="QGroundControl/FlightDisplay/SiYiRailButton.qml">src/FlightDisplay/SiYiRailButton.qml</file>
+        <file alias="QGroundControl/FlightDisplay/SiYiSegmented.qml">src/FlightDisplay/SiYiSegmented.qml</file>
+        <file alias="QGroundControl/FlightDisplay/SiYiSwitchRow.qml">src/FlightDisplay/SiYiSwitchRow.qml</file>
+        <file alias="QGroundControl/FlightDisplay/SiYiTempMarker.qml">src/FlightDisplay/SiYiTempMarker.qml</file>
+        <file alias="QGroundControl/FlightDisplay/SiYiThermalOverlay.qml">src/FlightDisplay/SiYiThermalOverlay.qml</file>
     </qresource>
     <qresource prefix="/FirstRunPromptDialogs">
         <file alias="UnitsFirstRunPrompt.qml">src/FirstRunPromptDialogs/UnitsFirstRunPrompt.qml</file>

@@ -6,6 +6,7 @@
 #include <QVariant>
 
 #include "SiYiCamera.h"
+#include "SiYiSdkCamera.h"
 #include "SiYiTransmitter.h"
 
 class SiYi : public QObject
@@ -16,12 +17,30 @@ class SiYi : public QObject
     Q_PROPERTY(bool isAndroid READ isAndroid CONSTANT)
     Q_PROPERTY(bool hideWidgets READ hideWidgets WRITE setHideWidgets NOTIFY hideWidgetsChanged FINAL)
     Q_PROPERTY(int iconsHeight READ iconsHeight WRITE setIconsHeight NOTIFY iconsHeightChanged FINAL)
+    // Official SIYI SDK (port 37260) cameras. "gimbal" is the swappable gimbal
+    // slot (ZT6 or A8 mini, follows the selected gimbal stream); activeCamera is
+    // the one whose stream is on screen, or null for a non-SIYI stream (Celera, ZIO...).
+    Q_PROPERTY(SiYiSdkCamera* gimbal        READ gimbal         CONSTANT)
+    Q_PROPERTY(SiYiSdkCamera* zt6           READ gimbal         CONSTANT)   // compatibility alias
+    Q_PROPERTY(SiYiSdkCamera* fpv           READ fpv            CONSTANT)
+    Q_PROPERTY(SiYiSdkCamera* activeCamera  READ activeCamera   NOTIFY activeCameraChanged)
 public:
     explicit SiYi(QObject *parent = nullptr);
     static SiYi *instance();
     SiYiCamera *cameraInstance();
     SiYiTransmitter *transmitterInstance();
+
+    SiYiSdkCamera* gimbal() const { return gimbal_; }
+    SiYiSdkCamera* fpv() const { return fpv_; }
+    SiYiSdkCamera* activeCamera() const { return activeCamera_; }
+    // Called from QML whenever the stream URLs or the selected stream change
+    Q_INVOKABLE void setStreamUrls(const QString& fpvUrl, const QString& zt6Url, const QString& a8Url,
+                                   const QString& activeUrl);
+    Q_SIGNAL void activeCameraChanged();
 private:
+    SiYiSdkCamera *gimbal_{nullptr};
+    SiYiSdkCamera *fpv_{nullptr};
+    SiYiSdkCamera *activeCamera_{nullptr};
     static SiYi *instance_;
     SiYiCamera *camera_;
     SiYiTransmitter *transmitter_;

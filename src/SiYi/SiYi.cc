@@ -1,8 +1,15 @@
 #include <QCoreApplication>
+#include <QUrl>
 
 #include "SiYi.h"
 
 SiYi *SiYi::instance_ = Q_NULLPTR;
+
+// The legacy SiYi client (undocumented protocol on TCP 37256) is replaced by
+// SiYiSdkCamera (official SDK, UDP 37260). The legacy object still exists so old
+// QML bindings resolve, but it no longer connects. Set to true to bring it back.
+static constexpr bool SIYI_LEGACY_CLIENT_ENABLED = false;
+
 SiYi::SiYi(QObject *parent)
     : QObject{parent}
 {
@@ -18,6 +25,9 @@ SiYi::SiYi(QObject *parent)
     });
 
     connect(camera_, &SiYiCamera::ipChanged, this, [=](){
+        if (!SIYI_LEGACY_CLIENT_ENABLED) {
+            return;
+        }
         if (camera_->isRunning()) {
             camera_->exit();
             camera_->wait();
@@ -50,9 +60,61 @@ SiYi::SiYi(QObject *parent)
 #if 0
     transmitter_->start();
 #endif
-#if 1   // 为1时，云台控制无需先连接
-    camera_->start();
-#endif
+    if (SIYI_LEGACY_CLIENT_ENABLED) {   // 为1时，云台控制无需先连接
+        camera_->start();
+    }
+
+    // Default addresses match the default stream URLs (Video.SettingsGroup.json);
+    // setStreamUrls() follows the user's settings. The ZT6 and the A8 mini are
+    // swapped on the same mount, so they share one "gimbal" slot.
+    fpv_    = new SiYiSdkCamera(QStringLiteral("FPV"),    QStringLiteral("192.168.144.25"), this);
+    gimbal_ = new SiYiSdkCamera(QStringLiteral("Gimbal"), QStringLiteral("192.168.144.26"), this);
+    fpv_->setExpectedModel(QStringLiteral("R1M"));
+    gimbal_->setExpectedModel(QStringLiteral("ZT6"));
+}
+
+void SiYi::setStreamUrls(const QString& fpvUrl, const QString& zt6Url, const QString& a8Url, const QString& activeUrl)
+{
+    const QString active = activeUrl.trimmed();
+    const QString activeHost = QUrl(active).host();
+    const QString zt6Host = QUrl(zt6Url.trimmed()).host();
+    const QString a8Host  = QUrl(a8Url.trimmed()).host();
+
+    fpv_->setIpFromUrl(fpvUrl);
+
+    // The gimbal slot follows the gimbal stream on screen. While another stream
+    // is shown it keeps the last gimbal it was pointed at.
+    SiYiSdkCamera* camera = nullptr;
+    if (!active.isEmpty()) {
+        if (active == a8Url.trimmed()) {
+            gimbal_->setExpectedModel(QStringLiteral("A8"));
+            gimbal_->setIpFromUrl(a8Url);
+            camera = gimbal_;
+        } else if (active == zt6Url.trimmed() || (!activeHost.isEmpty() && activeHost == zt6Host)) {
+            // ZT6 main stream, or its sub stream (same address)
+            gimbal_->setExpectedModel(QStringLiteral("ZT6"));
+            gimbal_->setIpFromUrl(zt6Url);
+            camera = gimbal_;
+        } else if (active == fpvUrl.trimmed()) {
+            camera = fpv_;
+        } else if (!activeHost.isEmpty() && activeHost == a8Host) {
+            gimbal_->setExpectedModel(QStringLiteral("A8"));
+            gimbal_->setIpFromUrl(a8Url);
+            camera = gimbal_;
+        } else if (!activeHost.isEmpty() && activeHost == fpv_->ip()) {
+            camera = fpv_;
+        }
+    }
+    if (camera == nullptr && gimbal_->ip().isEmpty()) {
+        gimbal_->setIpFromUrl(zt6Url);
+    }
+
+    fpv_->setActive(camera == fpv_);
+    gimbal_->setActive(camera == gimbal_);
+    if (camera != activeCamera_) {
+        activeCamera_ = camera;
+        emit activeCameraChanged();
+    }
 }
 
 SiYi *SiYi::instance()

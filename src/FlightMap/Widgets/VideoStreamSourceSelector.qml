@@ -151,6 +151,9 @@ Rectangle {
     // control next to it and the row count below can never drift apart.
     property bool   _zt6MainSelected:       _anyVideoStreamAvailable && _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Main.value
     property bool   _zt6ThermalActive:      _zt6MainSelected && _videoStreamSettings.zt6ImageMode.rawValue != 1
+    // ZT6 image mode / palette / gain / temperature rows moved to the SiYi camera drawer
+    // (cog on the camera rail, SiYiCameraDrawer.qml). They drove the old SiYi client.
+    property bool   _siyiLegacyRows:        false
     property bool   _celeraParamsReady:     _activeVehicle && _activeVehicle.parameterManager ? _activeVehicle.parameterManager.parametersReady : false
 
     property var    _celeraModeFact:        _celeraParamsReady ? _lookupCeleraFact(_celeraModeParam)    : null
@@ -526,8 +529,8 @@ Rectangle {
                         + (_mavlinkCameraInPhotoMode && _mavlinkCamera.photoMode === QGCCameraControl.PHOTO_CAPTURE_TIMELAPSE ? 1 : 0)   // Photo Interval
                         + (_anyVideoStreamAvailable ? 1 : 0)                                                                            // Video Grid Lines
                         + (_anyVideoStreamAvailable ? 1 : 0)                                                                            // Video Flip
-                        + (_zt6MainSelected ? 1 : 0)                                                                                    // Image Mode
-                        + (_zt6ThermalActive ? 4 : 0)                                                                                   // Thermal Palette, Thermal Gain, Max/Min Temperature Points, Point Temperature
+                        + (_siyiLegacyRows ? 1 : 0)                                                                                    // Image Mode
+                        + (_siyiLegacyRows ? 4 : 0)                                                                                   // Thermal Palette, Thermal Gain, Max/Min Temperature Points, Point Temperature
                         + (settingsDialog.showCeleraMode ? 1 : 0)                                                                       // Celera Image Mode
                         + (settingsDialog.showCeleraPol ? 1 : 0)                                                                        // Celera Polarization
                         + (_mavlinkCameraStorageSupported ? 1 : 0)                                                                      // Storage
@@ -591,17 +594,17 @@ Rectangle {
 
                     QGCLabel {
                         text:               qsTr("Image Mode")
-                        visible:            _zt6MainSelected
+                        visible:            _siyiLegacyRows
                     }
 
                     QGCLabel {
                         text:               qsTr("Thermal Palette")
-                        visible:            _zt6ThermalActive
+                        visible:            _siyiLegacyRows
                     }
 
                     QGCLabel {
                         text:               qsTr("Thermal Gain")
-                        visible:            _zt6ThermalActive
+                        visible:            _siyiLegacyRows
                     }
 
                     //QGCLabel {
@@ -612,12 +615,12 @@ Rectangle {
 
                     QGCLabel {
                         text:               qsTr("Max/Min Temperature Points")
-                        visible:            _zt6ThermalActive
+                        visible:            _siyiLegacyRows
                     }
 
                     QGCLabel {
                         text:               qsTr("Point Temperature")
-                        visible:            _zt6ThermalActive
+                        visible:            _siyiLegacyRows
                     }
 
                     QGCLabel {
@@ -814,7 +817,7 @@ Rectangle {
                         sizeToContents:     true
                         fact:               _videoStreamSettings.zt6ImageMode
                         indexModel:         false
-                        visible:            _zt6MainSelected
+                        visible:            _siyiLegacyRows
                         onActivated: {
                                       camera.setZT6ImageMode(_videoStreamSettings.zt6ImageMode.rawValue)
                                                     }
@@ -825,7 +828,7 @@ Rectangle {
                         sizeToContents:     true
                         fact:               _videoStreamSettings.colorPalette
                         indexModel:         false
-                        visible:            _zt6ThermalActive
+                        visible:            _siyiLegacyRows
                         onActivated: {
                                       camera.setPalette(_videoStreamSettings.colorPalette.rawValue)
                                                     }
@@ -836,7 +839,7 @@ Rectangle {
                         sizeToContents:     true
                         fact:               _videoStreamSettings.thermalGain
                         indexModel:         false
-                        visible:            _zt6ThermalActive
+                        visible:            _siyiLegacyRows
                         onActivated: {
                                       camera.setThermalGain(_videoStreamSettings.thermalGain.rawValue)
                                                     }
@@ -858,7 +861,7 @@ Rectangle {
                         sizeToContents:     true
                         fact:               _videoStreamSettings.tempFullImage
                         indexModel:         false
-                        visible:            _zt6ThermalActive
+                        visible:            _siyiLegacyRows
                         onActivated: {
                                       camera.requestTempFullImage(_videoStreamSettings.tempFullImage.rawValue)
                                                     }
@@ -869,7 +872,7 @@ Rectangle {
                         sizeToContents:     true
                         fact:               _videoStreamSettings.pointTemp
                         indexModel:         false
-                        visible:            _zt6ThermalActive
+                        visible:            _siyiLegacyRows
                         onActivated: {
                                       //camera.requestPointTemp( 1920*(3/4), 1080/2, _videoStreamSettings.pointTemp.rawValue)
                                                     }

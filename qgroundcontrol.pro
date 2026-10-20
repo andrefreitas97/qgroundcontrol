@@ -440,6 +440,8 @@ HEADERS += \
     src/SiYi/SiYi.h \
     src/SiYi/SiYiCamera.h \
     src/SiYi/SiYiCrcApi.h \
+    src/SiYi/SiYiSdkCamera.h \
+    src/SiYi/SiYiSdkProtocol.h \
     src/SiYi/SiYiTcpClient.h \
     src/SiYi/SiYiTransmitter.h \
     src/Vehicle/VehicleEscStatusFactGroup.h \
@@ -461,6 +463,8 @@ SOURCES += \
     src/SiYi/SiYi.cc \
     src/SiYi/SiYiCamera.cc \
     src/SiYi/SiYiCrcApi.cc \
+    src/SiYi/SiYiSdkCamera.cc \
+    src/SiYi/SiYiSdkProtocol.cc \
     src/SiYi/SiYiTcpClient.cc \
     src/SiYi/SiYiTransmitter.cc \
     src/Vehicle/VehicleEscStatusFactGroup.cc \
