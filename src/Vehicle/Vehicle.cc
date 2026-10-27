@@ -4631,6 +4631,9 @@ void Vehicle::sendEnableMountA8Action()
 {
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "CAM1_TYPE" , FactMetaData::valueTypeUint8, 4);
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_TYPE" , FactMetaData::valueTypeUint8, 8);
+    // A8 mini yaw range is +-135 deg
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_YAW_MIN" , FactMetaData::valueTypeFloat, -135);
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_YAW_MAX" , FactMetaData::valueTypeFloat, 135);
 }
 
 void Vehicle::sendDisableMountA8Action()
@@ -4648,6 +4651,9 @@ void Vehicle::sendEnableMountZT6Action()
 {
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "CAM1_TYPE" , FactMetaData::valueTypeUint8, 4);
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_TYPE" , FactMetaData::valueTypeUint8, 8);
+    // ZT6 yaw range is +-270 deg, capped by ArduPilot's +-180 parameter range
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_YAW_MIN" , FactMetaData::valueTypeFloat, -180);
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_YAW_MAX" , FactMetaData::valueTypeFloat, 180);
 }
 
 void Vehicle::sendDisableMountZT6Action()
