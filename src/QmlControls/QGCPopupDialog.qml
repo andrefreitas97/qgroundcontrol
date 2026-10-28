@@ -258,11 +258,13 @@ Popup {
 
         QGCFlickable {
             id:                     mainFlickable
-            // Note: Don't reference mainColumnLayout.width here. This item's preferred width feeds
-            // that layout's width, so a Math.max against it is a one way ratchet: the dialog grows
-            // with the content but can never shrink back down. titleRowLayout.implicitWidth is the
-            // intrinsic minimum we actually want (title + buttons) and doesn't create the loop.
-            Layout.preferredWidth:  Math.min(Math.max(marginItem.width, titleRowLayout.implicitWidth), _maxContentWidth)
+            // Note: Don't reference mainColumnLayout.width or titleRowLayout here. Both are laid out
+            // by the same ColumnLayout that reads this preferred width, so referencing them causes a
+            // binding loop (and with mainColumnLayout.width the dialog can never shrink back down).
+            // The ColumnLayout already sizes to the wider of the title row and this item; fillWidth
+            // stretches the content area to that width when the title is the wider one.
+            Layout.preferredWidth:  Math.min(marginItem.width, _maxContentWidth)
+            Layout.fillWidth:       true
             Layout.preferredHeight: Math.min(marginItem.height, _maxContentHeight)
             contentWidth:           marginItem.width
             contentHeight:          marginItem.height
