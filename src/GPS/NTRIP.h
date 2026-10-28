@@ -162,6 +162,7 @@ public slots:
 
 private:
     void _checkSettings();
+    int  _lastCheckState = -1;     // last state logged by _checkSettings()
     void _sendGGA();
     void _onCasterDisconnected(const QString& reason);
 

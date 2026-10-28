@@ -1304,9 +1304,14 @@ void NTRIPManager::_checkSettings()
 
     bool isRunning = (_tcpLink != nullptr);
 
-    qCDebug(NTRIPLog) << "NTRIP _checkSettings:"
-                      << " isRunning=" << isRunning
-                      << " shouldBeRunning=" << shouldBeRunning;
+    // Runs every second: only log when the state changes, not on every tick
+    const int state = (isRunning ? 1 : 0) | (shouldBeRunning ? 2 : 0);
+    if (state != _lastCheckState) {
+        _lastCheckState = state;
+        qCDebug(NTRIPLog) << "NTRIP _checkSettings:"
+                          << " isRunning=" << isRunning
+                          << " shouldBeRunning=" << shouldBeRunning;
+    }
 
     if (shouldBeRunning && !isRunning) {
         qCDebug(NTRIPLog) << "NTRIP _checkSettings: calling startNTRIP()";

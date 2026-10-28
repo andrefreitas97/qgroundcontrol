@@ -123,6 +123,7 @@
 #ifndef __mobile__
 #include "GPS/GPSManager.h"
 #endif
+#include "GPS/NTRIP.h"
 
 #ifdef QGC_RTLAB_ENABLED
 #include "OpalLink.h"
@@ -561,6 +562,11 @@ void QGCApplication::_initCommon()
 bool QGCApplication::_initForNormalAppBoot()
 {
     QSettings settings;
+
+    // Create the NTRIP manager before any QML exists. Created lazily from QML, its
+    // constructor (which forces ntripServerConnectEnabled off) would run inside the
+    // first binding that touches NTRIPManager and cause a binding loop (ConfigMenu.qml).
+    NTRIPManager::instance();
 
     _qmlAppEngine = toolbox()->corePlugin()->createQmlApplicationEngine(this);
     toolbox()->corePlugin()->createRootWindow(_qmlAppEngine);
