@@ -155,6 +155,9 @@ public:
     Q_INVOKABLE void sendPitchAbsoluteYaw   (float pitch, float yaw, bool showError = true);
     Q_INVOKABLE void toggleGimbalRetracted  (bool set = false);
     Q_INVOKABLE void toggleGimbalYawLock    (bool set = false);
+    /// Sets the autopilot's RC-targeting yaw lock (what an RC "Mount Lock" switch does)
+    /// without moving the gimbal. Result arrives in rcYawLockResult().
+    Q_INVOKABLE void setRcYawLock           (bool lock);
     Q_INVOKABLE void acquireGimbalControl   ();
     Q_INVOKABLE void releaseGimbalControl   ();
 
@@ -168,6 +171,7 @@ public slots:
 signals:
     void    activeGimbalChanged           ();
     void    showAcquireGimbalControlPopup (); // This triggers a popup in QML asking the user for aproval to take control
+    void    rcYawLockResult               (bool lock, bool accepted);
 
 private slots:
     void    _mavlinkMessageReceived(const mavlink_message_t& message);
@@ -181,6 +185,9 @@ private:
     void    _checkComplete                      (Gimbal& gimbal, GimbalPairId pairId);
     bool    _tryGetGimbalControl                ();
     bool    _yawInVehicleFrame                  (uint32_t flags);
+    static void _rcYawLockResultHandler         (void* resultHandlerData, int compId, const mavlink_command_ack_t& ack, Vehicle::MavCmdResultFailureCode_t failureCode);
+
+    bool                _pendingRcYawLock   = false;
 
     MAVLinkProtocol*    _mavlink            = nullptr;
     Vehicle*            _vehicle            = nullptr;

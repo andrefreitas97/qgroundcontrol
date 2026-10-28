@@ -596,6 +596,42 @@ void GimbalController::toggleGimbalYawLock(bool set)
     sendPitchYawFlags(flags);
 }
 
+// MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW with all angles and rates NaN only sets the
+// RC-targeting yaw lock in ArduPilot (same as the "Mount Lock" RC switch); the gimbal
+// keeps following the RC sticks. Older ArduPilot versions reject this form.
+void GimbalController::setRcYawLock(bool lock)
+{
+    if (!_tryGetGimbalControl()) {
+        return;
+    }
+
+    uint32_t flags = GIMBAL_MANAGER_FLAGS_ROLL_LOCK | GIMBAL_MANAGER_FLAGS_PITCH_LOCK;
+    if (lock) {
+        flags |= GIMBAL_MANAGER_FLAGS_YAW_LOCK;
+    }
+    _pendingRcYawLock = lock;
+
+    const Vehicle::MavCmdAckHandlerInfo_t handlerInfo = { &GimbalController::_rcYawLockResultHandler, this, nullptr, nullptr };
+    _vehicle->sendMavCommandWithHandler(
+                &handlerInfo,
+                _activeGimbal->managerCompid()->rawValue().toUInt(),
+                MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW,
+                NAN,
+                NAN,
+                NAN,
+                NAN,
+                flags,
+                0,
+                _activeGimbal->deviceId()->rawValue().toUInt());
+}
+
+void GimbalController::_rcYawLockResultHandler(void* resultHandlerData, int /*compId*/, const mavlink_command_ack_t& ack, Vehicle::MavCmdResultFailureCode_t failureCode)
+{
+    GimbalController* controller = static_cast<GimbalController*>(resultHandlerData);
+    const bool accepted = failureCode == Vehicle::MavCmdResultCommandResultOnly && ack.result == MAV_RESULT_ACCEPTED;
+    emit controller->rcYawLockResult(controller->_pendingRcYawLock, accepted);
+}
+
 void GimbalController::sendPitchYawFlags(uint32_t flags)
 {
     const bool yaw_in_vehicle_frame = _yawInVehicleFrame(flags);

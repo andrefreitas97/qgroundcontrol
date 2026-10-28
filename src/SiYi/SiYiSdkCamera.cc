@@ -1,20 +1,31 @@
 #include "SiYiSdkCamera.h"
+#include "SiYiLegacyLink.h"
 
 #include <QDateTime>
 #include <QDebug>
 #include <QLoggingCategory>
 #include <QNetworkDatagram>
+#include <QSettings>
 #include <QUdpSocket>
 #include <QUrl>
+#include <QtEndian>
 #include <QtMath>
 
+// Registered with QGC so it can be switched on in Analyze Tools > Console > Set Logging.
+// The standalone tests (test/SiYi) build this file without QGC and use a plain category.
+#if __has_include("QGCLoggingCategory.h")
+#include "QGCLoggingCategory.h"
+QGC_LOGGING_CATEGORY(SiYiSdkLog, "SiYiSdkLog")
+#else
 Q_LOGGING_CATEGORY(SiYiSdkLog, "SiYiSdkLog")
+#endif
 
 using namespace SiYiSdk;
 
 namespace {
 constexpr int kTickMs           = 250;
 constexpr int kLinkTimeoutMs    = 3000;
+constexpr int kLegacyAfterMs    = 4000;     // SDK silent this long -> try the legacy protocol
 } // namespace
 
 SiYiSdkCamera::SiYiSdkCamera(const QString& role, const QString& ip, QObject* parent)
@@ -31,6 +42,16 @@ SiYiSdkCamera::SiYiSdkCamera(const QString& role, const QString& ip, QObject* pa
     _timer.setInterval(kTickMs);
     connect(&_timer, &QTimer::timeout, this, &SiYiSdkCamera::_tick);
     _timer.start();
+
+    _rebootAckTimer.setSingleShot(true);
+    _rebootAckTimer.setInterval(2500);
+    connect(&_rebootAckTimer, &QTimer::timeout, this, [this]() {
+        qCWarning(SiYiSdkLog) << _name() << "no reply to restart command (0x80)";
+        emit notice(tr("%1 did not answer the restart command. Its firmware does not support restarting from QGC; power-cycle it instead.").arg(_name()),
+                    NoticeWarning);
+        if (_rebootSupport != 0) { _rebootSupport = 0; emit rebootSupportChanged(); }
+        if (!_rebootKey().isEmpty()) QSettings().setValue(_rebootKey(), true);   // remember for this firmware
+    });
     _resetState();
 }
 
@@ -47,6 +68,14 @@ void SiYiSdkCamera::setIp(const QString& ip)
     }
     qCInfo(SiYiSdkLog) << _role << "camera address" << address.toString();
     _ip = address;
+    if (_legacy) {
+        _legacy->stop();
+    }
+    _sdkSilent.invalidate();
+    for (QVariantMap& p : _pendingCodec) {
+        p.clear();      // a different camera: forget settings waiting for a restart
+    }
+    if (_rebootSupport != -1) { _rebootSupport = -1; emit rebootSupportChanged(); }
     _setConnected(false);
     _resetState();
     emit ipChanged();
@@ -57,6 +86,44 @@ void SiYiSdkCamera::setIpFromUrl(const QString& url)
     const QString host = QUrl(url.trimmed()).host();
     if (!host.isEmpty()) {
         setIp(host);
+    }
+}
+
+void SiYiSdkCamera::setLegacyFallback(bool enable)
+{
+    if (enable == _legacyFallback) {
+        return;
+    }
+    _legacyFallback = enable;
+    if (enable && !_legacy) {
+        _legacy = new SiYiLegacyLink(this);
+        connect(_legacy, &SiYiLegacyLink::frameReceived, this, [this](quint8 cmd, const QByteArray& data) {
+            if (_connected && !_viaLegacy) {
+                _legacy->stop();        // the SDK answers after all
+                return;
+            }
+            _sinceRx.start();
+            if (!_connected) {
+                qCInfo(SiYiSdkLog) << _role << "answering on the older protocol (TCP" << SiYiLegacy::kPort << ")";
+                _viaLegacy = true;
+                _setConnected(true);
+            }
+            _handleLegacyFrame(cmd, data);
+        });
+        connect(_legacy, &SiYiLegacyLink::linkUp, this, [this]() {
+            _legacy->send(SiYiLegacy::CmdVersion);     // first answer marks the camera connected
+        });
+        connect(_legacy, &SiYiLegacyLink::linkDown, this, [this]() {
+            if (_connected && _viaLegacy) {
+                _setConnected(false);
+            }
+        });
+    }
+    if (!enable && _legacy) {
+        _legacy->stop();
+        if (_connected && _viaLegacy) {
+            _setConnected(false);
+        }
     }
 }
 
@@ -191,8 +258,8 @@ int SiYiSdkCamera::recordingSeconds() const
 
 void SiYiSdkCamera::_send(quint8 cmd, const QByteArray& data)
 {
-    if (_ip.isNull()) {
-        return;
+    if (_ip.isNull() || (_connected && _viaLegacy)) {
+        return;     // no address, or the camera only speaks the legacy protocol
     }
     const QByteArray frame = pack(cmd, data, _seq++);
     _socket->writeDatagram(frame, _ip, kSdkPort);
@@ -220,6 +287,13 @@ void SiYiSdkCamera::_handleBytes(const QByteArray& bytes)
         return;
     }
     _sinceRx.start();
+    _sdkSilent.invalidate();
+    if (_connected && _viaLegacy) {
+        _viaLegacy = false;     // the SDK answers: prefer it
+        if (_legacy) _legacy->stop();
+        _requestIdentity();
+        emit connectedChanged();
+    }
     _setConnected(true);
     for (const Frame& f : frames) {
         _handleFrame(f);
@@ -233,8 +307,16 @@ void SiYiSdkCamera::_setConnected(bool connected)
     }
     _connected = connected;
     qCInfo(SiYiSdkLog) << _role << (connected ? "connected" : "disconnected") << _ip.toString();
+    if (!connected) {
+        _rebootAckTimer.stop();     // went away: it is restarting (or the link dropped)
+        _viaLegacy = false;
+    }
     if (connected) {
-        _requestIdentity();
+        if (_viaLegacy) {
+            _requestLegacyState();
+        } else {
+            _requestIdentity();
+        }
     } else {
         _resetState();
     }
@@ -248,6 +330,7 @@ void SiYiSdkCamera::_resetState()
     _familyFromFirmware = false;
     _recordState = -1; _recordingSince.invalidate(); _pendingRecordStart = _pendingRecordStop = false;
     _motionMode = _mountingDir = _zoomLinkage = _videoOutput = -1;
+    _linkageRestoreDone = false;
     _hdmiOsd = _photoNaming = _videoNaming = -1;
     _zoom = 1.0; _maxZoom = 0.0;
     _attitudeValid = false;
@@ -257,6 +340,11 @@ void SiYiSdkCamera::_resetState()
     _globalTempMode = _pointTempMode = _boxTempMode = 0;
     for (QVariantMap& c : _codec) {
         c.clear();
+    }
+    // Keep codec settings that are waiting for a restart; the first reply after
+    // reconnecting decides whether the camera took them.
+    for (int s = 0; s < 3; ++s) {
+        _pendingAfterReconnect[s] = !_pendingCodec[s].isEmpty();
     }
     _timeSynced = false;
     emit identityChanged(); emit systemInfoChanged(); emit recordingSecondsChanged(); emit zoomChanged();
@@ -276,6 +364,25 @@ void SiYiSdkCamera::_tick()
     if (!_connected) {
         if (everySecond) {
             _send(CmdFirmwareVersion);     // probe
+        }
+        if (_legacyFallback && _legacy && !_legacy->running() && !_ip.isNull()) {
+            if (!_sdkSilent.isValid()) {
+                _sdkSilent.start();
+            } else if (_sdkSilent.elapsed() > kLegacyAfterMs) {
+                qCInfo(SiYiSdkLog) << _role << "no SDK answer, trying the older protocol on TCP" << SiYiLegacy::kPort;
+                _legacy->start(_ip);
+            }
+        }
+        return;
+    }
+
+    if (_viaLegacy) {               // the link heartbeat polls the record state
+        if (everySecond && recording()) {
+            const int s = recordingSeconds();
+            if (s != _lastRecordingSeconds) {
+                _lastRecordingSeconds = s;
+                emit recordingSecondsChanged();
+            }
         }
         return;
     }
@@ -363,6 +470,12 @@ void SiYiSdkCamera::startRecording()
         return;
     }
     _pendingRecordStart = true;
+    if (_viaLegacy) {
+        _legacy->send(SiYiLegacy::CmdRecord, QByteArray(1, char(1)));
+        QTimer::singleShot(400, this, [this]() { if (_viaLegacy) _legacy->send(SiYiLegacy::CmdRecordState); });
+        QTimer::singleShot(2500, this, [this]() { _pendingRecordStart = false; });
+        return;
+    }
     _send(CmdPhotoRecord, Writer().u8(FuncRecordToggle).bytes());   // 0x0C/2 toggles
     QTimer::singleShot(400, this, [this]() { _send(CmdSystemInfo); });
     QTimer::singleShot(2500, this, [this]() { _pendingRecordStart = false; });
@@ -374,6 +487,12 @@ void SiYiSdkCamera::stopRecording()
         return;
     }
     _pendingRecordStop = true;
+    if (_viaLegacy) {
+        _legacy->send(SiYiLegacy::CmdRecord, QByteArray(1, char(0)));
+        QTimer::singleShot(400, this, [this]() { if (_viaLegacy) _legacy->send(SiYiLegacy::CmdRecordState); });
+        QTimer::singleShot(2500, this, [this]() { _pendingRecordStop = false; });
+        return;
+    }
     _send(CmdPhotoRecord, Writer().u8(FuncRecordToggle).bytes());
     QTimer::singleShot(400, this, [this]() { _send(CmdSystemInfo); });
     QTimer::singleShot(2500, this, [this]() { _pendingRecordStop = false; });
@@ -539,6 +658,12 @@ void SiYiSdkCamera::refreshShutter()
 
 void SiYiSdkCamera::toggleZoomLinkage()
 {
+    // The camera forgets this setting when it restarts, so QGC remembers the
+    // choice and puts it back after reconnecting (see CmdSystemInfo)
+    if (_zoomLinkage == 0 || _zoomLinkage == 1) {
+        QSettings().setValue(_linkageKey(), _zoomLinkage == 1 ? 0 : 1);
+    }
+    _linkageRestoreDone = true;
     _send(CmdPhotoRecord, Writer().u8(FuncZoomLinkageToggle).bytes());
     QTimer::singleShot(400, this, [this]() { _send(CmdSystemInfo); });
 }
@@ -555,9 +680,18 @@ void SiYiSdkCamera::setVideoOutput(int output)
 
 void SiYiSdkCamera::setCodec(int stream, int enc, int width, int height, int bitrateKbps)
 {
-    if (stream < 0 || stream > 2 || (enc != 1 && enc != 2) || width <= 0 || height <= 0) {
+    if ((_connected && _viaLegacy) || stream < 0 || stream > 2 || (enc != 1 && enc != 2) || width <= 0 || height <= 0) {
         return;
     }
+    qCDebug(SiYiSdkLog) << _name() << "set codec stream" << stream << "enc" << enc << width << "x" << height << bitrateKbps << "kbps";
+    QVariantMap p;
+    p[QStringLiteral("enc")]     = enc;
+    p[QStringLiteral("width")]   = width;
+    p[QStringLiteral("height")]  = height;
+    p[QStringLiteral("bitrate")] = bitrateKbps;
+    _pendingCodec[stream] = p;
+    _pendingAfterReconnect[stream] = false;
+    emit codecChanged();
     _send(CmdSetCodec, Writer().u8(static_cast<quint8>(stream)).u8(static_cast<quint8>(enc))
                                .u16(static_cast<quint16>(width)).u16(static_cast<quint16>(height))
                                .u16(static_cast<quint16>(qBound(0, bitrateKbps, 0xFFFF))).u8(0).bytes());
@@ -590,14 +724,25 @@ void SiYiSdkCamera::syncTime()
 
 void SiYiSdkCamera::reboot(bool camera, bool gimbal)
 {
-    if (!camera && !gimbal) {
+    if ((!camera && !gimbal) || (_connected && _viaLegacy)) {
         return;
     }
+    qCDebug(SiYiSdkLog) << _name() << "restart camera" << camera << "gimbal" << gimbal;
     _send(CmdReboot, Writer().u8(camera ? 1 : 0).u8(gimbal ? 1 : 0).bytes());
+    _rebootAckTimer.start();
 }
 
 // ---------------------------------------------------------------------------
 // Incoming
+
+// Per camera + gimbal firmware, so a firmware update tries the restart command again
+QString SiYiSdkCamera::_rebootKey() const
+{
+    if (_cameraFirmware.isEmpty() || _cameraFirmware == QStringLiteral("v0.0.0")) {
+        return QString();
+    }
+    return QStringLiteral("SiYiSdk/noSoftRestart/%1_%2").arg(_cameraFirmware, _gimbalFirmware);
+}
 
 double SiYiSdkCamera::_temp(quint16 raw)
 {
@@ -641,6 +786,33 @@ void SiYiSdkCamera::_updateModel(int typeCode)
     _model = _family == FamilyUnknown ? QString() : names.value(_family);
 }
 
+// Highest zoom a camera of this family can report (ZT6 / A8 mini: 6x digital)
+double SiYiSdkCamera::_zoomCap() const
+{
+    switch (_effectiveFamily()) {
+    case FamilyZT6: case FamilyA8: return 6.0;
+    default:                       return 30.0;
+    }
+}
+
+// Zoom values come from three replies (0x05, 0x18) whose formats differ between
+// SIYI documents. Anything a camera of this family cannot do is logged with the
+// raw bytes and ignored, so the display never shows an impossible value.
+void SiYiSdkCamera::_acceptZoom(double zoom, const SiYiSdk::Frame& f)
+{
+    const double top = (_maxZoom >= 1.0) ? qMin(_maxZoom, _zoomCap()) : _zoomCap();
+    if (zoom < 1.0 || zoom > top + 0.05) {
+        qCDebug(SiYiSdkLog) << _name() << "ignoring implausible zoom" << zoom
+                            << "from cmd" << QString::number(f.cmd, 16) << "raw" << f.data.toHex(' ');
+        return;
+    }
+    qCDebug(SiYiSdkLog) << _name() << "zoom reply" << zoom << "from cmd" << QString::number(f.cmd, 16) << "raw" << f.data.toHex(' ');
+    if (!qFuzzyCompare(zoom, _zoom)) {
+        _zoom = zoom;
+        emit zoomChanged();
+    }
+}
+
 void SiYiSdkCamera::_setRecordState(int state)
 {
     if (state == _recordState) {
@@ -664,6 +836,68 @@ void SiYiSdkCamera::_setRecordState(int state)
     emit recordingSecondsChanged();
 }
 
+// ---------------------------------------------------------------------------
+// Legacy protocol (TCP 37256): identity, recording and resolution only
+
+void SiYiSdkCamera::_requestLegacyState()
+{
+    if (!_legacy) return;
+    _legacy->send(SiYiLegacy::CmdVersion);
+    _legacy->send(SiYiLegacy::CmdRecordState);
+    _legacy->send(SiYiLegacy::CmdResolution, QByteArray(1, char(0)));     // recording stream
+    _legacy->send(SiYiLegacy::CmdResolution, QByteArray(1, char(1)));     // live (main) stream
+}
+
+void SiYiSdkCamera::_handleLegacyFrame(quint8 cmd, const QByteArray& data)
+{
+    const auto u16 = [&data](int at) { return qFromLittleEndian<quint16>(reinterpret_cast<const uchar*>(data.constData() + at)); };
+    switch (cmd) {
+    case SiYiLegacy::CmdVersion: {
+        if (data.size() < 4) break;
+        const quint32 v = qFromLittleEndian<quint32>(reinterpret_cast<const uchar*>(data.constData()));
+        const QString fw = _version(v);
+        if (fw != _cameraFirmware || _family == FamilyUnknown) {
+            _cameraFirmware = fw;
+            _updateModel(static_cast<int>((v >> 24) & 0xFF));
+            _familyFromFirmware = _family != FamilyUnknown;
+            qCInfo(SiYiSdkLog) << _role << "legacy type code" << QString::number((v >> 24) & 0xFF, 16) << "firmware" << fw;
+            emit identityChanged();
+        }
+        break;
+    }
+    case SiYiLegacy::CmdRecordState:
+        if (data.size() >= 1) _setRecordState(quint8(data[0]) == 1 ? RecordOn : RecordOff);
+        break;
+    case SiYiLegacy::CmdRecord:
+        if (data.size() >= 2) {
+            _setRecordState(quint8(data[0]) ? RecordOn : RecordOff);
+            if (quint8(data[1]) == 0) {
+                emit notice(tr("%1: recording command failed, check the SD card").arg(_name()), NoticeError);
+            }
+        }
+        break;
+    case SiYiLegacy::CmdResolution: {
+        if (data.size() < 8) break;
+        const int stream = quint8(data[0]);
+        if (stream < 0 || stream > 2) break;
+        QVariantMap c;
+        c[QStringLiteral("enc")]     = int(quint8(data[1]));
+        c[QStringLiteral("width")]   = int(u16(2));
+        c[QStringLiteral("height")]  = int(u16(4));
+        c[QStringLiteral("bitrate")] = int(u16(6));
+        c[QStringLiteral("fps")]     = 0;
+        if (c != _codec[stream]) {
+            _codec[stream] = c;
+            emit codecChanged();
+        }
+        break;
+    }
+    default:
+        qCDebug(SiYiSdkLog) << _role << "legacy cmd" << QString::number(cmd, 16) << data.toHex(' ');
+        break;
+    }
+}
+
 void SiYiSdkCamera::_handleFrame(const Frame& f)
 {
     Reader r(f.data);
@@ -677,6 +911,9 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
         const QString c = _version(cam), g = _version(gim), z = _version(zm);
         if (c != _cameraFirmware || g != _gimbalFirmware || z != _zoomFirmware) {
             _cameraFirmware = c; _gimbalFirmware = g; _zoomFirmware = z;
+            // Firmware that ignored a restart command before: hide the restart buttons straight away
+            const int support = (!_rebootKey().isEmpty() && QSettings().value(_rebootKey(), false).toBool()) ? 0 : -1;
+            if (support != _rebootSupport) { _rebootSupport = support; emit rebootSupportChanged(); }
             // The camera firmware's top byte is the camera type code
             // (proven on hardware by the old client: 0x71 R1M, 0x72 A8, 0x82 ZT6).
             // It takes priority over the hardware ID, whose code table differs
@@ -723,6 +960,17 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
         if (r.has(1)) { const int v = r.u8(); if (v == 0 || v == 1) linkage = v; }
         const bool changed = motion != _motionMode || mount != _mountingDir || output != _videoOutput || linkage != _zoomLinkage;
         _motionMode = motion; _mountingDir = mount; _videoOutput = output; _zoomLinkage = linkage;
+        // First report after (re)connecting: restore the zoom sync the user chose.
+        // The SDK only has a toggle, so this is sent at most once per connection.
+        if (!_linkageRestoreDone && (linkage == 0 || linkage == 1) && hasThermal()) {
+            _linkageRestoreDone = true;
+            const int wanted = QSettings().value(_linkageKey(), -1).toInt();
+            if ((wanted == 0 || wanted == 1) && wanted != linkage) {
+                qCInfo(SiYiSdkLog) << _name() << "restoring thermal zoom sync" << (wanted ? "on" : "off");
+                _send(CmdPhotoRecord, Writer().u8(FuncZoomLinkageToggle).bytes());
+                QTimer::singleShot(400, this, [this]() { _send(CmdSystemInfo); });
+            }
+        }
         if (record != _recordState) {
             _setRecordState(record);
         } else if (changed) {
@@ -749,22 +997,33 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
 
     case CmdManualZoom: {
         if (!r.has(2)) break;
-        const double z = r.u16() / 10.0;
-        if (z > 0 && !qFuzzyCompare(z, _zoom)) { _zoom = z; emit zoomChanged(); }
+        _acceptZoom(r.u16() / 10.0, f);                 // uint16 zoom x10
         break;
     }
     case CmdCurrentZoom: {
         if (!r.has(2)) break;
         const int whole = r.u8(); const int tenth = r.u8();
-        const double z = whole + tenth / 10.0;
-        if (z > 0 && !qFuzzyCompare(z, _zoom)) { _zoom = z; emit zoomChanged(); }
+        // Integer + tenths. While the zoom is moving the ZT6 fills the tenths
+        // byte with values above 9 (seen: 0x19, 0x84, 0xb2, 0xf4 ...), which are
+        // not tenths at all; at rest it reports exactly (e.g. 01 00, 06 00).
+        // Skip those replies: the manual-zoom ACKs (0x05) carry the value then.
+        if (tenth > 9) {
+            qCDebug(SiYiSdkLog) << _name() << "ignoring zoom reply taken while zooming, raw" << f.data.toHex(' ');
+            break;
+        }
+        _acceptZoom(whole + tenth / 10.0, f);
         break;
     }
     case CmdZoomRange: {
         if (!r.has(2)) break;
         const int whole = r.u8(); const int tenth = r.u8();
         const double m = whole + tenth / 10.0;
-        if (m > 0 && !qFuzzyCompare(m, _maxZoom)) { _maxZoom = m; emit zoomChanged(); }
+        if (m < 1.0 || m > _zoomCap()) {
+            qCWarning(SiYiSdkLog) << _name() << "ignoring implausible max zoom" << m
+                                  << "raw" << f.data.toHex(' ');
+            break;
+        }
+        if (!qFuzzyCompare(m, _maxZoom)) { _maxZoom = m; emit zoomChanged(); }
         break;
     }
     case CmdAbsoluteZoom:
@@ -872,6 +1131,7 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
 
     case CmdGetCodec: {
         if (!r.has(8)) break;      // stream(1) enc(1) w(2) h(2) bitrate(2) [fps(1)]
+        qCDebug(SiYiSdkLog) << _name() << "codec reply raw" << f.data.toHex(' ');
         const int stream = r.u8();
         if (stream < 0 || stream > 2) break;
         QVariantMap c;
@@ -880,8 +1140,28 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
         c[QStringLiteral("height")]  = r.u16();
         c[QStringLiteral("bitrate")] = r.u16();
         c[QStringLiteral("fps")]     = r.has(1) ? r.u8() : 0;
+        bool changed = false;
+        QVariantMap& p = _pendingCodec[stream];
+        if (!p.isEmpty()) {
+            const bool applied = p.value(QStringLiteral("enc")) == c.value(QStringLiteral("enc"))
+                              && p.value(QStringLiteral("width")) == c.value(QStringLiteral("width"))
+                              && p.value(QStringLiteral("height")) == c.value(QStringLiteral("height"));
+            if (applied) {
+                p.clear();
+                changed = true;
+            } else if (_pendingAfterReconnect[stream]) {
+                // Restarted but still on the old settings: the camera did not keep them
+                p.clear();
+                changed = true;
+                emit notice(tr("%1 kept its previous stream settings after restarting").arg(_name()), NoticeWarning);
+            }
+            _pendingAfterReconnect[stream] = false;
+        }
         if (c != _codec[stream]) {
             _codec[stream] = c;
+            changed = true;
+        }
+        if (changed) {
             emit codecChanged();
             if (stream == StreamRecord) {
                 emit zoomChanged();     // zoomAvailable / maxZoom depend on the recording resolution
@@ -894,7 +1174,12 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
         if (!r.has(2)) break;
         const int stream = r.u8();
         const bool ok = r.u8() == 1;
-        emit notice(ok ? tr("Stream settings saved, restart the camera to apply")
+        qCDebug(SiYiSdkLog) << _name() << "set codec ack raw" << f.data.toHex(' ');
+        if (!ok && stream >= 0 && stream <= 2 && !_pendingCodec[stream].isEmpty()) {
+            _pendingCodec[stream].clear();
+            emit codecChanged();
+        }
+        emit notice(ok ? tr("Stream settings saved")
                        : tr("Camera rejected the stream settings"),
                     ok ? NoticeSuccess : NoticeError);
         if (stream >= 0 && stream <= 2) _send(CmdGetCodec, Writer().u8(static_cast<quint8>(stream)).bytes());
@@ -933,9 +1218,19 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
         }
         break;
 
-    case CmdReboot:
-        emit notice(tr("%1: restarting").arg(_name()), NoticeInfo);
+    case CmdReboot: {
+        _rebootAckTimer.stop();
+        if (_rebootSupport != 1) { _rebootSupport = 1; emit rebootSupportChanged(); }
+        if (!_rebootKey().isEmpty()) QSettings().remove(_rebootKey());
+        qCDebug(SiYiSdkLog) << _name() << "restart ack raw" << f.data.toHex(' ');
+        const int cam = r.has(1) ? r.u8() : 0;
+        const int gim = r.has(1) ? r.u8() : 0;
+        if (cam == 1 && gim == 1)  emit notice(tr("%1: restarting camera and gimbal").arg(_name()), NoticeInfo);
+        else if (cam == 1)         emit notice(tr("%1: restarting camera (about 30 s)").arg(_name()), NoticeInfo);
+        else if (gim == 1)         emit notice(tr("%1: restarting gimbal").arg(_name()), NoticeInfo);
+        else                       emit notice(tr("%1 answered the restart command but is not restarting").arg(_name()), NoticeWarning);
         break;
+    }
 
     case CmdHeartbeat:
         break;

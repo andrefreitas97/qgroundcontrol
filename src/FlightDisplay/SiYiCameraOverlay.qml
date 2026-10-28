@@ -28,6 +28,7 @@ Item {
     property real   topInset:           ScreenTools.defaultFontPixelHeight / 2
     property real   bottomInset:        ScreenTools.defaultFontPixelHeight / 2   // keep the drawer above bottom panels
     property real   videoAspectRatio:   QGroundControl.videoManager ? QGroundControl.videoManager.aspectRatio : 16 / 9
+    property bool   subStream:          false                       // ZT6 sub stream on screen (not the main one)
 
     readonly property bool  _hasCamera:     camera !== null && camera !== undefined
     readonly property bool  _connected:     _hasCamera && camera.connected
@@ -46,6 +47,25 @@ Item {
     onCameraChanged: {
         drawer.close()
         thermalTool = ""
+        railCollapsed = false
+        collapseTimer.restart()
+    }
+
+    // ------------------------------------------------------------------
+    // Auto-collapse: after a while without touching the rail it shrinks to a small
+    // tab at the screen edge; tapping the tab brings it back. Never while the
+    // settings drawer or the thermal menu is open.
+    property bool railCollapsed: false
+    readonly property int _collapseAfterMs: 10000
+    function _railTouched() {
+        railCollapsed = false
+        collapseTimer.restart()
+    }
+    Timer {
+        id:         collapseTimer
+        interval:   root._collapseAfterMs
+        running:    root.visible && !root.railCollapsed && !drawer.opened && !thermalMenu.visible
+        onTriggered: root.railCollapsed = true
     }
 
     function _fmtTime(seconds) {
@@ -63,11 +83,19 @@ Item {
         if (_mavlinkGimbal) gimbalController.sendPitchBodyYaw(-90, 0)
         else camera.center(SiYiSdkCamera.DownOnly)
     }
+    // Follow / Lock while ArduPilot drives the gimbal: sets ArduPilot's yaw lock (like the RC
+    // "Mount Lock" switch). The gimbal's own motion mode would be overwritten by ArduPilot.
+    readonly property bool  _yawLock:       _mavlinkGimbal && gimbalController.activeGimbal.yawLock
+    function setYawLock(lock) {
+        if (_mavlinkGimbal) gimbalController.setRcYawLock(lock)
+    }
 
     // ------------------------------------------------------------------
     // Thermal overlay (below the controls so taps on buttons win)
     SiYiThermalOverlay {
+        id:                 thermalOverlay
         anchors.fill:       parent
+        subStream:          root.subStream
         camera:             root.camera
         tool:               root.thermalTool
         videoAspectRatio:   root.videoAspectRatio
@@ -146,12 +174,23 @@ Item {
                 color:      "white"
                 font.family: ScreenTools.fixedFontFamily
             }
-            QGCLabel {
+            Row {
                 visible:    root._connected && (camera.sdCardMissing || camera.recordState === SiYiSdkCamera.RecordDataLoss)
+                spacing:    _unit * 0.25
                 anchors.verticalCenter: parent.verticalCenter
-                text:       root._connected && camera.sdCardMissing ? qsTr("⚠ No SD card") : qsTr("⚠ SD data loss")
-                color:      root._accent
-                font.bold:  true
+                QGCColoredImage {
+                    anchors.verticalCenter: parent.verticalCenter
+                    width:      _unit * 0.9
+                    height:     width
+                    source:     "/InstrumentValueIcons/exclamation-solid.svg"
+                    color:      root._accent
+                }
+                QGCLabel {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:       root._connected && camera.sdCardMissing ? qsTr("No SD card") : qsTr("SD data loss")
+                    color:      root._accent
+                    font.bold:  true
+                }
             }
         }
     }
@@ -193,172 +232,384 @@ Item {
         ignoreUnknownSignals: true
         function onNotice(text, level) { toast.show(text, level) }
     }
+    Connections {
+        target:         root._mavlinkGimbal ? root.gimbalController : null
+        ignoreUnknownSignals: true
+        function onRcYawLockResult(lock, accepted) {
+            if (accepted)
+                toast.show(lock ? qsTr("Gimbal yaw: Lock (holds its heading)") : qsTr("Gimbal yaw: Follow (turns with the drone)"), SiYiSdkCamera.NoticeSuccess)
+            else
+                toast.show(qsTr("This ArduPilot version can't switch Follow/Lock from the GCS. Use the RC Mount Lock switch (RCx_OPTION 163)."), SiYiSdkCamera.NoticeWarning)
+        }
+    }
 
     // ------------------------------------------------------------------
     // Right rail
+    //
+    // Fits the height available (Herelink screens are short): one column if it
+    // fits, otherwise two columns side by side (zoom | gimbal + capture), then
+    // without captions, then scaled down (>= 70%).
+    // Heights are computed from the layout constants below, not measured, so the
+    // choice never feeds back into itself.
+    readonly property real  _railTop:       statusPill.y + statusPill.height + _unit * 0.5
+    // bottomInset keeps the rail above QGC's telemetry bar, which is wide on small screens
+    readonly property real  _railBottom:    height - Math.max(_unit * 0.5, bottomInset)
+    readonly property real  _railAvail:     _railBottom - _railTop - _unit * 0.8               // minus rail padding
+    readonly property real  _btnU:          ScreenTools.isMobile ? 2.2 : 2.0     // button size in text heights
+    readonly property real  _recU:          _btnU          // record button: same size as the others
+    readonly property real  _spU:           0.35
+    readonly property real  _zoomSpU:       0.2
+    readonly property real  _capH:          captionProbe.implicitHeight
+    readonly property bool  _showZoom:      _connected && camera.hasZoom
+    readonly property bool  _showGimbal:    _connected && camera.hasGimbal
+    readonly property bool  _showPhoto:     _connected && camera.hasPhoto
+    // Thermal tools only while a thermal image is on screen (split or thermal view)
+    readonly property bool  _showThermal:   _connected && camera.hasThermal && thermalOverlay.thermalVisible
+    on_ShowThermalChanged: {
+        if (!_showThermal) {
+            thermalTool = ""            // also stops any running measurement
+            thermalMenu.visible = false
+        }
+    }
+
+    // Height in pixels of the zoom side (A) and the action side (B) for a layout
+    // Zoom slider between zoom in / zoom out (test). Set to false to remove it again.
+    readonly property bool  _zoomSliderEnabled: true
+    function _colA(s, sliderU) {
+        var u = _unit * s, h = _btnU * u                                    // cog
+        if (_showZoom) h += _spU * u + 2 * _btnU * u + _zoomSpU * u         // zoom in, zoom out
+        if (_showZoom && _zoomSliderEnabled) h += _zoomSpU * u + sliderU * u
+        return h
+    }
+    function _colB(captions, s, twoCol) {
+        var u = _unit * s, cap = captions ? _capH : 0, n = 0, h = 0
+        if (_showGimbal) { h += 2 * (_btnU * u + cap); n += 2 }               // Center, Down
+        if (_showGimbal && !twoCol) { h += 1; n += 1 }                        // separator above them
+        h += 1; n += 1                                                        // separator
+        if (_showPhoto) { h += _btnU * u; n += 1 }
+        h += _recU * u; n += 1                                                // record
+        if (_showThermal) { h += 1 + _btnU * u; n += 2 }                      // separator, thermometer
+        return h + (n - 1) * _spU * u
+    }
+    readonly property var _railLayout: {
+        var avail = _railAvail
+        var gap = _spU * _unit
+        if (_colA(1, 5) + gap + _colB(true, 1, false) <= avail)     return { twoCol: false, captions: true,  sliderU: 5,   scale: 1 }
+        if (Math.max(_colA(1, 5), _colB(true, 1, true)) <= avail)  return { twoCol: true,  captions: true,  sliderU: 5,   scale: 1 }
+        if (Math.max(_colA(1, 3.5), _colB(false, 1, true)) <= avail) return { twoCol: true, captions: false, sliderU: 3.5, scale: 1 }
+        var need = Math.max(_colA(1, 3), _colB(false, 1, true))
+        return { twoCol: true, captions: false, sliderU: 3, scale: Math.max(0.7, Math.min(1, avail / need)) }
+    }
+    readonly property real  _railScale: _railLayout.scale
+    readonly property real  _railU:     _unit * _railScale
+
+    QGCLabel {      // measures the caption height used under Center / Down
+        id:             captionProbe
+        visible:        false
+        text:           "Ag"
+        font.pointSize: ScreenTools.smallFontPointSize * 0.9
+    }
+
     Rectangle {
         id:                     rail
         anchors.right:          parent.right
         anchors.rightMargin:    root.rightInset
-        anchors.verticalCenter: parent.verticalCenter
-        width:                  railColumn.width + _unit * 0.6
-        height:                 railColumn.height + _unit * 0.8
-        radius:                 width / 2
+        // centred in the space below the status pill
+        y:                      root._railTop + Math.max(0, (root._railBottom - root._railTop - height) / 2)
+        width:                  railGrid.width + _railU * 0.6
+        height:                 railGrid.height + _railU * 0.8
+        radius:                 Math.min(width, height) / 2
         color:                  root._surface
+        opacity:                root.railCollapsed ? 0 : 1
+        visible:                opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 180 } }
 
-        Column {
-            id:                 railColumn
-            anchors.centerIn:   parent
-            spacing:            _unit * 0.35
+        // Sees every press on the rail (keeps it open) and lets it through to the buttons
+        MouseArea {
+            anchors.fill:   parent
+            z:              10
+            onPressed:      { root._railTouched(); mouse.accepted = false }
+        }
 
-            SiYiRailButton {
-                iconSource: "/InstrumentValueIcons/cog.svg"
-                checked:    drawer.opened
-                accent:     root._accent
-                onClicked:  drawer.opened ? drawer.close() : drawer.open()
-            }
+        Grid {
+            id:                     railGrid
+            anchors.centerIn:       parent
+            columns:                root._railLayout.twoCol ? 2 : 1
+            rowSpacing:             _railU * root._spU
+            columnSpacing:          _railU * root._spU
+            horizontalItemAlignment: Grid.AlignHCenter
+            verticalItemAlignment:  Grid.AlignVCenter
 
-            // --- Zoom ---------------------------------------------------
-            Item {      // zoom controls; a tap while disabled explains why
-                visible:    root._connected && camera.hasZoom
-                width:      zoomColumn.width
-                height:     zoomColumn.height
-                anchors.horizontalCenter: parent.horizontalCenter
-                Column {
-                    id:         zoomColumn
-                    enabled:    root._connected && camera.zoomAvailable
-                    opacity:    enabled ? 1 : 0.35
-                    spacing:    _unit * 0.2
+            // ---- Side A: settings + zoom -------------------------------------
+            Column {
+                id:         railColumnA
+                spacing:    _railU * root._spU
+
+                SiYiRailButton {
                     anchors.horizontalCenter: parent.horizontalCenter
+                    diameter:   root._btnU * _railU
+                    iconSource: "/InstrumentValueIcons/cog.svg"
+                    checked:    drawer.opened
+                    accent:     root._accent
+                    onClicked:  drawer.opened ? drawer.close() : drawer.open()
+                }
 
-                    SiYiRailButton {
-                        id:         zoomInButton
-                        iconSource: "/InstrumentValueIcons/zoom-in.svg"
-                        accent:     root._accent
-                        onPressedChanged: pressed ? camera.zoomIn() : camera.zoomStop()
-                    }
-                    Slider {
-                        id:             zoomSlider
+                Item {      // zoom controls; a tap while disabled explains why
+                    visible:    root._showZoom
+                    width:      zoomColumn.width
+                    height:     zoomColumn.height
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    Column {
+                        id:         zoomColumn
+                        enabled:    root._connected && camera.zoomAvailable
+                        opacity:    enabled ? 1 : 0.35
+                        spacing:    _railU * root._zoomSpU
                         anchors.horizontalCenter: parent.horizontalCenter
-                        orientation:    Qt.Vertical
-                        height:         _unit * 6
-                        width:          _unit * 1.6
-                        from:           1
-                        to:             root._connected && camera.maxZoom > 1 ? camera.maxZoom : 6
-                        stepSize:       0.1
-                        snapMode:       Slider.SnapAlways
-                        // Follow the camera unless the user is dragging
-                        Binding on value {
-                            when:  !zoomSlider.pressed
-                            value: root._connected ? camera.zoom : 1
+
+                        SiYiRailButton {
+                            id:         zoomInButton
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            diameter:   root._btnU * _railU
+                            iconSource: "/InstrumentValueIcons/zoom-in.svg"
+                            accent:     root._accent
+                            onPressedChanged: { zoomSlider.cancelHold(); pressed ? camera.zoomIn() : camera.zoomStop() }
                         }
-                        onPressedChanged: if (!pressed) camera.setZoom(value)
-                        background: Rectangle {
-                            x: zoomSlider.leftPadding + zoomSlider.availableWidth / 2 - width / 2
-                            y: zoomSlider.topPadding
-                            width: _unit * 0.22; height: zoomSlider.availableHeight
-                            radius: width / 2
-                            color: Qt.rgba(1, 1, 1, 0.25)
+                        // Drag to a zoom level; sent as absolute zoom (0x0F) when released.
+                        // The handle follows the camera's zoom, except while dragging and
+                        // after release until the camera arrives at the target (or stops
+                        // moving short of it), so it does not jump back and forth.
+                        Slider {
+                            id:             zoomSlider
+                            visible:        root._zoomSliderEnabled
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            orientation:    Qt.Vertical
+                            height:         _railU * root._railLayout.sliderU
+                            width:          _railU * 1.6
+                            from:           1
+                            to:             root._connected && camera.maxZoom > 1 ? camera.maxZoom : 6
+                            stepSize:       0.1
+                            snapMode:       Slider.SnapAlways
+                            value:          1
+                            readonly property real cameraZoom: root._connected ? camera.zoom : 1
+                            property real _target: -1           // zoom sent on release, until reached
+                            function follow() {
+                                if (pressed) return
+                                if (_target >= 0) {
+                                    if (Math.abs(cameraZoom - _target) > 0.15) return   // still on its way
+                                    cancelHold()
+                                }
+                                value = cameraZoom
+                            }
+                            function cancelHold() {
+                                _target = -1
+                                stalled.stop()
+                                giveUp.stop()
+                            }
+                            onCameraZoomChanged: {
+                                if (_target >= 0) stalled.restart()     // still moving
+                                follow()
+                            }
+                            onToChanged:         follow()
+                            Component.onCompleted: follow()
+                            onPressedChanged: {
+                                if (pressed) {
+                                    cancelHold()
+                                } else {
+                                    _target = value
+                                    camera.setZoom(value)
+                                    stalled.restart()
+                                    giveUp.restart()
+                                }
+                            }
+                            // Camera stopped changing before reaching the target (e.g. its limit)
+                            Timer {
+                                id:         stalled
+                                interval:   2500
+                                onTriggered: { zoomSlider.cancelHold(); zoomSlider.follow() }
+                            }
+                            // Never hold longer than this
+                            Timer {
+                                id:         giveUp
+                                interval:   10000
+                                onTriggered: { zoomSlider.cancelHold(); zoomSlider.follow() }
+                            }
+                            background: Rectangle {
+                                x: zoomSlider.leftPadding + zoomSlider.availableWidth / 2 - width / 2
+                                y: zoomSlider.topPadding
+                                width: _railU * 0.22; height: zoomSlider.availableHeight
+                                radius: width / 2
+                                color: Qt.rgba(1, 1, 1, 0.25)
+                                Rectangle {
+                                    width: parent.width; radius: width / 2
+                                    anchors.bottom: parent.bottom
+                                    height: (1 - zoomSlider.visualPosition) * parent.height
+                                    color: root._accent
+                                }
+                            }
+                            handle: Rectangle {
+                                x: zoomSlider.leftPadding + zoomSlider.availableWidth / 2 - width / 2
+                                y: zoomSlider.topPadding + zoomSlider.visualPosition * (zoomSlider.availableHeight - height)
+                                width: _railU * 0.9; height: width; radius: width / 2
+                                color: "white"
+                                border.color: root._accent; border.width: zoomSlider.pressed ? 3 : 0
+                            }
+                            // Value bubble to the left of the handle while dragging
                             Rectangle {
-                                width: parent.width; radius: width / 2
-                                anchors.bottom: parent.bottom
-                                height: (1 - zoomSlider.visualPosition) * parent.height
-                                color: root._accent
+                                visible:    zoomSlider.pressed
+                                x:          -width - _unit * 0.4
+                                y:          zoomSlider.handle.y + (zoomSlider.handle.height - height) / 2
+                                width:      bubbleText.width + _unit * 0.8
+                                height:     bubbleText.height + _unit * 0.4
+                                radius:     height / 2
+                                color:      root._surface
+                                QGCLabel {
+                                    id:                 bubbleText
+                                    anchors.centerIn:   parent
+                                    text:               zoomSlider.value.toFixed(1) + "\u00d7"
+                                    color:              "white"
+                                }
                             }
                         }
-                        handle: Rectangle {
-                            x: zoomSlider.leftPadding + zoomSlider.availableWidth / 2 - width / 2
-                            y: zoomSlider.topPadding + zoomSlider.visualPosition * (zoomSlider.availableHeight - height)
-                            width: _unit * 1.0; height: width; radius: width / 2
-                            color: "white"
-                            border.color: root._accent; border.width: zoomSlider.pressed ? 3 : 0
-                        }
-                        ToolTip {
-                            parent:  zoomSlider.handle
-                            visible: zoomSlider.pressed
-                            x:       -width - _unit * 0.4
-                            y:       (parent.height - height) / 2
-                            text:    zoomSlider.value.toFixed(1) + "×"
+                        SiYiRailButton {
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            diameter:   root._btnU * _railU
+                            iconSource: "/InstrumentValueIcons/zoom-out.svg"
+                            accent:     root._accent
+                            onPressedChanged: { zoomSlider.cancelHold(); pressed ? camera.zoomOut() : camera.zoomStop() }
                         }
                     }
-                    SiYiRailButton {
-                        iconSource: "/InstrumentValueIcons/zoom-out.svg"
-                        accent:     root._accent
-                        onPressedChanged: pressed ? camera.zoomOut() : camera.zoomStop()
+                    MouseArea {
+                        anchors.fill:   parent
+                        visible:        !zoomColumn.enabled
+                        onClicked:      toast.show(qsTr("No digital zoom while recording in 4K. Choose 2K or lower in camera settings."), SiYiSdkCamera.NoticeWarning)
                     }
                 }
-                MouseArea {
-                    anchors.fill:   parent
-                    visible:        !zoomColumn.enabled
-                    onClicked:      toast.show(qsTr("No digital zoom while recording in 4K. Choose 2K or lower in camera settings."), SiYiSdkCamera.NoticeWarning)
-                }
             }
 
-            // --- Gimbal -------------------------------------------------
-            Rectangle { visible: centerButton.visible; width: _unit * 1.6; height: 1; color: Qt.rgba(1,1,1,0.2); anchors.horizontalCenter: parent.horizontalCenter }
-            SiYiRailButton {
-                id:         centerButton
-                visible:    root._connected && camera.hasGimbal
-                iconSource: "/InstrumentValueIcons/target.svg"
-                text:       qsTr("Center")
-                onClicked:  root.centerGimbal()
-            }
-            SiYiRailButton {
-                visible:    centerButton.visible
-                iconSource: "/InstrumentValueIcons/arrow-thick-down.svg"
-                text:       qsTr("Down")
-                onClicked:  root.pointDown()
-            }
+            // ---- Side B: gimbal, capture, thermal ----------------------------
+            Column {
+                id:         railColumnB
+                spacing:    _railU * root._spU
 
-            // --- Capture ------------------------------------------------
-            Rectangle { width: _unit * 1.6; height: 1; color: Qt.rgba(1,1,1,0.2); anchors.horizontalCenter: parent.horizontalCenter }
-            SiYiRailButton {
-                visible:    root._connected && camera.hasPhoto
-                iconSource: "/InstrumentValueIcons/camera.svg"
-                onClicked:  camera.takePhoto()
-            }
-            Item {      // Record: big shutter-style button
-                id:         recordButton
-                width:      _unit * (ScreenTools.isMobile ? 3.1 : 2.8)
-                height:     width
-                anchors.horizontalCenter: parent.horizontalCenter
-                enabled:    root._connected
-                opacity:    enabled ? 1 : 0.35
-                readonly property bool rec: root._connected && camera.recording
+                Rectangle { visible: root._showGimbal && !root._railLayout.twoCol; width: _railU * 1.6; height: 1; color: Qt.rgba(1,1,1,0.2); anchors.horizontalCenter: parent.horizontalCenter }
+                SiYiRailButton {
+                    id:         centerButton
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible:    root._showGimbal
+                    diameter:   root._btnU * _railU
+                    iconSource: "/InstrumentValueIcons/target.svg"
+                    text:       root._railLayout.captions ? qsTr("Center") : ""
+                    onClicked:  root.centerGimbal()
+                }
+                SiYiRailButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible:    root._showGimbal
+                    diameter:   root._btnU * _railU
+                    iconSource: "/InstrumentValueIcons/arrow-thick-down.svg"
+                    text:       root._railLayout.captions ? qsTr("Down") : ""
+                    onClicked:  root.pointDown()
+                }
 
-                Rectangle {
-                    anchors.fill:   parent
-                    radius:         width / 2
-                    color:          "transparent"
-                    border.color:   "white"
-                    border.width:   Math.max(2, _unit * 0.15)
+                Rectangle { width: _railU * 1.6; height: 1; color: Qt.rgba(1,1,1,0.2); anchors.horizontalCenter: parent.horizontalCenter }
+                SiYiRailButton {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible:    root._showPhoto
+                    diameter:   root._btnU * _railU
+                    iconSource: "/InstrumentValueIcons/camera.svg"
+                    onClicked:  camera.takePhoto()
                 }
-                Rectangle {
-                    anchors.centerIn: parent
-                    width:  recordButton.rec ? parent.width * 0.38 : parent.width * 0.72
-                    height: width
-                    radius: recordButton.rec ? _unit * 0.2 : width / 2
-                    color:  recMouse.pressed ? Qt.darker(root._recRed, 1.3) : root._recRed
-                    Behavior on width  { NumberAnimation { duration: 120 } }
-                    Behavior on radius { NumberAnimation { duration: 120 } }
-                }
-                MouseArea {
-                    id:             recMouse
-                    anchors.fill:   parent
-                    onClicked:      camera.toggleRecording()
-                }
-            }
+                Item {      // Record: same footprint as the other buttons, symbol sized like their icons
+                    id:         recordButton
+                    width:      _railU * root._recU
+                    height:     width
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    enabled:    root._connected
+                    opacity:    enabled ? 1 : 0.35
+                    readonly property bool rec: root._connected && camera.recording
 
-            // --- Thermal tools ------------------------------------------
-            Rectangle { visible: thermalButton.visible; width: _unit * 1.6; height: 1; color: Qt.rgba(1,1,1,0.2); anchors.horizontalCenter: parent.horizontalCenter }
-            SiYiRailButton {
-                id:         thermalButton
-                visible:    root._connected && camera.hasThermal
-                iconSource: "/InstrumentValueIcons/thermometer.svg"
-                checked:    thermalMenu.visible || root.thermalTool !== ""
-                accent:     root._accent
-                onClicked:  thermalMenu.visible = !thermalMenu.visible
+                    Rectangle {     // pressed feedback, like SiYiRailButton
+                        anchors.fill:   parent
+                        radius:         width / 2
+                        color:          recMouse.pressed ? Qt.rgba(1, 1, 1, 0.28) : "transparent"
+                    }
+                    Rectangle {     // ring: same size as the other icons (half the button)
+                        id:             recRing
+                        anchors.centerIn: parent
+                        width:          parent.width * 0.5
+                        height:         width
+                        radius:         width / 2
+                        color:          "transparent"
+                        border.color:   "white"
+                        border.width:   Math.max(1.5, width * 0.09)
+                    }
+                    Rectangle {     // red dot, square while recording
+                        anchors.centerIn: parent
+                        width:  recordButton.rec ? recRing.width * 0.42 : recRing.width * 0.66
+                        height: width
+                        radius: recordButton.rec ? width * 0.18 : width / 2
+                        color:  root._recRed
+                        Behavior on width  { NumberAnimation { duration: 120 } }
+                        Behavior on radius { NumberAnimation { duration: 120 } }
+                    }
+                    MouseArea {
+                        id:             recMouse
+                        anchors.fill:   parent
+                        anchors.margins: -ScreenTools.defaultFontPixelHeight * 0.15
+                        onClicked:      camera.toggleRecording()
+                    }
+                }
+
+                Rectangle { visible: root._showThermal; width: _railU * 1.6; height: 1; color: Qt.rgba(1,1,1,0.2); anchors.horizontalCenter: parent.horizontalCenter }
+                SiYiRailButton {
+                    id:         thermalButton
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible:    root._showThermal
+                    diameter:   root._btnU * _railU
+                    iconSource: "/InstrumentValueIcons/thermometer.svg"
+                    checked:    thermalMenu.visible || root.thermalTool !== ""
+                    accent:     root._accent
+                    onClicked:  thermalMenu.visible = !thermalMenu.visible
+                }
             }
+        }
+    }
+
+    // Collapsed rail: a small tab at the screen edge (red dot while recording)
+    Rectangle {
+        id:                     railTab
+        anchors.right:          parent.right
+        anchors.rightMargin:    root.rightInset
+        y:                      rail.y + (rail.height - height) / 2
+        width:                  _unit * 1.5
+        height:                 _unit * 3.4
+        radius:                 width / 2
+        color:                  root._surface
+        opacity:                root.railCollapsed ? 1 : 0
+        visible:                opacity > 0
+        Behavior on opacity { NumberAnimation { duration: 180 } }
+
+        Rectangle {
+            visible:            root._connected && camera.recording
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.top:        parent.top
+            anchors.topMargin:  _unit * 0.4
+            width:              _unit * 0.5
+            height:             width
+            radius:             width / 2
+            color:              root._recRed
+        }
+        QGCColoredImage {
+            anchors.centerIn:   parent
+            width:              parent.width * 0.75
+            height:             width
+            sourceSize.height:  height
+            source:             "/InstrumentValueIcons/cheveron-left.svg"
+            color:              "white"
+        }
+        MouseArea {
+            anchors.fill:       parent
+            anchors.margins:    -_unit * 0.5        // easy to hit on a small screen
+            onClicked:          root._railTouched()
         }
     }
 

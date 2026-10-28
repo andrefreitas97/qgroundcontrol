@@ -14,6 +14,17 @@ stream only gives the expected model until it answers.
 The previous client (`SiYiCamera`, undocumented protocol on TCP 37256) is still
 compiled but no longer connects (`SIYI_LEGACY_CLIENT_ENABLED` in `SiYi.cc`).
 
+## R1 / R1M: older protocol
+
+The R1 / R1M recording camera is not in the SDK's support list and does not
+answer UDP 37260. When the FPV slot gets no SDK answer for 4 s, `SiYiSdkCamera`
+falls back to SIYI's older protocol (`SiYiLegacyLink`, TCP 37256, STX
+`0x5566AABB`, CRC32 poly `0x04C11DB7`, the protocol of the previous client and
+the SIYI FPV app). Over it QGC reads the camera type and firmware (`0x94`),
+recording state (`0x80`, also the heartbeat), recording/live resolution
+(`0x83`) and starts/stops recording (`0x81`). SDK-only settings are hidden in
+the drawer for such a camera. If the SDK starts answering, QGC switches to it.
+
 ## Files
 
 | File | What |
@@ -33,11 +44,19 @@ compiled but no longer connects (`SIYI_LEGACY_CLIENT_ENABLED` in `SiYi.cc`).
   MAVLink gimbal controller when the vehicle reports a gimbal, and only fall
   back to the SDK otherwise. QGC never sends attitude/GPS to the gimbal (the
   autopilot does that over serial).
+* **Follow / Lock** goes through ArduPilot too (`GimbalController::setRcYawLock`,
+  `MAV_CMD_DO_GIMBAL_MANAGER_PITCHYAW` with NaN angles/rates = RC Mount Lock
+  state). ArduPilot's SIYI driver re-sends Lock/Follow to the gimbal every
+  second and never uses FPV, so the SDK motion modes (Lock/Follow/FPV) are only
+  offered when no autopilot gimbal is detected. Older ArduPilot rejects the
+  NaN form; QGC then says to use the RC switch.
 * Recording uses SDK `0x0C/2`, which *toggles*; QGC checks the camera's
   recording state first so a double tap cannot stop a recording by accident.
 * The camera clock is set from the GCS clock once per connection (`0x30`).
-* Stream/recording resolution changes need a camera restart (button in the
-  drawer).
+* Stream/recording resolution changes need a camera restart (confirmed on the
+  ZT6: the camera accepts `0x21` but keeps reporting the old values until it
+  restarts). The drawer shows the chosen value with "Until restart:" under it
+  and a "Restart camera now" button until the camera reports the new settings.
 
 ## Per-model differences
 
@@ -59,10 +78,11 @@ drawer when the camera answers those commands (SDK update log v0.1.1,
 These points are ambiguous in SIYI's documents and could not be tested
 without the camera:
 
-1. **Temperature coordinates.** The overlay assumes thermal sensor pixels
-   (640 × 512): pillar-boxed in thermal-only mode, filling the right half in
-   split mode. If markers land in the wrong place, adjust `_toScreen()` /
-   `_toCamera()` in `SiYiThermalOverlay.qml`.
+1. **Temperature coordinates** (confirmed on the ZT6): thermal-only image uses
+   thermal sensor pixels (640 × 512, pillar-boxed in the 16:9 frame); split
+   image uses pixels of the whole main-stream frame (1920 × 1080), thermal on
+   the right half. Mapping is in `_toScreen()` / `_toCamera()` in
+   `SiYiThermalOverlay.qml`; markers that fall off the thermal image are hidden.
 2. **Environment correction** follows the SDK guide v0.1.0 and the SDK update
    log v0.1.1, which agree: parameters on `0x39/0x3A`, switch on `0x3B/0x3C`,
    1 = on. (The ZT6 user manual v1.3 swaps the IDs and inverts the switch; that
@@ -76,6 +96,11 @@ without the camera:
    in one of the two documents; unknown values are shown as "unknown".
 5. One example frame in the SDK guide (set codec, 720p) has a wrong CRC in
    the document; the implementation matches the other 50 examples.
+6. **Current zoom (`0x18`)** (confirmed on the ZT6): integer byte + tenths
+   byte, exact at rest (`01 00` = 1x, `06 00` = 6x). While the zoom is moving
+   the ZT6 puts values above 9 in the tenths byte (e.g. `01 b2`), so those
+   replies are skipped; the manual-zoom ACKs (`0x05`, zoom x10) show the value
+   meanwhile.
 
 Not exposed because the public SDK has no command for them (UniGCS uses a
 private protocol): thermal super-resolution, electronic dehaze, night mode,
@@ -96,4 +121,5 @@ g++ -std=c++17 -fPIC -I../../src/SiYi $(pkg-config --cflags Qt5Core) \
 `sdk_camera_test.cc` runs the real client against `FakeSiYiGimbal` over UDP
 on localhost (needs Qt5Network/Qt5Test and `moc` on the headers).
 
-Enable `SiYiSdkLog` in QGC's console logging to see link and type detection.
+Enable `SiYiSdkLog` in Analyze Tools > Console > Set Logging to see link,
+type detection and every zoom reply.

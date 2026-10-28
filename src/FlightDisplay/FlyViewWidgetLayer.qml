@@ -66,6 +66,7 @@ Item {
         anchors.fill:       parent
         visible:            !_mainWindowIsMap && SiYi.activeCamera !== null
         gimbalController:   _activeVehicle ? _activeVehicle.gimbalController : null
+        subStream:          QGroundControl.settingsManager.videoSettings.rtspUrl.value === QGroundControl.settingsManager.videoSettings.rtspUrlZT6Sub.value
         topInset:           _toolsMargin
         bottomInset:        _totalToolInsets.bottomEdgeCenterInset + _toolsMargin
         // Stay left of the right-hand column (stream selector, instrument panel, photo/video control)
@@ -461,9 +462,11 @@ Item {
         id: configOptions
     }
 
+    // Pre-arm / no-GPS warning: behind the other fly view widgets and menus (camera rail and
+    // settings drawer, tool strip panels) so it never covers them; still above the map/video.
     VehicleWarnings {
         anchors.centerIn:   parent
-        z:                  QGroundControl.zOrderTopMost
+        z:                  -1
     }
 
     MapScale {

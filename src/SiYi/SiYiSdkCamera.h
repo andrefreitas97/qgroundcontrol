@@ -22,6 +22,7 @@
 #include "SiYiSdkProtocol.h"
 
 class QUdpSocket;
+class SiYiLegacyLink;
 
 class SiYiSdkCamera : public QObject
 {
@@ -35,6 +36,8 @@ class SiYiSdkCamera : public QObject
     Q_PROPERTY(QString  ip              READ ip         WRITE setIp             NOTIFY ipChanged)
     Q_PROPERTY(bool     active          READ active     WRITE setActive         NOTIFY activeChanged)
     Q_PROPERTY(bool     connected       READ connected                          NOTIFY connectedChanged)
+    // Connected through the older TCP 37256 protocol (R1 / R1M): only recording works
+    Q_PROPERTY(bool     legacyProtocol  READ legacyProtocol                     NOTIFY connectedChanged)
     Q_PROPERTY(QString  model           READ model                              NOTIFY identityChanged)
     Q_PROPERTY(QString  hardwareId      READ hardwareId                         NOTIFY identityChanged)
     Q_PROPERTY(QString  cameraFirmware  READ cameraFirmware                     NOTIFY identityChanged)
@@ -121,6 +124,13 @@ class SiYiSdkCamera : public QObject
     Q_PROPERTY(QVariantMap recordCodec  READ recordCodec                        NOTIFY codecChanged)
     Q_PROPERTY(QVariantMap mainCodec    READ mainCodec                          NOTIFY codecChanged)
     Q_PROPERTY(QVariantMap subCodec     READ subCodec                           NOTIFY codecChanged)
+    // Settings sent to the camera that it does not report yet (the ZT6 applies them after a restart)
+    Q_PROPERTY(QVariantMap pendingRecordCodec READ pendingRecordCodec           NOTIFY codecChanged)
+    Q_PROPERTY(QVariantMap pendingMainCodec   READ pendingMainCodec             NOTIFY codecChanged)
+    Q_PROPERTY(QVariantMap pendingSubCodec    READ pendingSubCodec              NOTIFY codecChanged)
+    Q_PROPERTY(bool        restartPending     READ restartPending               NOTIFY codecChanged)
+    // Soft restart (0x80): -1 not tried yet, 0 the camera did not answer (unsupported firmware), 1 works
+    Q_PROPERTY(int         rebootSupport      READ rebootSupport                NOTIFY rebootSupportChanged)
 
 public:
     enum RecordState { RecordOff = 0, RecordOn = 1, RecordNoCard = 2, RecordDataLoss = 3 };
@@ -156,6 +166,9 @@ public:
     bool    active()        const { return _active; }
     void    setActive       (bool active);
     bool    connected()     const { return _connected; }
+    bool    legacyProtocol()const { return _connected && _viaLegacy; }
+    /// Fall back to the older TCP 37256 protocol when the camera does not answer the SDK (R1 / R1M)
+    void    setLegacyFallback(bool enable);
     QString model()         const { return _name(); }
     QString hardwareId()    const { return _hardwareId; }
     QString cameraFirmware()const { return _cameraFirmware; }
@@ -231,6 +244,11 @@ public:
     QVariantMap recordCodec() const { return _codec[StreamRecord]; }
     QVariantMap mainCodec()   const { return _codec[StreamMain]; }
     QVariantMap subCodec()    const { return _codec[StreamSub]; }
+    QVariantMap pendingRecordCodec() const { return _pendingCodec[StreamRecord]; }
+    QVariantMap pendingMainCodec()   const { return _pendingCodec[StreamMain]; }
+    QVariantMap pendingSubCodec()    const { return _pendingCodec[StreamSub]; }
+    bool        restartPending()     const { return !_pendingCodec[StreamRecord].isEmpty() || !_pendingCodec[StreamMain].isEmpty() || !_pendingCodec[StreamSub].isEmpty(); }
+    int         rebootSupport()      const { return _rebootSupport; }
 
     // ---- Commands ----
     Q_INVOKABLE void refreshAll         ();
@@ -272,6 +290,7 @@ public:
 
 signals:
     void ipChanged          ();
+    void rebootSupportChanged();
     void activeChanged      ();
     void connectedChanged   ();
     void identityChanged    ();
@@ -303,6 +322,12 @@ private:
     void    _requestThermalState();
     void    _setRecordState     (int state);
     void    _updateModel        (int typeCode);
+    double  _zoomCap            () const;
+    void    _acceptZoom         (double zoom, const SiYiSdk::Frame& frame);
+    QString _rebootKey          () const;
+    QString _linkageKey         () const { return QStringLiteral("SiYiSdk/zoomLinkage/%1").arg(_name()); }
+    void    _handleLegacyFrame  (quint8 cmd, const QByteArray& data);
+    void    _requestLegacyState ();
     QString _name               () const { return _model.isEmpty() ? (_expectedModel.isEmpty() ? _role : _expectedModel) : _model; }
     static double _temp         (quint16 raw);
     static QString _version     (quint32 raw);
@@ -312,7 +337,13 @@ private:
     QUdpSocket*     _socket = nullptr;
     SiYiSdk::Parser _parser;
     QTimer          _timer;
+    QTimer          _rebootAckTimer;    // no reply to 0x80 -> tell the user
+    int             _rebootSupport = -1;
     QElapsedTimer   _sinceRx;
+    SiYiLegacyLink* _legacy = nullptr;
+    bool            _legacyFallback = false;
+    bool            _viaLegacy = false;     // the current connection uses the legacy link
+    QElapsedTimer   _sdkSilent;             // how long the SDK has been unanswered
     quint16         _seq = 0;
     quint32         _tickCount = 0;
     bool            _active = false;
@@ -337,6 +368,7 @@ private:
     int             _motionMode = -1;
     int             _mountingDir = -1;
     int             _zoomLinkage = -1;
+    bool            _linkageRestoreDone = false;    // once per connection
     int             _videoOutput = -1;
     int             _hdmiOsd = -1;
     int             _photoNaming = -1;
@@ -385,5 +417,7 @@ private:
     int             _boxMaxX = 0, _boxMaxY = 0, _boxMinX = 0, _boxMinY = 0;
 
     QVariantMap     _codec[3];
+    QVariantMap     _pendingCodec[3];
+    bool            _pendingAfterReconnect[3] = { false, false, false };
     bool            _timeSynced = false;
 };

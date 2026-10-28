@@ -441,6 +441,7 @@ HEADERS += \
     src/SiYi/SiYiCamera.h \
     src/SiYi/SiYiCrcApi.h \
     src/SiYi/SiYiSdkCamera.h \
+    src/SiYi/SiYiLegacyLink.h \
     src/SiYi/SiYiSdkProtocol.h \
     src/SiYi/SiYiTcpClient.h \
     src/SiYi/SiYiTransmitter.h \
@@ -464,6 +465,7 @@ SOURCES += \
     src/SiYi/SiYiCamera.cc \
     src/SiYi/SiYiCrcApi.cc \
     src/SiYi/SiYiSdkCamera.cc \
+    src/SiYi/SiYiLegacyLink.cc \
     src/SiYi/SiYiSdkProtocol.cc \
     src/SiYi/SiYiTcpClient.cc \
     src/SiYi/SiYiTransmitter.cc \

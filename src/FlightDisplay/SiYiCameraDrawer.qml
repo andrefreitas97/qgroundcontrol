@@ -24,6 +24,11 @@ Rectangle {
 
     readonly property real  _unit:      ScreenTools.defaultFontPixelHeight
     readonly property bool  _ok:        camera !== null && camera !== undefined && camera.connected
+    readonly property bool  _showCableOutputs: false
+    // Cameras on SIYI's older protocol (R1 / R1M) only support recording; hide the SDK settings
+    readonly property bool  _sdk:       _ok && !camera.legacyProtocol
+    readonly property bool  _canReboot: _ok && camera.rebootSupport !== 0
+    readonly property bool  _apGimbal:  overlay !== null && overlay !== undefined && overlay._mavlinkGimbal
     readonly property bool  _isZt6:     _ok && camera.hasThermal
     readonly property color _accent:    "#ffcf3d"
     readonly property color _muted:     Qt.rgba(1, 1, 1, 0.55)
@@ -72,7 +77,18 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             width: _unit * 2.2; height: width; radius: width / 2
             color: closeMouse.pressed ? Qt.rgba(1,1,1,0.2) : "transparent"
-            QGCLabel { anchors.centerIn: parent; text: "✕"; color: "white"; font.pointSize: ScreenTools.mediumFontPointSize }
+            // Drawn, not a font glyph: Open Sans on Android has no "X" symbol
+            Repeater {
+                model: [45, -45]
+                Rectangle {
+                    anchors.centerIn: parent
+                    width:      parent.width * 0.45
+                    height:     Math.max(2, _unit * 0.14)
+                    radius:     height / 2
+                    rotation:   modelData
+                    color:      "white"
+                }
+            }
             MouseArea { id: closeMouse; anchors.fill: parent; onClicked: drawer.close() }
         }
     }
@@ -267,9 +283,22 @@ Rectangle {
                 color:      "white"
                 font.family: ScreenTools.fixedFontFamily
             }
-            QGCLabel { visible: drawer._ok && drawer.camera.hasGimbal; text: qsTr("Motion mode"); color: "white" }
+            // ArduPilot (MNT1_TYPE 8) re-sends Lock/Follow to the gimbal every second and never uses
+            // FPV, so with an autopilot gimbal the switch sets ArduPilot's yaw lock instead.
+            QGCLabel { visible: drawer._ok && drawer.camera.hasGimbal; text: drawer._apGimbal ? qsTr("Yaw") : qsTr("Motion mode"); color: "white" }
             SiYiSegmented {
-                visible:    drawer._ok && drawer.camera.hasGimbal
+                visible:    drawer._ok && drawer.camera.hasGimbal && drawer._apGimbal
+                width:      parent.width
+                accent:     drawer._accent
+                model: [
+                    { text: qsTr("Follow"), value: 0 },
+                    { text: qsTr("Lock"),   value: 1 }
+                ]
+                current:    drawer._apGimbal ? (drawer.overlay._yawLock ? 1 : 0) : -1
+                onActivated: drawer.overlay.setYawLock(value === 1)
+            }
+            SiYiSegmented {
+                visible:    drawer._ok && drawer.camera.hasGimbal && !drawer._apGimbal
                 width:      parent.width
                 accent:     drawer._accent
                 model: [
@@ -286,15 +315,17 @@ Rectangle {
                 wrapMode:   Text.WordWrap
                 color:      drawer._muted
                 font.pointSize: ScreenTools.smallFontPointSize
-                text:       qsTr("ArduPilot also drives this gimbal (MNT1_TYPE 8) and may change the mode back when the RC yaw-lock switch changes.")
+                text:       drawer._apGimbal
+                            ? qsTr("Follow: the camera turns with the drone. Lock: it holds its compass heading. Set through ArduPilot, same as the RC Mount Lock switch.")
+                            : qsTr("Set directly on the gimbal (no autopilot gimbal detected).")
             }
             Row {
                 visible:    drawer._ok && drawer.camera.hasGimbal
                 width:      parent.width
                 spacing:    _unit * 0.4
-                SiYiActionButton { width: (parent.width - parent.spacing * 2) / 3; text: qsTr("Center");        onTriggered: drawer.overlay ? drawer.overlay.centerGimbal() : drawer.camera.center(SiYiSdkCamera.CenterReturn) }
-                SiYiActionButton { width: (parent.width - parent.spacing * 2) / 3; text: qsTr("Center + down"); onTriggered: drawer.camera.center(SiYiSdkCamera.CenterAndDown) }
-                SiYiActionButton { width: (parent.width - parent.spacing * 2) / 3; text: qsTr("Down");          onTriggered: drawer.overlay ? drawer.overlay.pointDown() : drawer.camera.center(SiYiSdkCamera.DownOnly) }
+                // Both go through ArduPilot's gimbal control when it reports a gimbal, so it doesn't pull them back
+                SiYiActionButton { width: (parent.width - parent.spacing) / 2; text: qsTr("Center"); onTriggered: drawer.overlay ? drawer.overlay.centerGimbal() : drawer.camera.center(SiYiSdkCamera.CenterReturn) }
+                SiYiActionButton { width: (parent.width - parent.spacing) / 2; text: qsTr("Down");   onTriggered: drawer.overlay ? drawer.overlay.pointDown() : drawer.camera.center(SiYiSdkCamera.DownOnly) }
             }
             QGCLabel {
                 visible:    drawer._ok && drawer.camera.mountingDir > 0
@@ -306,23 +337,35 @@ Rectangle {
             // ================= RECORDING & STREAMS ==================================
             SiYiDrawerHeader { text: qsTr("Recording & streams"); visible: drawer._ok }
             QGCLabel {
+                visible:    drawer._ok && !drawer._sdk
+                width:      parent.width
+                wrapMode:   Text.WordWrap
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+                text:       qsTr("This camera uses SIYI's older control protocol: QGC can start and stop recording and show the settings below. Change them in the SIYI FPV app.")
+            }
+            QGCLabel {
                 visible:    drawer._ok
                 text:       qsTr("Recording resolution")
                 color:      "white"
             }
             SiYiSegmented {
                 id:         recordRes
-                visible:    drawer._ok
+                visible:    drawer._sdk
                 width:      parent.width
                 accent:     drawer._accent
                 model: drawer._ok && drawer.camera.family === "R1"
                        ? [ { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
                        : [ { text: "4K", value: 2160 }, { text: "2K", value: 1440 }, { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
-                current:    drawer._ok && drawer.camera.recordCodec.height ? drawer.camera.recordCodec.height : -1
+                // Show what was chosen even while the camera still reports the old value (it applies after a restart)
+                current:    !drawer._ok ? -1
+                            : drawer.camera.pendingRecordCodec.height ? drawer.camera.pendingRecordCodec.height
+                            : drawer.camera.recordCodec.height ? drawer.camera.recordCodec.height : -1
                 onActivated: {
                     var widths = { 2160: 3840, 1440: 2560, 1080: 1920, 720: 1280 }
                     var c = drawer.camera.recordCodec
-                    var enc = c.enc ? c.enc : 2
+                    // 2K/4K recording is H.265 only (SIYI's own 2K/4K examples use H.265)
+                    var enc = value >= 1440 ? 2 : (c.enc ? c.enc : 2)
                     // Bitrates from the SIYI manuals (H.265 storage bitrate per model)
                     var family = drawer.camera.family
                     var bitrate = family === "A8" ? (value >= 1440 ? 20000 : 15000)
@@ -340,18 +383,19 @@ Rectangle {
             }
             QGCLabel {
                 visible:    drawer._ok && drawer.camera.recordCodec.width !== undefined
-                text:       drawer._ok ? drawer._codecText(drawer.camera.recordCodec) : ""
+                text:       drawer._ok ? (drawer.camera.pendingRecordCodec.height ? qsTr("Until restart: ") : "") + drawer._codecText(drawer.camera.recordCodec) : ""
                 color:      drawer._muted
                 font.pointSize: ScreenTools.smallFontPointSize
             }
 
             Repeater {
-                model: drawer._ok && drawer.camera.hasSubStream ? [ { stream: 1, name: qsTr("Live main stream") }, { stream: 2, name: qsTr("Live sub stream") } ]
-                                     : (drawer._ok ? [ { stream: 1, name: qsTr("Live stream") } ] : [])
+                // Sub stream settings hidden on purpose (rarely needed); add { stream: 2, name: qsTr("Live sub stream") } to bring them back
+                model: drawer._sdk ? [ { stream: 1, name: qsTr("Live stream") } ] : []
                 delegate: Column {
                     width:      body.width
                     spacing:    _unit * 0.3
                     readonly property var codec: modelData.stream === 1 ? drawer.camera.mainCodec : drawer.camera.subCodec
+                    readonly property var pending: modelData.stream === 1 ? drawer.camera.pendingMainCodec : drawer.camera.pendingSubCodec
                     QGCLabel { text: modelData.name; color: "white" }
                     Row {
                         width:   parent.width
@@ -360,7 +404,7 @@ Rectangle {
                             width:   (parent.width - parent.spacing) * 0.55
                             accent:  drawer._accent
                             model:   [ { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
-                            current: codec.height ? codec.height : -1
+                            current: pending.height ? pending.height : (codec.height ? codec.height : -1)
                             onActivated: drawer.camera.setCodec(modelData.stream, codec.enc ? codec.enc : 2,
                                                                 value === 1080 ? 1920 : 1280, value,
                                                                 codec.bitrate ? codec.bitrate : (value === 1080 ? 2000 : 1500))
@@ -369,7 +413,7 @@ Rectangle {
                             width:   (parent.width - parent.spacing) * 0.45
                             accent:  drawer._accent
                             model:   [ { text: "H.264", value: 1 }, { text: "H.265", value: 2 } ]
-                            current: codec.enc ? codec.enc : -1
+                            current: pending.enc ? pending.enc : (codec.enc ? codec.enc : -1)
                             onActivated: drawer.camera.setCodec(modelData.stream, value,
                                                                 codec.width ? codec.width : 1920, codec.height ? codec.height : 1080,
                                                                 codec.bitrate ? codec.bitrate : 2000)
@@ -377,24 +421,53 @@ Rectangle {
                     }
                     QGCLabel {
                         visible: codec.width !== undefined
-                        text:    drawer._codecText(codec)
+                        text:    (pending.height ? qsTr("Until restart: ") : "") + drawer._codecText(codec)
                         color:   drawer._muted
                         font.pointSize: ScreenTools.smallFontPointSize
                     }
                 }
             }
             QGCLabel {
-                visible:    drawer._ok
-                width:      parent.width
-                wrapMode:   Text.WordWrap
+                visible:    drawer._ok && !drawer._sdk && drawer.camera.mainCodec.width !== undefined
+                text:       drawer._ok ? qsTr("Live stream") + "   " + drawer._codecText(drawer.camera.mainCodec) : ""
                 color:      drawer._muted
                 font.pointSize: ScreenTools.smallFontPointSize
-                text:       qsTr("Stream and recording changes take effect after the camera restarts.")
+            }
+            // The camera stores new stream/recording settings but only uses them after a restart
+            Rectangle {
+                visible:    drawer._ok && drawer.camera.restartPending
+                width:      parent.width
+                height:     pendingCol.height + _unit * 0.8
+                radius:     _unit * 0.4
+                color:      Qt.rgba(drawer._accent.r, drawer._accent.g, drawer._accent.b, 0.15)
+                border.color: drawer._accent
+                border.width: 1
+                Column {
+                    id:         pendingCol
+                    anchors.centerIn: parent
+                    width:      parent.width - _unit * 0.8
+                    spacing:    _unit * 0.4
+                    QGCLabel {
+                        width:      parent.width
+                        wrapMode:   Text.WordWrap
+                        color:      "white"
+                        text:       drawer._canReboot ? qsTr("New settings saved. The camera uses them after it restarts.")
+                                                      : qsTr("New settings saved. The camera uses them after it is power-cycled (its firmware cannot be restarted from QGC).")
+                    }
+                    SiYiActionButton {
+                        visible:    drawer._canReboot
+                        width:      parent.width
+                        text:       qsTr("Restart camera now")
+                        onTriggered: drawer.camera.reboot(true, false)
+                    }
+                }
             }
 
-            QGCLabel { visible: drawer._ok && drawer.camera.hasVideoOutput; text: qsTr("Video output port"); color: "white" }
+            // HDMI / CVBS cable outputs on the gimbal: hidden on purpose (not used on this drone; QGC's
+            // video comes over Ethernet). Set _showCableOutputs to true to bring them back.
+            QGCLabel { visible: drawer._showCableOutputs && drawer._ok && drawer.camera.hasVideoOutput; text: qsTr("Video output port"); color: "white" }
             SiYiSegmented {
-                visible:    drawer._ok && drawer.camera.hasVideoOutput
+                visible:    drawer._showCableOutputs && drawer._ok && drawer.camera.hasVideoOutput
                 width:      parent.width
                 accent:     drawer._accent
                 model:      [ { text: "HDMI", value: 0 }, { text: "CVBS", value: 1 }, { text: qsTr("Off"), value: 2 } ]
@@ -402,7 +475,7 @@ Rectangle {
                 onActivated: drawer.camera.setVideoOutput(value)
             }
             SiYiSwitchRow {
-                visible:    drawer._ok && drawer.camera.hdmiOsd >= 0
+                visible:    drawer._showCableOutputs && drawer._ok && drawer.camera.hdmiOsd >= 0
                 text:       qsTr("Flight data OSD on HDMI output")
                 checked:    drawer._ok && drawer.camera.hdmiOsd === 1
                 accent:     drawer._accent
@@ -410,9 +483,9 @@ Rectangle {
             }
 
             // ================= STORAGE & SYSTEM =====================================
-            SiYiDrawerHeader { text: qsTr("Storage & system"); visible: drawer._ok }
+            SiYiDrawerHeader { text: qsTr("Storage & system"); visible: drawer._sdk }
             QGCLabel {
-                visible:    drawer._ok
+                visible:    drawer._sdk
                 text: {
                     if (!drawer._ok) return ""
                     switch (drawer.camera.recordState) {
@@ -445,7 +518,7 @@ Rectangle {
                 }
             }
             Row {
-                visible:    drawer._ok
+                visible:    drawer._sdk
                 width:      parent.width
                 spacing:    _unit * 0.4
                 SiYiActionButton {
@@ -462,8 +535,9 @@ Rectangle {
                     onTriggered: drawer.camera.syncTime()
                 }
             }
+            // Hidden once the camera has ignored a restart command (firmware without SDK soft restart)
             Row {
-                visible:    drawer._ok
+                visible:    drawer._sdk && drawer._canReboot
                 width:      parent.width
                 spacing:    _unit * 0.4
                 SiYiActionButton {
@@ -495,7 +569,8 @@ Rectangle {
                         qsTr("Camera firmware"), drawer.camera.cameraFirmware || "—",
                         qsTr("Gimbal firmware"), drawer.camera.gimbalFirmware || "—",
                         qsTr("Zoom firmware"),   drawer.camera.zoomFirmware || "—",
-                        qsTr("Address"),         drawer.camera.ip
+                        qsTr("Address"),         drawer.camera.ip,
+                        qsTr("Protocol"),        drawer.camera.legacyProtocol ? qsTr("older SIYI protocol (TCP 37256)") : qsTr("SIYI SDK (UDP 37260)")
                     ] : []
                     QGCLabel {
                         text:   modelData

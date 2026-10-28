@@ -70,6 +70,8 @@ SiYi::SiYi(QObject *parent)
     fpv_    = new SiYiSdkCamera(QStringLiteral("FPV"),    QStringLiteral("192.168.144.25"), this);
     gimbal_ = new SiYiSdkCamera(QStringLiteral("Gimbal"), QStringLiteral("192.168.144.26"), this);
     fpv_->setExpectedModel(QStringLiteral("R1M"));
+    // The R1 / R1M does not speak the SDK; it answers SIYI's older protocol on TCP 37256
+    fpv_->setLegacyFallback(true);
     gimbal_->setExpectedModel(QStringLiteral("ZT6"));
 }
 
