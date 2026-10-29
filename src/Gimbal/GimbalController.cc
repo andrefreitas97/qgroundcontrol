@@ -611,6 +611,15 @@ void GimbalController::setRcYawLock(bool lock)
     }
     _pendingRcYawLock = lock;
 
+    // The yaw lock only applies in RC targeting. After Center / Point down (angle
+    // commands) the mount stays in MAVLink targeting until the RC sticks move, so
+    // the new lock would have no effect yet: hand the mount back to the RC first.
+    _vehicle->sendMavCommand(
+                _activeGimbal->managerCompid()->rawValue().toUInt(),
+                MAV_CMD_DO_MOUNT_CONFIGURE,
+                false,                              // no error popup
+                MAV_MOUNT_MODE_RC_TARGETING);
+
     const Vehicle::MavCmdAckHandlerInfo_t handlerInfo = { &GimbalController::_rcYawLockResultHandler, this, nullptr, nullptr };
     _vehicle->sendMavCommandWithHandler(
                 &handlerInfo,

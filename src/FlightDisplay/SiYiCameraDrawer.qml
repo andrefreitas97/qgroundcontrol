@@ -532,7 +532,7 @@ Rectangle {
                 SiYiActionButton {
                     width:   (parent.width - parent.spacing) / 2
                     text:    qsTr("Sync clock")
-                    onTriggered: drawer.camera.syncTime()
+                    onTriggered: drawer.camera.syncTime(true)
                 }
             }
             // Hidden once the camera has ignored a restart command (firmware without SDK soft restart)

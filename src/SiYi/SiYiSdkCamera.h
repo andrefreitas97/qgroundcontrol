@@ -282,7 +282,8 @@ public:
     Q_INVOKABLE void setHdmiOsd         (bool on);
     Q_INVOKABLE void setFileNaming      (int fileType, int nameType);  // fileType 0 photo, 2 video
     Q_INVOKABLE void formatSdCard       ();
-    Q_INVOKABLE void syncTime           ();
+    /// Sets the camera clock to this device's UTC time. announce: show the result (Sync clock button)
+    Q_INVOKABLE void syncTime           (bool announce = false);
     Q_INVOKABLE void reboot             (bool camera, bool gimbal);
 
     // For tests: feed bytes as if they came from the camera
@@ -339,6 +340,7 @@ private:
     QTimer          _timer;
     QTimer          _rebootAckTimer;    // no reply to 0x80 -> tell the user
     int             _rebootSupport = -1;
+    QTimer          _timeAckTimer;      // Sync clock button: no reply -> tell the user
     QElapsedTimer   _sinceRx;
     SiYiLegacyLink* _legacy = nullptr;
     bool            _legacyFallback = false;

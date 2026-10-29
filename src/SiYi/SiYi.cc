@@ -68,7 +68,7 @@ SiYi::SiYi(QObject *parent)
     // setStreamUrls() follows the user's settings. The ZT6 and the A8 mini are
     // swapped on the same mount, so they share one "gimbal" slot.
     fpv_    = new SiYiSdkCamera(QStringLiteral("FPV"),    QStringLiteral("192.168.144.25"), this);
-    gimbal_ = new SiYiSdkCamera(QStringLiteral("Gimbal"), QStringLiteral("192.168.144.26"), this);
+    gimbal_ = new SiYiSdkCamera(QStringLiteral("Gimbal"), QStringLiteral("192.168.144.27"), this);   // ZT6 (A8 mini: .26)
     fpv_->setExpectedModel(QStringLiteral("R1M"));
     // The R1 / R1M does not speak the SDK; it answers SIYI's older protocol on TCP 37256
     fpv_->setLegacyFallback(true);

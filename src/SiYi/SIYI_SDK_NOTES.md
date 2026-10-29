@@ -5,7 +5,7 @@ UDP port 37260 (`SiYiSdkCamera`), one connection per camera:
 
 | Slot | Camera | Default address | Taken from setting |
 |------|--------|-----------------|--------------------|
-| Gimbal | ZT6 **or** A8 mini (swapped on the same mount) | 192.168.144.26 | host of `rtspUrlZT6Main` or `rtspUrlA8`, whichever gimbal stream was selected last |
+| Gimbal | ZT6 **or** A8 mini (swapped on the same mount) | ZT6 192.168.144.27, A8 mini 192.168.144.26 | host of `rtspUrlZT6Main` or `rtspUrlA8`, whichever gimbal stream was selected last |
 | FPV    | R1M | 192.168.144.25 | host of `rtspUrlFPV` |
 
 The camera identifies itself (firmware type byte / hardware ID); the selected

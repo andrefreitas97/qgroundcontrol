@@ -81,6 +81,15 @@ int main(int argc, char** argv)
     cam.reboot(false, true);      EXPECT(WAIT(notices.join("|").contains("did not answer the restart command")), "no reply to restart is reported");
     EXPECT(cam.rebootSupport() == 0, "restart marked unsupported");
     gimbal.ignoreReboot = false;
+    // Sync clock button: the result is shown
+    cam.syncTime(true);           EXPECT(WAIT(notices.join("|").contains("clock synced")), "manual clock sync confirmed");
+    gimbal.timeReply = 0;
+    cam.syncTime(true);           EXPECT(WAIT(notices.join("|").contains("camera rejected the time")), "rejected clock sync reported");
+    gimbal.timeReply = -1;
+    cam.syncTime(true);           EXPECT(WAIT(notices.join("|").contains("did not answer the clock sync")), "unanswered clock sync reported");
+    gimbal.timeReply = 1;
+    { const int before = notices.size(); cam.syncTime(); QTest::qWait(3000);
+      EXPECT(notices.size() == before, "automatic clock sync stays silent"); }
 
     // Implausible zoom replies are ignored (a ZT6 cannot exceed 6x)
     {

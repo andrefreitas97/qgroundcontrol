@@ -43,6 +43,12 @@ SiYiSdkCamera::SiYiSdkCamera(const QString& role, const QString& ip, QObject* pa
     connect(&_timer, &QTimer::timeout, this, &SiYiSdkCamera::_tick);
     _timer.start();
 
+    _timeAckTimer.setSingleShot(true);
+    _timeAckTimer.setInterval(2500);
+    connect(&_timeAckTimer, &QTimer::timeout, this, [this]() {
+        emit notice(tr("%1 did not answer the clock sync").arg(_name()), NoticeWarning);
+    });
+
     _rebootAckTimer.setSingleShot(true);
     _rebootAckTimer.setInterval(2500);
     connect(&_rebootAckTimer, &QTimer::timeout, this, [this]() {
@@ -716,10 +722,17 @@ void SiYiSdkCamera::formatSdCard()
     emit notice(tr("%1: formatting SD card…").arg(_name()), NoticeInfo);
 }
 
-void SiYiSdkCamera::syncTime()
+void SiYiSdkCamera::syncTime(bool announce)
 {
+    if (_connected && _viaLegacy) {
+        if (announce) emit notice(tr("%1: clock sync is not available on this camera").arg(_name()), NoticeWarning);
+        return;
+    }
     const quint64 us = static_cast<quint64>(QDateTime::currentMSecsSinceEpoch()) * 1000ULL;
     _send(CmdSetUtcTime, Writer().u64(us).bytes());
+    if (announce) {
+        _timeAckTimer.start();      // the reply (or its absence) is shown to the user
+    }
 }
 
 void SiYiSdkCamera::reboot(bool camera, bool gimbal)
@@ -1206,9 +1219,17 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
         break;
     }
 
-    case CmdSetUtcTime:
+    case CmdSetUtcTime: {
         _timeSynced = r.has(1) && r.u8() == 1;
+        qCDebug(SiYiSdkLog) << _name() << "set time ack raw" << f.data.toHex(' ');
+        if (_timeAckTimer.isActive()) {
+            _timeAckTimer.stop();
+            emit notice(_timeSynced ? tr("%1: clock synced (%2 UTC)").arg(_name(), QDateTime::currentDateTimeUtc().toString(QStringLiteral("yyyy-MM-dd HH:mm:ss")))
+                                    : tr("%1: camera rejected the time").arg(_name()),
+                        _timeSynced ? NoticeSuccess : NoticeError);
+        }
         break;
+    }
 
     case CmdFormatSd:
         if (r.has(1)) {

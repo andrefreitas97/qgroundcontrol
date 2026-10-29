@@ -39,6 +39,7 @@ public:
     int     formats = 0, reboots = 0, shutters = 0, timeSyncs = 0;
     int     hdmiOsd = 1, photoNaming = 1, videoNaming = 2;
     bool    ignoreReboot = false;           // firmware without 0x80 support
+    int     timeReply = 1;                  // 0x30 ack: 1 ok, 0 rejected, -1 no reply
     bool    offline = false;                // powered off / restarting: ignore everything
     bool    slowZoom = false;               // absolute zoom moves 0.5x per second, like the real lens
     double  zoomTarget = -1;
@@ -137,7 +138,7 @@ private:
                      _reply(0x4A, Writer().u8(quint8(t)).u8(quint8(n)).bytes()); break; }
         case 0x4B: if (isA8() || _fwType == 0x82) _reply(0x4B, Writer().u8(quint8(hdmiOsd)).bytes()); break;
         case 0x4C: hdmiOsd = r.u8(); _reply(0x4C, Writer().u8(quint8(hdmiOsd)).bytes()); break;
-        case 0x30: ++timeSyncs; _reply(0x30, Writer().u8(1).bytes()); break;
+        case 0x30: ++timeSyncs; if (timeReply >= 0) _reply(0x30, Writer().u8(quint8(timeReply)).bytes()); break;
         case 0x33: _reply(0x33, Writer().u8(0).bytes()); break;
         case 0x37: _reply(0x37, Writer().u8(quint8(gain)).bytes()); break;
         case 0x38: gain = r.u8(); _reply(0x38, Writer().u8(quint8(gain)).bytes()); break;
