@@ -40,6 +40,7 @@ public:
     int     hdmiOsd = 1, photoNaming = 1, videoNaming = 2;
     bool    ignoreReboot = false;           // firmware without 0x80 support
     int     timeReply = 1;                  // 0x30 ack: 1 ok, 0 rejected, -1 no reply
+    bool    rebootSilently = false;         // restarts at once without answering 0x80 (goes offline 4 s)
     bool    offline = false;                // powered off / restarting: ignore everything
     bool    slowZoom = false;               // absolute zoom moves 0.5x per second, like the real lens
     double  zoomTarget = -1;
@@ -150,6 +151,7 @@ private:
         case 0x48: ++formats; _reply(0x48, Writer().u8(1).bytes()); break;
         case 0x4F: ++shutters; _reply(0x4F, Writer().u8(1).bytes()); break;
         case 0x80: if (ignoreReboot) break;
+                   if (rebootSilently) { ++reboots; offline = true; QTimer::singleShot(4000, this, [this]() { offline = false; }); break; }
                    ++reboots;
                    for (int s = 0; s < 3; ++s) if (nextH[s]) { codecW[s] = nextW[s]; codecH[s] = nextH[s]; codecKbps[s] = nextKbps[s]; nextH[s] = 0; }
                    _reply(0x80, f.data); break;

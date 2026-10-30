@@ -325,8 +325,8 @@ private:
     void    _updateModel        (int typeCode);
     double  _zoomCap            () const;
     void    _acceptZoom         (double zoom, const SiYiSdk::Frame& frame);
-    QString _rebootKey          () const;
     QString _linkageKey         () const { return QStringLiteral("SiYiSdk/zoomLinkage/%1").arg(_name()); }
+    void    _requestCodecs      ();
     void    _handleLegacyFrame  (quint8 cmd, const QByteArray& data);
     void    _requestLegacyState ();
     QString _name               () const { return _model.isEmpty() ? (_expectedModel.isEmpty() ? _role : _expectedModel) : _model; }

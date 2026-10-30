@@ -81,6 +81,13 @@ int main(int argc, char** argv)
     cam.reboot(false, true);      EXPECT(WAIT(notices.join("|").contains("did not answer the restart command")), "no reply to restart is reported");
     EXPECT(cam.rebootSupport() == 0, "restart marked unsupported");
     gimbal.ignoreReboot = false;
+    // A camera that restarts at once without answering is restarting, not "unsupported"
+    gimbal.rebootSilently = true;
+    notices.clear();
+    cam.reboot(true, false);      EXPECT(WAIT(notices.contains("ZT6: restarting")), "silent restart recognised");
+    EXPECT(cam.rebootSupport() == 1 && !notices.join("|").contains("did not answer"), "silent restart does not hide the restart buttons");
+    EXPECT(QTest::qWaitFor([&]() { return cam.connected() && !gimbal.offline; }, 10000), "camera back after silent restart");
+    gimbal.rebootSilently = false;
     // Sync clock button: the result is shown
     cam.syncTime(true);           EXPECT(WAIT(notices.join("|").contains("clock synced")), "manual clock sync confirmed");
     gimbal.timeReply = 0;

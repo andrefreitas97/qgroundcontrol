@@ -52,12 +52,23 @@ SiYiSdkCamera::SiYiSdkCamera(const QString& role, const QString& ip, QObject* pa
     _rebootAckTimer.setSingleShot(true);
     _rebootAckTimer.setInterval(2500);
     connect(&_rebootAckTimer, &QTimer::timeout, this, [this]() {
-        qCWarning(SiYiSdkLog) << _name() << "no reply to restart command (0x80)";
-        emit notice(tr("%1 did not answer the restart command. Its firmware does not support restarting from QGC; power-cycle it instead.").arg(_name()),
+        // No reply to 0x80. A camera that restarts at once can go silent before it
+        // answers (and before the 3 s link timeout notices): that is a success.
+        // Only a camera that keeps answering everything else is really ignoring it.
+        if (!_sinceRx.isValid() || _sinceRx.elapsed() > 1500) {
+            qCInfo(SiYiSdkLog) << _name() << "went quiet after the restart command: restarting";
+            emit notice(tr("%1: restarting").arg(_name()), NoticeInfo);
+            if (_rebootSupport != 1) { _rebootSupport = 1; emit rebootSupportChanged(); }
+            return;
+        }
+        qCWarning(SiYiSdkLog) << _name() << "no reply to restart command (0x80) while still answering";
+        emit notice(tr("%1 did not answer the restart command. Its firmware may not support restarting from QGC; power-cycle it instead.").arg(_name()),
                     NoticeWarning);
-        if (_rebootSupport != 0) { _rebootSupport = 0; emit rebootSupportChanged(); }
-        if (!_rebootKey().isEmpty()) QSettings().setValue(_rebootKey(), true);   // remember for this firmware
+        if (_rebootSupport != 0) { _rebootSupport = 0; emit rebootSupportChanged(); }   // this session only
     });
+    // Earlier builds remembered "no soft restart" per firmware; one missed reply hid the
+    // restart buttons for good. Forget those entries.
+    QSettings().remove(QStringLiteral("SiYiSdk/noSoftRestart"));
     _resetState();
 }
 
@@ -416,6 +427,16 @@ void SiYiSdkCamera::_tick()
         if (hasThermal()) {
             _requestThermalState();
         }
+        _requestCodecs();                   // stream settings can change with the image mode or elsewhere
+    }
+}
+
+void SiYiSdkCamera::_requestCodecs()
+{
+    _send(CmdGetCodec, Writer().u8(StreamRecord).bytes());
+    _send(CmdGetCodec, Writer().u8(StreamMain).bytes());
+    if (hasSubStream()) {
+        _send(CmdGetCodec, Writer().u8(StreamSub).bytes());
     }
 }
 
@@ -748,15 +769,6 @@ void SiYiSdkCamera::reboot(bool camera, bool gimbal)
 // ---------------------------------------------------------------------------
 // Incoming
 
-// Per camera + gimbal firmware, so a firmware update tries the restart command again
-QString SiYiSdkCamera::_rebootKey() const
-{
-    if (_cameraFirmware.isEmpty() || _cameraFirmware == QStringLiteral("v0.0.0")) {
-        return QString();
-    }
-    return QStringLiteral("SiYiSdk/noSoftRestart/%1_%2").arg(_cameraFirmware, _gimbalFirmware);
-}
-
 double SiYiSdkCamera::_temp(quint16 raw)
 {
     // Temperatures are uint16 / 100 per the SDK, which cannot hold negative
@@ -924,9 +936,6 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
         const QString c = _version(cam), g = _version(gim), z = _version(zm);
         if (c != _cameraFirmware || g != _gimbalFirmware || z != _zoomFirmware) {
             _cameraFirmware = c; _gimbalFirmware = g; _zoomFirmware = z;
-            // Firmware that ignored a restart command before: hide the restart buttons straight away
-            const int support = (!_rebootKey().isEmpty() && QSettings().value(_rebootKey(), false).toBool()) ? 0 : -1;
-            if (support != _rebootSupport) { _rebootSupport = support; emit rebootSupportChanged(); }
             // The camera firmware's top byte is the camera type code
             // (proven on hardware by the old client: 0x71 R1M, 0x72 A8, 0x82 ZT6).
             // It takes priority over the hardware ID, whose code table differs
@@ -1061,7 +1070,18 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
 
     case CmdGetImageMode:
     case CmdSetImageMode:
-        if (r.has(1)) { const int m = r.u8(); if (m != _imageMode) { _imageMode = m; emit imageModeChanged(); } }
+        if (r.has(1)) {
+            const int m = r.u8();
+            if (m != _imageMode) {
+                const bool first = _imageMode < 0;
+                _imageMode = m;
+                emit imageModeChanged();
+                if (!first) {
+                    // The camera reconfigures its streams for the new image; read them again once it settled
+                    QTimer::singleShot(1500, this, [this]() { _requestCodecs(); });
+                }
+            }
+        }
         break;
 
     case CmdGetPalette:
@@ -1242,7 +1262,6 @@ void SiYiSdkCamera::_handleFrame(const Frame& f)
     case CmdReboot: {
         _rebootAckTimer.stop();
         if (_rebootSupport != 1) { _rebootSupport = 1; emit rebootSupportChanged(); }
-        if (!_rebootKey().isEmpty()) QSettings().remove(_rebootKey());
         qCDebug(SiYiSdkLog) << _name() << "restart ack raw" << f.data.toHex(' ');
         const int cam = r.has(1) ? r.u8() : 0;
         const int gim = r.has(1) ? r.u8() : 0;

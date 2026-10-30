@@ -14,6 +14,31 @@ stream only gives the expected model until it answers.
 The previous client (`SiYiCamera`, undocumented protocol on TCP 37256) is still
 compiled but no longer connects (`SIYI_LEGACY_CLIENT_ENABLED` in `SiYi.cc`).
 
+## ZT6 stream settings depend on the image mode
+
+Measured on the ZT6 (camera fw 0.2.4) with `0x21`:
+
+| Image mode | Recording / live stream |
+|---|---|
+| Zoom (3, optical only) | independent, applied at once, kept after a restart, bitrate honoured, 2K / 4K recording works (like the A8 mini) |
+| Split (0) | one combined image: recording and live share one setting, 1080p max, bitrate chosen by the camera, 2K / 4K ignored |
+| Thermal (7) | both are the thermal sensor's 640 x 512; the sub stream carries the optical image |
+
+The drawer follows the image mode: separate recording (4K / 2K / 1080p / 720p)
+and live stream rows in Zoom mode, one combined 1080p / 720p row in Split
+mode, and no resolution controls in Thermal mode. The earlier findings below
+were made in Split mode.
+
+## ZT6 resolution: what was tried
+
+UniGCS 3.2.1 (decompiled) controls the ZT6 and the A8 mini with SIYI's older
+protocol and sets resolution with `0x84` (u8 stream, u8 enc, u16 w, u16 h,
+u16 kbps, u8 fps; ack u8 stream, u8 sta). Tested on the ZT6 (camera fw
+0.2.4): `0x84` behaves like the SDK's `0x21` - recording and live share one
+setting, the bitrate sent is ignored, 2K / 4K recording is acknowledged but
+never applied. So QGC stays on the SDK for the ZT6 and limits it to
+1080p / 720p.
+
 ## R1 / R1M: older protocol
 
 The R1 / R1M recording camera is not in the SDK's support list and does not
@@ -53,10 +78,23 @@ the drawer for such a camera. If the SDK starts answering, QGC switches to it.
 * Recording uses SDK `0x0C/2`, which *toggles*; QGC checks the camera's
   recording state first so a double tap cannot stop a recording by accident.
 * The camera clock is set from the GCS clock once per connection (`0x30`).
-* Stream/recording resolution changes need a camera restart (confirmed on the
-  ZT6: the camera accepts `0x21` but keeps reporting the old values until it
-  restarts). The drawer shows the chosen value with "Until restart:" under it
-  and a "Restart camera now" button until the camera reports the new settings.
+* Stream/recording settings (`0x21`), confirmed on the ZT6 (camera fw 0.2.4):
+  1080p / 720p and H.264 / H.265 apply at once but are not kept across a
+  restart; the camera returns to the settings stored by SIYI's own app.
+  2K / 4K are acknowledged but never applied (the SDK update log only allows
+  1920x1080 / 1280x720 and says the recording encoding cannot be changed).
+  Measured: the camera keeps only the live (main) stream settings across a
+  restart, and at start-up the recording copies them (resolution, encoding
+  and bitrate; e.g. live 720p H.264 1.6 Mbps -> recording the same). It also
+  picks its own live bitrate. The drawer therefore has one "Video" row
+  (1080p / 720p, H.264 / H.265) that sets the live stream and, for the
+  resolution, the recording stream too. 2K / 4K are set in UniGCS.
+* A8 mini (measured, gimbal fw 0.4.12 / camera fw 0.3.8): recording and live stream
+  are independent, both are kept across a restart, and 2K / 4K recording is
+  accepted through `0x21` and applied at once (25 fps). The drawer therefore
+  shows separate "Recording resolution" (4K / 2K / 1080p / 720p) and "Live
+  stream" (1080p / 720p, H.264 / H.265) rows for the A8. The sub stream
+  follows the live stream's encoding.
 
 ## Per-model differences
 

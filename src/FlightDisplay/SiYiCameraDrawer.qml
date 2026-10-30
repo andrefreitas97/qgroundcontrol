@@ -25,6 +25,16 @@ Rectangle {
     readonly property real  _unit:      ScreenTools.defaultFontPixelHeight
     readonly property bool  _ok:        camera !== null && camera !== undefined && camera.connected
     readonly property bool  _showCableOutputs: false
+    // A8 mini: separate recording / live stream controls (independent on that camera);
+    // the ZT6 gets one combined row because it copies the live settings into recording
+    // Stream settings depend on what the main stream shows (measured on the ZT6, camera fw 0.2.4):
+    //  - A8 mini, and ZT6 in Zoom mode (optical only): recording and live stream are independent,
+    //    applied at once, kept after a restart, 2K / 4K recording works;
+    //  - ZT6 in Split mode: one combined image, recording and live share one setting, 1080p max;
+    //  - ZT6 in Thermal mode: recording and live are the thermal sensor's 640 x 512, fixed.
+    readonly property bool  _zt6:             _ok && camera.family === "ZT6"
+    readonly property bool  _separateStreams: _ok && (camera.family === "A8" || (_zt6 && camera.imageMode === 3))
+    readonly property bool  _fixedThermal:    _zt6 && (camera.imageMode === 7 || camera.imageMode === 8)
     // Cameras on SIYI's older protocol (R1 / R1M) only support recording; hide the SDK settings
     readonly property bool  _sdk:       _ok && !camera.legacyProtocol
     readonly property bool  _canReboot: _ok && camera.rebootSupport !== 0
@@ -128,8 +138,8 @@ Rectangle {
                 width:      parent.width
                 accent:     drawer._accent
                 model: [
-                    { text: qsTr("Split"),   value: 0 },
                     { text: qsTr("Zoom"),    value: 3 },
+                    { text: qsTr("Split"),   value: 0 },
                     { text: qsTr("Thermal"), value: 7 }
                 ]
                 current:    drawer._ok ? drawer.camera.imageMode : -1
@@ -142,12 +152,146 @@ Rectangle {
                 font.pointSize: ScreenTools.smallFontPointSize
             }
             SiYiSwitchRow {
-                visible:    drawer._isZt6
+                // Only matters when both images are on screen (split image modes 0 / 1)
+                visible:    drawer._isZt6 && (drawer.camera.imageMode === 0 || drawer.camera.imageMode === 1)
                 text:       qsTr("Sync thermal zoom with optical zoom")
                 checked:    drawer._ok && drawer.camera.zoomLinkage === 1
                 known:      drawer._ok && drawer.camera.zoomLinkage >= 0
                 accent:     drawer._accent
                 onToggled:  drawer.camera.toggleZoomLinkage()
+            }
+
+            // ================= RECORDING & STREAMS ==================================
+            SiYiDrawerHeader { text: qsTr("Recording & streams"); visible: drawer._ok }
+            QGCLabel {
+                visible:    drawer._ok && !drawer._sdk
+                width:      parent.width
+                wrapMode:   Text.WordWrap
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+                text:       qsTr("This camera uses SIYI's older control protocol: QGC can start and stop recording and show the settings below. Change them in the SIYI FPV app.")
+            }
+            // One video setting for recording and live stream (confirmed on the ZT6, camera fw 0.2.4):
+            // the camera keeps only the live (main) stream settings across a restart, and at start-up
+            // the recording copies them (resolution, encoding and bitrate). Recording-only changes are
+            // lost at the next restart. So both streams are set together; the SDK only accepts
+            // 1080p / 720p (SDK update log, 0x21) - 2K / 4K come from SIYI's own app.
+            QGCLabel { visible: drawer._sdk && !drawer._separateStreams && !drawer._fixedThermal; text: qsTr("Video (recording and live stream)"); color: "white" }
+            Row {
+                visible:    drawer._sdk && !drawer._separateStreams && !drawer._fixedThermal
+                width:      parent.width
+                spacing:    _unit * 0.4
+                readonly property var live: drawer._ok ? drawer.camera.mainCodec : ({})
+                readonly property var rec:  drawer._ok ? drawer.camera.recordCodec : ({})
+                SiYiSegmented {
+                    width:   (parent.width - parent.spacing) * 0.55
+                    accent:  drawer._accent
+                    model:   [ { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
+                    current: parent.live.height ? parent.live.height : -1
+                    onActivated: drawer._setVideo(value, parent.live.enc ? parent.live.enc : 2)
+                }
+                SiYiSegmented {
+                    width:   (parent.width - parent.spacing) * 0.45
+                    accent:  drawer._accent
+                    model:   [ { text: "H.264", value: 1 }, { text: "H.265", value: 2 } ]
+                    current: parent.live.enc ? parent.live.enc : -1
+                    onActivated: drawer._setVideo(parent.live.height === 720 ? 720 : 1080, value)
+                }
+            }
+            // A8 mini (measured): recording and live stream are independent, both are kept across a
+            // restart, and 2K / 4K recording is accepted through the SDK and applied at once.
+            QGCLabel { visible: drawer._sdk && drawer._separateStreams; text: qsTr("Recording resolution"); color: "white" }
+            SiYiSegmented {
+                visible:    drawer._sdk && drawer._separateStreams
+                width:      parent.width
+                accent:     drawer._accent
+                model:      [ { text: "4K", value: 2160 }, { text: "2K", value: 1440 }, { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
+                current:    drawer._ok && drawer.camera.recordCodec.height ? drawer.camera.recordCodec.height : -1
+                onActivated: {
+                    var c = drawer.camera.recordCodec
+                    var widths = { 2160: 3840, 1440: 2560, 1080: 1920, 720: 1280 }
+                    // A8 manual: 4K / 2K 20 Mbps, 1080p / 720p 15 Mbps
+                    drawer.camera.setCodec(SiYiSdkCamera.StreamRecord, c.enc ? c.enc : 2, widths[value], value, value >= 1440 ? 20000 : 15000)
+                }
+            }
+            QGCLabel { visible: drawer._sdk && drawer._separateStreams; text: qsTr("Live stream"); color: "white" }
+            Row {
+                visible:    drawer._sdk && drawer._separateStreams
+                width:      parent.width
+                spacing:    _unit * 0.4
+                readonly property var live: drawer._ok ? drawer.camera.mainCodec : ({})
+                SiYiSegmented {
+                    width:   (parent.width - parent.spacing) * 0.55
+                    accent:  drawer._accent
+                    model:   [ { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
+                    current: parent.live.height ? parent.live.height : -1
+                    onActivated: drawer.camera.setCodec(SiYiSdkCamera.StreamMain, parent.live.enc ? parent.live.enc : 2,
+                                                        value === 1080 ? 1920 : 1280, value, parent.live.bitrate ? parent.live.bitrate : 4000)
+                }
+                SiYiSegmented {
+                    width:   (parent.width - parent.spacing) * 0.45
+                    accent:  drawer._accent
+                    model:   [ { text: "H.264", value: 1 }, { text: "H.265", value: 2 } ]
+                    current: parent.live.enc ? parent.live.enc : -1
+                    onActivated: drawer.camera.setCodec(SiYiSdkCamera.StreamMain, value,
+                                                        parent.live.width ? parent.live.width : 1920, parent.live.height ? parent.live.height : 1080,
+                                                        parent.live.bitrate ? parent.live.bitrate : 4000)
+                }
+            }
+            QGCLabel {
+                visible:    drawer._ok && drawer.camera.recordCodec.width !== undefined
+                text:       drawer._ok ? qsTr("Recording") + "   " + drawer._codecText(drawer.camera.recordCodec) : ""
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+            }
+            QGCLabel {
+                visible:    drawer._ok && drawer.camera.mainCodec.width !== undefined
+                text:       drawer._ok ? qsTr("Live stream") + "   " + drawer._codecText(drawer.camera.mainCodec) : ""
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+            }
+            QGCLabel {
+                visible:    drawer._sdk
+                width:      parent.width
+                wrapMode:   Text.WordWrap
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+                text:       drawer._fixedThermal
+                            ? qsTr("Thermal mode: recording and live stream use the thermal sensor's 640 \u00d7 512. Switch to Zoom for optical recording up to 4K.")
+                            : drawer._separateStreams
+                              ? (drawer._zt6
+                                 ? qsTr("Zoom mode: recording and live stream are set separately and kept after a restart.")
+                                 : qsTr("The A8 mini keeps recording and live stream settings separately and remembers them after a restart."))
+                              : drawer._zt6
+                                ? qsTr("Split mode: recording and live stream share one setting (1080p max). Switch to Zoom for separate settings and 2K / 4K recording.")
+                                : qsTr("Sets recording and live stream together.")
+            }
+            QGCLabel {
+                visible:    drawer._ok && drawer.camera.family === "A8"
+                width:      parent.width
+                wrapMode:   Text.WordWrap
+                color:      drawer._muted
+                font.pointSize: ScreenTools.smallFontPointSize
+                text:       qsTr("A8 mini digital zoom depends on the recording resolution: none in 4K, up to 3.5\u00d7 in 2K, 5.5\u00d7 in 1080p, 6\u00d7 in 720p.")
+            }
+
+            // HDMI / CVBS cable outputs on the gimbal: hidden on purpose (not used on this drone; QGC's
+            // video comes over Ethernet). Set _showCableOutputs to true to bring them back.
+            QGCLabel { visible: drawer._showCableOutputs && drawer._ok && drawer.camera.hasVideoOutput; text: qsTr("Video output port"); color: "white" }
+            SiYiSegmented {
+                visible:    drawer._showCableOutputs && drawer._ok && drawer.camera.hasVideoOutput
+                width:      parent.width
+                accent:     drawer._accent
+                model:      [ { text: "HDMI", value: 0 }, { text: "CVBS", value: 1 }, { text: qsTr("Off"), value: 2 } ]
+                current:    drawer._ok ? drawer.camera.videoOutput : -1
+                onActivated: drawer.camera.setVideoOutput(value)
+            }
+            SiYiSwitchRow {
+                visible:    drawer._showCableOutputs && drawer._ok && drawer.camera.hdmiOsd >= 0
+                text:       qsTr("Flight data OSD on HDMI output")
+                checked:    drawer._ok && drawer.camera.hdmiOsd === 1
+                accent:     drawer._accent
+                onToggled:  drawer.camera.setHdmiOsd(on)
             }
 
             // ================= THERMAL ================================================
@@ -171,7 +315,7 @@ Rectangle {
                         { id: 5,  name: qsTr("Night"),     stops: ["#001400", "#0d7a1f", "#b8ffb0"] },
                         { id: 6,  name: qsTr("Aurora"),    stops: ["#05103a", "#0f7f8f", "#5ef08a", "#f6ff9a"] },
                         { id: 8,  name: qsTr("Jungle"),    stops: ["#04220f", "#2f7d1d", "#c7d42a", "#ff9b2f"] },
-                        { id: 9,  name: qsTr("Medical"),   stops: ["#0f1d8f", "#16c1d9", "#46d33a", "#ffd400", "#ff2b2b"] },
+                        { id: 9,  name: qsTr("Medical"),   stops: ["#e34fd0", "#3b2fd6", "#18c3e3", "#3fd33a", "#ffe100", "#ff3a1a"] },   // magenta lows (ZT6 manual 4.x)
                         { id: 11, name: qsTr("Glory hot"), stops: ["#120a3a", "#7a1fa2", "#ff5c8a", "#ffe28a"] }
                     ]
                     delegate: Rectangle {
@@ -220,20 +364,12 @@ Rectangle {
                 current:    drawer._ok ? drawer.camera.irGain : -1
                 onActivated: drawer.camera.setIrGain(value)
             }
-            Row {
+            // Hot/cold and the other measurements are on the rail's thermometer menu
+            SiYiActionButton {
                 visible:    drawer._isZt6
                 width:      parent.width
-                spacing:    _unit * 0.5
-                SiYiActionButton {
-                    width:  (parent.width - parent.spacing) / 2
-                    text:   qsTr("Calibrate shutter")
-                    onTriggered: drawer.camera.refreshShutter()
-                }
-                SiYiActionButton {
-                    width:  (parent.width - parent.spacing) / 2
-                    text:   drawer.overlay && drawer.overlay.thermalTool === "global" ? qsTr("Hide hot/cold") : qsTr("Show hot/cold")
-                    onTriggered: if (drawer.overlay) drawer.overlay.thermalTool = (drawer.overlay.thermalTool === "global" ? "" : "global")
-                }
+                text:       qsTr("Calibrate shutter")
+                onTriggered: drawer.camera.refreshShutter()
             }
 
             // Environment correction
@@ -319,167 +455,12 @@ Rectangle {
                             ? qsTr("Follow: the camera turns with the drone. Lock: it holds its compass heading. Set through ArduPilot, same as the RC Mount Lock switch.")
                             : qsTr("Set directly on the gimbal (no autopilot gimbal detected).")
             }
-            Row {
-                visible:    drawer._ok && drawer.camera.hasGimbal
-                width:      parent.width
-                spacing:    _unit * 0.4
-                // Both go through ArduPilot's gimbal control when it reports a gimbal, so it doesn't pull them back
-                SiYiActionButton { width: (parent.width - parent.spacing) / 2; text: qsTr("Center"); onTriggered: drawer.overlay ? drawer.overlay.centerGimbal() : drawer.camera.center(SiYiSdkCamera.CenterReturn) }
-                SiYiActionButton { width: (parent.width - parent.spacing) / 2; text: qsTr("Down");   onTriggered: drawer.overlay ? drawer.overlay.pointDown() : drawer.camera.center(SiYiSdkCamera.DownOnly) }
-            }
+            // Center / Down are on the rail
             QGCLabel {
                 visible:    drawer._ok && drawer.camera.mountingDir > 0
                 text:       drawer._ok ? qsTr("Mounting: %1   \u2022   Yaw range \u00b1%2\u00b0, pitch \u221290\u2026+25\u00b0").arg(drawer.camera.mountingDir === 2 ? qsTr("upside down") : qsTr("normal")).arg(drawer.camera.yawLimit) : ""
                 color:      drawer._muted
                 font.pointSize: ScreenTools.smallFontPointSize
-            }
-
-            // ================= RECORDING & STREAMS ==================================
-            SiYiDrawerHeader { text: qsTr("Recording & streams"); visible: drawer._ok }
-            QGCLabel {
-                visible:    drawer._ok && !drawer._sdk
-                width:      parent.width
-                wrapMode:   Text.WordWrap
-                color:      drawer._muted
-                font.pointSize: ScreenTools.smallFontPointSize
-                text:       qsTr("This camera uses SIYI's older control protocol: QGC can start and stop recording and show the settings below. Change them in the SIYI FPV app.")
-            }
-            QGCLabel {
-                visible:    drawer._ok
-                text:       qsTr("Recording resolution")
-                color:      "white"
-            }
-            SiYiSegmented {
-                id:         recordRes
-                visible:    drawer._sdk
-                width:      parent.width
-                accent:     drawer._accent
-                model: drawer._ok && drawer.camera.family === "R1"
-                       ? [ { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
-                       : [ { text: "4K", value: 2160 }, { text: "2K", value: 1440 }, { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
-                // Show what was chosen even while the camera still reports the old value (it applies after a restart)
-                current:    !drawer._ok ? -1
-                            : drawer.camera.pendingRecordCodec.height ? drawer.camera.pendingRecordCodec.height
-                            : drawer.camera.recordCodec.height ? drawer.camera.recordCodec.height : -1
-                onActivated: {
-                    var widths = { 2160: 3840, 1440: 2560, 1080: 1920, 720: 1280 }
-                    var c = drawer.camera.recordCodec
-                    // 2K/4K recording is H.265 only (SIYI's own 2K/4K examples use H.265)
-                    var enc = value >= 1440 ? 2 : (c.enc ? c.enc : 2)
-                    // Bitrates from the SIYI manuals (H.265 storage bitrate per model)
-                    var family = drawer.camera.family
-                    var bitrate = family === "A8" ? (value >= 1440 ? 20000 : 15000)
-                                : family === "R1" ? 12000 : 15000
-                    drawer.camera.setCodec(SiYiSdkCamera.StreamRecord, enc, widths[value], value, bitrate)
-                }
-            }
-            QGCLabel {
-                visible:    drawer._ok && drawer.camera.family === "A8"
-                width:      parent.width
-                wrapMode:   Text.WordWrap
-                color:      drawer._muted
-                font.pointSize: ScreenTools.smallFontPointSize
-                text:       qsTr("A8 mini digital zoom depends on the recording resolution: none in 4K, up to 3.5\u00d7 in 2K, 5.5\u00d7 in 1080p, 6\u00d7 in 720p.")
-            }
-            QGCLabel {
-                visible:    drawer._ok && drawer.camera.recordCodec.width !== undefined
-                text:       drawer._ok ? (drawer.camera.pendingRecordCodec.height ? qsTr("Until restart: ") : "") + drawer._codecText(drawer.camera.recordCodec) : ""
-                color:      drawer._muted
-                font.pointSize: ScreenTools.smallFontPointSize
-            }
-
-            Repeater {
-                // Sub stream settings hidden on purpose (rarely needed); add { stream: 2, name: qsTr("Live sub stream") } to bring them back
-                model: drawer._sdk ? [ { stream: 1, name: qsTr("Live stream") } ] : []
-                delegate: Column {
-                    width:      body.width
-                    spacing:    _unit * 0.3
-                    readonly property var codec: modelData.stream === 1 ? drawer.camera.mainCodec : drawer.camera.subCodec
-                    readonly property var pending: modelData.stream === 1 ? drawer.camera.pendingMainCodec : drawer.camera.pendingSubCodec
-                    QGCLabel { text: modelData.name; color: "white" }
-                    Row {
-                        width:   parent.width
-                        spacing: _unit * 0.4
-                        SiYiSegmented {
-                            width:   (parent.width - parent.spacing) * 0.55
-                            accent:  drawer._accent
-                            model:   [ { text: "1080p", value: 1080 }, { text: "720p", value: 720 } ]
-                            current: pending.height ? pending.height : (codec.height ? codec.height : -1)
-                            onActivated: drawer.camera.setCodec(modelData.stream, codec.enc ? codec.enc : 2,
-                                                                value === 1080 ? 1920 : 1280, value,
-                                                                codec.bitrate ? codec.bitrate : (value === 1080 ? 2000 : 1500))
-                        }
-                        SiYiSegmented {
-                            width:   (parent.width - parent.spacing) * 0.45
-                            accent:  drawer._accent
-                            model:   [ { text: "H.264", value: 1 }, { text: "H.265", value: 2 } ]
-                            current: pending.enc ? pending.enc : (codec.enc ? codec.enc : -1)
-                            onActivated: drawer.camera.setCodec(modelData.stream, value,
-                                                                codec.width ? codec.width : 1920, codec.height ? codec.height : 1080,
-                                                                codec.bitrate ? codec.bitrate : 2000)
-                        }
-                    }
-                    QGCLabel {
-                        visible: codec.width !== undefined
-                        text:    (pending.height ? qsTr("Until restart: ") : "") + drawer._codecText(codec)
-                        color:   drawer._muted
-                        font.pointSize: ScreenTools.smallFontPointSize
-                    }
-                }
-            }
-            QGCLabel {
-                visible:    drawer._ok && !drawer._sdk && drawer.camera.mainCodec.width !== undefined
-                text:       drawer._ok ? qsTr("Live stream") + "   " + drawer._codecText(drawer.camera.mainCodec) : ""
-                color:      drawer._muted
-                font.pointSize: ScreenTools.smallFontPointSize
-            }
-            // The camera stores new stream/recording settings but only uses them after a restart
-            Rectangle {
-                visible:    drawer._ok && drawer.camera.restartPending
-                width:      parent.width
-                height:     pendingCol.height + _unit * 0.8
-                radius:     _unit * 0.4
-                color:      Qt.rgba(drawer._accent.r, drawer._accent.g, drawer._accent.b, 0.15)
-                border.color: drawer._accent
-                border.width: 1
-                Column {
-                    id:         pendingCol
-                    anchors.centerIn: parent
-                    width:      parent.width - _unit * 0.8
-                    spacing:    _unit * 0.4
-                    QGCLabel {
-                        width:      parent.width
-                        wrapMode:   Text.WordWrap
-                        color:      "white"
-                        text:       drawer._canReboot ? qsTr("New settings saved. The camera uses them after it restarts.")
-                                                      : qsTr("New settings saved. The camera uses them after it is power-cycled (its firmware cannot be restarted from QGC).")
-                    }
-                    SiYiActionButton {
-                        visible:    drawer._canReboot
-                        width:      parent.width
-                        text:       qsTr("Restart camera now")
-                        onTriggered: drawer.camera.reboot(true, false)
-                    }
-                }
-            }
-
-            // HDMI / CVBS cable outputs on the gimbal: hidden on purpose (not used on this drone; QGC's
-            // video comes over Ethernet). Set _showCableOutputs to true to bring them back.
-            QGCLabel { visible: drawer._showCableOutputs && drawer._ok && drawer.camera.hasVideoOutput; text: qsTr("Video output port"); color: "white" }
-            SiYiSegmented {
-                visible:    drawer._showCableOutputs && drawer._ok && drawer.camera.hasVideoOutput
-                width:      parent.width
-                accent:     drawer._accent
-                model:      [ { text: "HDMI", value: 0 }, { text: "CVBS", value: 1 }, { text: qsTr("Off"), value: 2 } ]
-                current:    drawer._ok ? drawer.camera.videoOutput : -1
-                onActivated: drawer.camera.setVideoOutput(value)
-            }
-            SiYiSwitchRow {
-                visible:    drawer._showCableOutputs && drawer._ok && drawer.camera.hdmiOsd >= 0
-                text:       qsTr("Flight data OSD on HDMI output")
-                checked:    drawer._ok && drawer.camera.hdmiOsd === 1
-                accent:     drawer._accent
-                onToggled:  drawer.camera.setHdmiOsd(on)
             }
 
             // ================= STORAGE & SYSTEM =====================================
@@ -591,6 +572,19 @@ Rectangle {
         var t = f - i
         var a = Qt.lighter(stops[i], 1.0), b = Qt.lighter(stops[i + 1], 1.0)
         return Qt.rgba(a.r + (b.r - a.r) * t, a.g + (b.g - a.g) * t, a.b + (b.b - a.b) * t, 1)
+    }
+
+    // Live (main) stream: saved by the camera, used for recording after a restart.
+    // Recording stream: applied now so it matches straight away (its encoding cannot be
+    // changed through the SDK, so it keeps its own until the restart copies the live one).
+    // Bitrates: the camera picks its own live bitrate; recording uses the manuals' rate.
+    function _setVideo(height, enc) {
+        var width = height === 720 ? 1280 : 1920
+        var live = camera.mainCodec, rec = camera.recordCodec
+        camera.setCodec(SiYiSdkCamera.StreamMain, enc, width, height, live.bitrate ? live.bitrate : (height === 720 ? 2000 : 4000))
+        if (rec.height !== height) {
+            camera.setCodec(SiYiSdkCamera.StreamRecord, rec.enc ? rec.enc : enc, width, height, camera.family === "R1" ? 12000 : 15000)
+        }
     }
 
     function _codecText(c) {

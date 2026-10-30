@@ -39,6 +39,15 @@ Item {
     readonly property bool  _mavlinkGimbal: gimbalController !== null && gimbalController !== undefined
                                             && gimbalController.activeGimbal !== null && gimbalController.activeGimbal !== undefined
 
+    // For other fly view panels sharing the screen (follow rail flyout): FlyViewWidgetLayer
+    // keeps only one of them open at a time. Covers the settings drawer and the thermal tool
+    // menu; closing the menu only hides the list, the picked thermal tool stays active.
+    readonly property bool settingsOpen: drawer.opened || thermalMenu.visible
+    function closeSettings() {
+        drawer.close()
+        thermalMenu.visible = false
+    }
+
     // Thermal measurement tool picked on the rail: "", "global", "point", "box"
     property string thermalTool: ""
 

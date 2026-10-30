@@ -33,6 +33,7 @@ public:
     bool    recording = false;
     quint32 version   = 0x71000203;     // type 0x71 = R1M, v0.2.3
     int     records   = 0;
+    QByteArray lastCodecSet;            // payload of the last 0x84 (set codec)
 
 private:
     void _reply(QTcpSocket* s, quint8 cmd, const QByteArray& data) { s->write(SiYiLegacy::pack(cmd, data, _seq++, 0x00)); }
@@ -52,6 +53,7 @@ private:
                             + le16(stream == 0 ? 1920 : 1280) + le16(stream == 0 ? 1080 : 720) + le16(stream == 0 ? 12000 : 2000) + QByteArray(1, char(0)));
             break;
         }
+        case 0x84: if (f.data.size() >= 9) { lastCodecSet = f.data; } _reply(s, 0x84, QByteArray(1, char(1))); break;
         default: break;
         }
     }
