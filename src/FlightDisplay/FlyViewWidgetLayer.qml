@@ -462,6 +462,46 @@ Item {
         id: configOptions
     }
 
+    // Follow mode shortcuts: SiYi style rail on the left, next to the tool strip (the SiYi
+    // camera rail is on the right). A Loader so the rail is rebuilt, and re-reads the follow
+    // offsets, every time the vehicle enters Follow mode, and costs nothing otherwise.
+    Loader {
+        id:             followRailLoader
+        anchors.fill:   parent
+        // Entering Follow with the SiYi camera settings open: start folded to the tab
+        onLoaded:       if (siyiOverlay.settingsOpen) item.collapse()
+        active:         _activeVehicle ? (_activeVehicle.apmFirmware && _activeVehicle.flightMode === _activeVehicle.followFlightMode) : false
+        visible:        !SiYi.hideWidgets && !QGroundControl.videoManager.fullScreen
+        sourceComponent: Component {
+            FlyViewFollowRail {
+                leftInset:      toolStrip.visible ? toolStrip.x + toolStrip.width + _root._toolsMargin : _root._toolsMargin
+                topInset:       mapScale.visible ? mapScale.y + mapScale.height + _root._toolsMargin : _root._toolsMargin
+                bottomInset:    _totalToolInsets.bottomEdgeLeftInset + _root._toolsMargin
+            }
+        }
+    }
+
+    // The follow controls (left) and the SiYi camera settings drawer or thermal tool menu (right)
+    // overlap on smaller screens: keep only one side open, the one opened last wins. Opening the
+    // SiYi settings folds the follow rail and flyout to their tab; opening the tab closes them.
+    Connections {
+        target:                 siyiOverlay
+        onSettingsOpenChanged: {
+            if (siyiOverlay.settingsOpen && followRailLoader.item) {
+                followRailLoader.item.collapse()
+            }
+        }
+    }
+    Connections {
+        target:                 followRailLoader.item
+        ignoreUnknownSignals:   true
+        onPanelOpenChanged: {
+            if (followRailLoader.item.panelOpen) {
+                siyiOverlay.closeSettings()
+            }
+        }
+    }
+
     // Pre-arm / no-GPS warning: behind the other fly view widgets and menus (camera rail and
     // settings drawer, tool strip panels) so it never covers them; still above the map/video.
     VehicleWarnings {

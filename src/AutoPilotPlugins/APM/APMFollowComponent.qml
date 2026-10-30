@@ -21,6 +21,9 @@ import QGroundControl.Controls      1.0
 import QGroundControl.ScreenTools   1.0
 import QGroundControl.Controllers   1.0
 
+// Offset maths and FOLL_DIST_MAX limits shared with the fly view follow rail
+import "qrc:/qml/QGroundControl/FlightDisplay/FollowMath.js" as FollowMath
+
 SetupPage {
     id:             followPage
     pageComponent:  followPageComponent
@@ -55,26 +58,18 @@ SetupPage {
             property bool _showMainSetup:               _followEnabled.rawValue == 1 && _supportedSetup
             property bool _showOffsetsSetup:            _showMainSetup && !_followMaintain
 
-            // FOLL_DIST_MAX safety margin.
+            // FOLL_DIST_MAX safety margin (see FollowMath.js, shared with the fly view follow rail).
             // ArduPilot marks the follow target invalid when the 3D distance (horizontal + height)
             // between vehicle and target exceeds FOLL_DIST_MAX, so the distance and height sliders
             // are limited so that sqrt(distance^2 + height^2) stays below a fraction of it.
-            readonly property real _distMaxSafetyFactor:    0.8     // use at most 80% of FOLL_DIST_MAX
-            readonly property real _noDistMaxFallback:      100     // FOLL_DIST_MAX = 0 means "no maximum"
-            readonly property real _distanceStep:           10
-            readonly property real _heightStep:             10
-            readonly property real _heightMin:              20
+            readonly property real _distanceStep:           FollowMath.distanceStep
+            readonly property real _heightStep:             FollowMath.heightStep
+            readonly property real _heightMin:              FollowMath.heightMin
             property real _distMaxParam:        _followDistanceMax ? _followDistanceMax.rawValue : 0
-            property real _safeSlantDistance:   _distMaxParam > 0 ? _distMaxParam * _distMaxSafetyFactor : _noDistMaxFallback
+            property real _safeSlantDistance:   FollowMath.safeSlantDistance(_distMaxParam)
             property real _effectiveHeight:     _roverFirmware ? 0 : controller.height.rawValue
-            property real _distanceSliderMax:   Math.floor(_safeHorizontal(_effectiveHeight) / _distanceStep) * _distanceStep
-            property real _heightSliderMax:     Math.max(_heightMin, Math.min(controller.maxheight.rawValue,
-                                                    _heightMin + Math.floor((_safeHorizontal(controller.distance.rawValue) - _heightMin) / _heightStep) * _heightStep))
-
-            // Largest value for one leg so that the 3D distance stays within _safeSlantDistance
-            function _safeHorizontal(otherLeg) {
-                return Math.sqrt(Math.max(0, _safeSlantDistance * _safeSlantDistance - otherLeg * otherLeg))
-            }
+            property real _distanceSliderMax:   FollowMath.distanceMax(_safeSlantDistance, _effectiveHeight)
+            property real _heightSliderMax:     FollowMath.heightMax(_safeSlantDistance, controller.distance.rawValue, controller.maxheight.rawValue)
 
             readonly property int _followYawBehaviorNone:           0
             readonly property int _followYawBehaviorFace:           1
@@ -151,18 +146,10 @@ SetupPage {
                     controller.height.rawValue = 0
                 } else {
                     followPositionCombo.currentIndex =_followComboSpecifyIndex
-                    var angleRadians = Math.atan2(_followOffsetX.rawValue, _followOffsetY.rawValue)
-                    var dist
-                    if (angleRadians == 0) {
-                        dist = _followOffsetY.rawValue
-                    } else {
-                        dist = _followOffsetX.rawValue / Math.sin(angleRadians)
-                    }
-                    // Offsets are stored on the vehicle as float32, so the reconstructed values
-                    // come back slightly off (e.g. 44.99999). Round them to whole numbers.
-                    var heading = Math.round(_radiansToHeading(angleRadians))
-                    controller.distance.rawValue = Math.round(dist)
-                    controller.angle.rawValue = heading >= 360 ? 0 : heading
+                    // Rounded to whole numbers: the offsets come back from the vehicle as float32
+                    var polar = FollowMath.polarFromOffsets(_followOffsetX.rawValue, _followOffsetY.rawValue)
+                    controller.distance.rawValue = polar.distance
+                    controller.angle.rawValue = polar.angle
                 }
                 controller.height.rawValue = -_followOffsetZ.rawValue
                 if (!_roverFirmware) {
@@ -206,40 +193,9 @@ SetupPage {
             }
 
             function _setXYOffsetByAngleAndDistance(headingAngleDegrees, distance) {
-                if (distance == 0) {
-                    _followOffsetX.rawValue = _followOffsetY.rawValue = 0
-                } else {
-                    var angleRadians = _headingToRadians(headingAngleDegrees)
-                    if (angleRadians == 0) {
-                        _followOffsetX.rawValue = 0
-                        _followOffsetY.rawValue = distance
-                    } else {
-                        _followOffsetX.rawValue = Math.sin(angleRadians) * distance
-                        _followOffsetY.rawValue = Math.cos(angleRadians) * distance
-                        if (Math.abs(_followOffsetX.rawValue) < 0.0001) {
-                            _followOffsetX.rawValue = 0
-                        }
-                        if (Math.abs(_followOffsetY.rawValue) < 0.0001) {
-                            _followOffsetY.rawValue = 0
-                        }
-                    }
-                }
-            }
-
-            function _radiansToHeading(radians) {
-                var geometricAngle = QGroundControl.unitsConversion.radiansToDegrees(radians)
-                var headingAngle = 90 - geometricAngle
-                if (headingAngle < 0) {
-                    headingAngle += 360
-                } else if (headingAngle > 360) {
-                    headingAngle -= 360
-                }
-                return headingAngle
-            }
-
-            function _headingToRadians(heading) {
-                var geometricAngle = -(heading - 90)
-                return QGroundControl.unitsConversion.degreesToRadians(geometricAngle)
+                var offsets = FollowMath.offsetsFromPolar(headingAngleDegrees, distance)
+                _followOffsetX.rawValue = offsets.x
+                _followOffsetY.rawValue = offsets.y
             }
 
             APMFollowComponentController {

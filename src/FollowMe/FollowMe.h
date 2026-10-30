@@ -16,6 +16,8 @@
 #include <QGeoPositionInfo>
 #include <QGeoPositionInfoSource>
 #include <QElapsedTimer>
+#include <QGeoCoordinate>
+#include <QtNumeric>
 
 #include "QGCToolbox.h"
 #include "MAVLinkProtocol.h"
@@ -30,6 +32,25 @@ class FollowMe : public QGCTool
 
 public:
     FollowMe(QGCApplication* app, QGCToolbox* toolbox);
+
+    /// Where the heading sent to the vehicle comes from
+    enum HeadingSource {
+        HeadingNone     = 0,    ///< never moved fast enough: 0 is sent, which ArduPilot reads as north
+        HeadingMoving   = 1,    ///< current GPS direction of travel
+        HeadingHeld     = 2     ///< stopped: last trusted direction of travel, held
+    };
+    Q_ENUM(HeadingSource)
+
+    // What the vehicle was last told about the follow target (this GCS), for the fly view
+    Q_PROPERTY(bool             targetValid     READ targetValid    NOTIFY targetChanged)   ///< reports are being sent
+    Q_PROPERTY(QGeoCoordinate   targetPosition  READ targetPosition NOTIFY targetChanged)
+    Q_PROPERTY(double           targetHeading   READ targetHeading  NOTIFY targetChanged)   ///< degrees, 0 = north
+    Q_PROPERTY(int              headingSource   READ headingSource  NOTIFY targetChanged)   ///< HeadingSource
+
+    bool            targetValid     () const { return _targetValid; }
+    QGeoCoordinate  targetPosition  () const { return _targetPosition; }
+    double          targetHeading   () const { return _targetHeading; }
+    int             headingSource   () const { return _headingSource; }
 
     struct GCSMotionReport {
         int     lat_int;            // X Position in WGS84 frame in 1e7 * meters
@@ -53,7 +74,11 @@ public:
 
     void setToolbox(QGCToolbox* toolbox) override;
 
+signals:
+    void targetChanged();
+
 private slots:
+    void _positionInfoUpdated       (const QGeoPositionInfo& update);
     void _sendGCSMotionReport       (void);
     void _settingsChanged           (void);
     void _vehicleAdded              (Vehicle* vehicle);
@@ -74,4 +99,19 @@ private:
 
     QTimer      _gcsMotionReportTimer;
     uint32_t    _currentMode;
+
+    // GPS direction of travel is noise when (nearly) standing still: a phone can briefly report
+    // 0.5 m/s or more while stationary, each time with a random direction. So the direction is only
+    // trusted after the speed has stayed above this for a while; a slow walk is about 0.8-1 m/s.
+    // Tune these in the field.
+    static constexpr double _minCourseSpeedMetersPerSec = 0.8;
+    static constexpr qint64 _courseConfirmMsecs         = 2000;     ///< speed must stay above the minimum this long
+
+    double          _lastHeadingDegrees     = qQNaN();  ///< last trusted direction of travel
+    bool            _headingFromMovement    = false;    ///< currently moving with a trusted direction
+    QElapsedTimer   _aboveSpeedTimer;                   ///< running while above the minimum speed
+    bool            _targetValid            = false;
+    QGeoCoordinate  _targetPosition;
+    double          _targetHeading          = 0;
+    HeadingSource   _headingSource          = HeadingNone;
 };

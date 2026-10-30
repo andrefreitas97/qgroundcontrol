@@ -1099,7 +1099,7 @@ void APMFirmwarePlugin::_sendGCSMotionReport(Vehicle* vehicle, FollowMe::GCSMoti
         globalPositionInt.relative_alt =    static_cast<int32_t>(0);                                            // mm
         globalPositionInt.vx =              static_cast<int16_t>(motionReport.vxMetersPerSec * 100);            // cm/sec
         globalPositionInt.vy =              static_cast<int16_t>(motionReport.vyMetersPerSec * 100);            // cm/sec
-        globalPositionInt.vy =              static_cast<int16_t>(motionReport.vzMetersPerSec * 100);            // cm/sec
+        globalPositionInt.vz =              static_cast<int16_t>(motionReport.vzMetersPerSec * 100);            // cm/sec (was written to vy, wiping the east velocity)
         globalPositionInt.hdg =             static_cast<uint16_t>(motionReport.headingDegrees * 100.0);         // centi-degrees
 
         mavlink_message_t message;

@@ -77,6 +77,11 @@
         <file alias="avoidance.svg">resources/avoidance.svg</file>
         <file alias="surface.svg">resources/surface.svg</file>
         <file alias="illumination.svg">resources/illumination.svg</file>
+        <file alias="follow_position.svg">resources/follow_position.svg</file>
+        <file alias="follow_orbit_ccw.svg">resources/follow_orbit_ccw.svg</file>
+        <file alias="follow_orbit_cw.svg">resources/follow_orbit_cw.svg</file>
+        <file alias="follow_closer.svg">resources/follow_closer.svg</file>
+        <file alias="follow_farther.svg">resources/follow_farther.svg</file>
         <file>resources/icons/qgroundcontrol.ico</file>
     </qresource>
     <qresource prefix="/res/firmware">

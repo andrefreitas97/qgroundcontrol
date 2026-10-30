@@ -70,6 +70,7 @@ void QGroundControlQmlGlobal::setToolbox(QGCToolbox* toolbox)
     _multiVehicleManager    = toolbox->multiVehicleManager();
     _mapEngineManager       = toolbox->mapEngineManager();
     _qgcPositionManager     = toolbox->qgcPositionManager();
+    _followMe               = toolbox->followMe();
     _missionCommandTree     = toolbox->missionCommandTree();
     _videoManager           = toolbox->videoManager();
     _mavlinkLogManager      = toolbox->mavlinkLogManager();

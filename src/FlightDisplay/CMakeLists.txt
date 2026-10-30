@@ -57,5 +57,7 @@ add_custom_target(FligthDisplayQml
 		ObstacleDistanceOverlayMap.qml
 		ObstacleDistanceOverlayVideo.qml
 		ThermalPointsOverlay.qml
+		FlyViewFollowRail.qml
+		FollowMath.js
 )
 

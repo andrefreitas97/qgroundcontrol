@@ -33,6 +33,8 @@ void FollowMe::setToolbox(QGCToolbox* toolbox)
 
     connect(&_gcsMotionReportTimer,                                     &QTimer::timeout,       this, &FollowMe::_sendGCSMotionReport);
     connect(toolbox->settingsManager()->appSettings()->followTarget(),  &Fact::rawValueChanged, this, &FollowMe::_settingsChanged);
+    // Track the direction of travel all the time, so it is already known when Follow starts
+    connect(toolbox->qgcPositionManager(), &QGCPositionManager::positionInfoUpdated, this, &FollowMe::_positionInfoUpdated);
 
     _settingsChanged();
 }
@@ -73,6 +75,35 @@ void FollowMe::_disableFollowSend()
     if (_gcsMotionReportTimer.isActive()) {
         _gcsMotionReportTimer.stop();
     }
+    if (_targetValid) {
+        _targetValid = false;
+        emit targetChanged();
+    }
+}
+
+void FollowMe::_positionInfoUpdated(const QGeoPositionInfo& update)
+{
+    bool fastEnough = update.hasAttribute(QGeoPositionInfo::Direction) && !qIsNaN(update.attribute(QGeoPositionInfo::Direction));
+    if (fastEnough && update.hasAttribute(QGeoPositionInfo::GroundSpeed)) {
+        fastEnough = update.attribute(QGeoPositionInfo::GroundSpeed) >= _minCourseSpeedMetersPerSec;
+    }
+
+    if (!fastEnough) {
+        // Slowing down / stopped: hold the last trusted direction straight away
+        _aboveSpeedTimer.invalidate();
+        _headingFromMovement = false;
+        return;
+    }
+
+    // Moving: trust the direction only once the speed has stayed up for a while,
+    // so a single noisy reading while standing still can't turn the vehicle around
+    if (!_aboveSpeedTimer.isValid()) {
+        _aboveSpeedTimer.start();
+    }
+    if (_aboveSpeedTimer.elapsed() >= _courseConfirmMsecs) {
+        _headingFromMovement = true;
+        _lastHeadingDegrees  = update.attribute(QGeoPositionInfo::Direction);
+    }
 }
 
 void FollowMe::_sendGCSMotionReport()
@@ -111,9 +142,23 @@ void FollowMe::_sendGCSMotionReport()
     motionReport.altMetersAMSL =    gcsCoordinate.altitude();
     estimatation_capabilities |=    (1 << POS);
 
-    if (geoPositionInfo.hasAttribute(QGeoPositionInfo::Direction) == true) {
+    // Heading: the GCS direction of travel (GPS course over ground), which only exists while moving.
+    // When stopped, keep sending the last trusted one instead of nothing:
+    //  - nothing means 0 in this report, which ArduPilot reads as "facing north", so "behind me"
+    //    would turn into "south of me" every time we stop;
+    //  - "unknown" (hdg UINT16_MAX) is worse: with relative offsets (FOLL_OFS_TYPE = 1) ArduPilot
+    //    drops the target 3 s later (AP_FOLLOW_TIMEOUT_MS) and the vehicle stops following.
+    // Before the first trusted direction there is nothing better to send, so 0 (north) it is.
+    if (_headingFromMovement) {
+        _headingSource = HeadingMoving;
+    } else if (!qIsNaN(_lastHeadingDegrees)) {
+        _headingSource = HeadingHeld;
+    } else {
+        _headingSource = HeadingNone;
+    }
+    if (_headingSource != HeadingNone) {
         estimatation_capabilities |= (1 << HEADING);
-        motionReport.headingDegrees = geoPositionInfo.attribute(QGeoPositionInfo::Direction);
+        motionReport.headingDegrees = _lastHeadingDegrees;
     }
 
     // get the current eph and epv
@@ -146,6 +191,12 @@ void FollowMe::_sendGCSMotionReport()
         motionReport.vxMetersPerSec = 0;
         motionReport.vyMetersPerSec = 0;
     }
+
+    // What the vehicle is told, for the fly view follow diagram
+    _targetValid    = true;
+    _targetPosition = gcsCoordinate;
+    _targetHeading  = motionReport.headingDegrees;
+    emit targetChanged();
 
     QmlObjectListModel* vehicles = _toolbox->multiVehicleManager()->vehicles();
 
