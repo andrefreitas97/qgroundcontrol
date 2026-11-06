@@ -47,7 +47,7 @@
 },
 {
     "name":             "groundSpeed",
-    "shortDesc": "Ground Speed",
+    "shortDesc": "Gnd Speed",
     "type":             "double",
     "decimalPlaces":    1,
     "units":            "m/s"
