@@ -30,15 +30,18 @@ import SiYi.Object 1.0
 
 Rectangle {
     id:         videoStreamSourceSelector
-    height:     mainLayout.height + (_margins * 2)
+    height:     Math.max(mainLayout.height, ScreenTools.defaultFontPixelHeight) + (_margins * 2)
     color:      Qt.rgba(qgcPal.window.r, qgcPal.window.g, qgcPal.window.b, 0.5)
     radius:     _margins
-    visible:    multiVehiclePanelSelector.showSingleVehiclePanel && (QGroundControl.settingsManager.appSettings.gimbalCameraA8.value || QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value || QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value || QGroundControl.settingsManager.appSettings.celeraCamera.value) && _activeVehicle
+    // Also shown with no front payload fitted: the FPV camera (R1M) is always there, and the
+    // FPV stream button and the settings (grid lines, flip) must stay reachable.
+    visible:    multiVehiclePanelSelector.showSingleVehiclePanel && _activeVehicle
 
     property real   _margins:                                   ScreenTools.defaultFontPixelHeight / 2
     property var    _activeVehicle:                             QGroundControl.multiVehicleManager.activeVehicle
     property var  gimbalController:             _activeVehicle ? _activeVehicle.gimbalController : undefined
     property var  activeGimbal:                 gimbalController ? gimbalController.activeGimbal : undefined
+    property bool _anyFrontPayload:             _gimbalPayloadSelected || QGroundControl.settingsManager.appSettings.celeraCamera.value
     // Only wait for a MAVLink gimbal when a gimbal payload is actually fitted.
     // The Celera has no gimbal, so with only the Celera selected activeGimbal
     // never appears and the selector would stay disabled forever.
@@ -267,9 +270,23 @@ Rectangle {
         anchors.left:   parent.left
         spacing:                    ScreenTools.defaultFontPixelHeight / 2
 
+        // No front payload: nothing to choose, so say so instead of showing a single FPV button.
+        // Kept narrower than the panel so it does not run under the settings cog.
+        QGCLabel {
+            visible:                !_anyFrontPayload
+            Layout.preferredWidth:  videoStreamSourceSelector.width - (_margins * 3) - ScreenTools.defaultFontPixelHeight
+            horizontalAlignment:    Text.AlignHCenter
+            wrapMode:               Text.WordWrap
+            font.pointSize:         ScreenTools.smallFontPointSize
+            text:                   qsTr("FPV camera only\nNo front payload selected")
+        }
+
         GridLayout {
             columns: 2
             Layout.alignment: Qt.AlignHCenter
+            // Only the FPV stream without a front payload: no choice to offer. Still enabled, so the
+            // switch to the FPV stream on connect (onEnabledChanged below) keeps working.
+            visible: _anyFrontPayload
             enabled: _selectorReady
 
             onEnabledChanged:{
