@@ -18,6 +18,9 @@ import QGroundControl.Palette               1.0
 
 //-------------------------------------------------------------------------
 //-- GPS Indicator
+// Toolbar: satellite count and fix type (RTK shown in green, RTK float in orange) on the
+// first line, horizontal / vertical accuracy on the second. Falls back to HDOP when the
+// GPS does not report accuracy (h_acc = 0 in GPS_RAW_INT).
 Item {
     id:             _root
     width:          (gpsValuesColumn.x + gpsValuesColumn.width) * 1.1
@@ -26,7 +29,32 @@ Item {
 
     property bool showIndicator: true
 
-    property var _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
+    property var  _activeVehicle:   QGroundControl.multiVehicleManager.activeVehicle
+    property var  _gps:             _activeVehicle ? _activeVehicle.gps : null
+    property int  _lock:            _gps ? _gps.lock.rawValue : 0
+    property real _hAcc:            _gps ? _gps.hacc.rawValue : 0     // metres, 0 = not reported
+    property real _vAcc:            _gps ? _gps.vacc.rawValue : 0
+    property bool _hasAccuracy:     _hAcc > 0 && !isNaN(_hAcc)
+
+    // GPS_FIX_TYPE: 0 no GPS, 1 no fix, 2 2D, 3 3D, 4 DGPS, 5 RTK float, 6 RTK fixed, 7 static, 8 PPP
+    readonly property var _shortFix: ["", "No fix", "2D", "3D", "DGPS", "Float", "RTK", "Static", "PPP"]
+
+    function _fixColor(lock) {
+        if (lock === 6) return qgcPal.colorGreen
+        if (lock === 5 || lock === 2) return qgcPal.colorOrange
+        if (lock <= 1) return qgcPal.colorRed
+        return qgcPal.buttonText
+    }
+
+    // Centimetres matter with RTK, so more decimals for small values
+    function _fmtMetres(v) {
+        return v < 1 ? v.toFixed(2) : (v < 10 ? v.toFixed(1) : v.toFixed(0))
+    }
+
+    // Accuracy fact as shown in the popup, in the user's distance units
+    function _accText(fact) {
+        return (fact.rawValue > 0 && !isNaN(fact.rawValue)) ? fact.valueString + " " + fact.units : qsTr("Not reported")
+    }
 
     Component {
         id: gpsInfo
@@ -47,29 +75,36 @@ Item {
 
                 QGCLabel {
                     id:             gpsLabel
-                    text:           (_activeVehicle && _activeVehicle.gps.count.value >= 0) ? qsTr("GPS Status") : qsTr("GPS Data Unavailable")
+                    text:           (_gps && _gps.count.value >= 0) ? qsTr("GPS Status") : qsTr("GPS Data Unavailable")
                     font.family:    ScreenTools.demiboldFontFamily
                     anchors.horizontalCenter: parent.horizontalCenter
                 }
 
                 GridLayout {
                     id:                 gpsGrid
-                    visible:            (_activeVehicle && _activeVehicle.gps.count.value >= 0)
+                    visible:            (_gps && _gps.count.value >= 0)
                     anchors.margins:    ScreenTools.defaultFontPixelHeight
                     columnSpacing:      ScreenTools.defaultFontPixelWidth
                     anchors.horizontalCenter: parent.horizontalCenter
                     columns: 2
 
-                    QGCLabel { text: qsTr("GPS Count:") }
-                    QGCLabel { text: _activeVehicle ? _activeVehicle.gps.count.valueString : qsTr("N/A", "No data to display") }
-                    QGCLabel { text: qsTr("GPS Lock:") }
-                    QGCLabel { text: _activeVehicle ? _activeVehicle.gps.lock.enumStringValue : qsTr("N/A", "No data to display") }
+                    QGCLabel { text: qsTr("Satellites:") }
+                    QGCLabel { text: _gps ? _gps.count.valueString : qsTr("N/A", "No data to display") }
+                    QGCLabel { text: qsTr("Fix:") }
+                    QGCLabel {
+                        text:   _gps ? _gps.lock.enumStringValue : qsTr("N/A", "No data to display")
+                        color:  _lock === 6 ? qgcPal.colorGreen : (_lock === 5 ? qgcPal.colorOrange : qgcPal.text)
+                    }
+                    QGCLabel { text: qsTr("Horizontal accuracy:") }
+                    QGCLabel { text: _gps ? _accText(_gps.hacc) : qsTr("N/A", "No data to display") }
+                    QGCLabel { text: qsTr("Vertical accuracy:") }
+                    QGCLabel { text: _gps ? _accText(_gps.vacc) : qsTr("N/A", "No data to display") }
                     QGCLabel { text: qsTr("HDOP:") }
-                    QGCLabel { text: _activeVehicle ? _activeVehicle.gps.hdop.valueString : qsTr("--.--", "No data to display") }
+                    QGCLabel { text: _gps ? _gps.hdop.valueString : qsTr("--.--", "No data to display") }
                     QGCLabel { text: qsTr("VDOP:") }
-                    QGCLabel { text: _activeVehicle ? _activeVehicle.gps.vdop.valueString : qsTr("--.--", "No data to display") }
+                    QGCLabel { text: _gps ? _gps.vdop.valueString : qsTr("--.--", "No data to display") }
                     QGCLabel { text: qsTr("Course Over Ground:") }
-                    QGCLabel { text: _activeVehicle ? _activeVehicle.gps.courseOverGround.valueString : qsTr("--.--", "No data to display") }
+                    QGCLabel { text: _gps ? _gps.courseOverGround.valueString : qsTr("--.--", "No data to display") }
                 }
             }
         }
@@ -83,7 +118,7 @@ Item {
         source:             "/qmlimages/Gps.svg"
         fillMode:           Image.PreserveAspectFit
         sourceSize.height:  height
-        opacity:            (_activeVehicle && _activeVehicle.gps.count.value >= 0) ? 1 : 0.5
+        opacity:            (_gps && _gps.count.value >= 0) ? 1 : 0.5
         color:              qgcPal.buttonText
     }
 
@@ -92,19 +127,35 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         anchors.leftMargin:     ScreenTools.defaultFontPixelWidth / 2
         anchors.left:           gpsIcon.right
+        visible:                !!_gps
 
-        QGCLabel {
-            anchors.horizontalCenter:   hdopValue.horizontalCenter
-            visible:                    _activeVehicle && !isNaN(_activeVehicle.gps.hdop.value)
-            color:                      qgcPal.buttonText
-            text:                       _activeVehicle ? _activeVehicle.gps.count.valueString : ""
+        // Satellites and fix type, e.g. "20 RTK"
+        Row {
+            spacing: ScreenTools.defaultFontPixelWidth / 2
+
+            QGCLabel {
+                color:  qgcPal.buttonText
+                text:   _gps ? _gps.count.valueString : ""
+            }
+            QGCLabel {
+                visible:    text !== ""
+                color:      _fixColor(_lock)
+                font.bold:  _lock >= 5 && _lock <= 6
+                text:       (_lock >= 0 && _lock < _shortFix.length) ? _shortFix[_lock] : ""
+            }
         }
 
+        // Accuracy in metres, e.g. "H0.02 V0.03"; HDOP when the GPS does not report accuracy
         QGCLabel {
-            id:         hdopValue
-            visible:    _activeVehicle && !isNaN(_activeVehicle.gps.hdop.value)
-            color:      qgcPal.buttonText
-            text:       _activeVehicle ? _activeVehicle.gps.hdop.value.toFixed(1) : ""
+            color:          qgcPal.buttonText
+            font.pointSize: ScreenTools.smallFontPointSize
+            visible:        _hasAccuracy || (_gps && !isNaN(_gps.hdop.value))
+            text: {
+                if (_hasAccuracy) {
+                    return "H" + _fmtMetres(_hAcc) + (_vAcc > 0 ? " V" + _fmtMetres(_vAcc) : "") + " m"
+                }
+                return _gps ? "HDOP " + _gps.hdop.value.toFixed(1) : ""
+            }
         }
     }
 
