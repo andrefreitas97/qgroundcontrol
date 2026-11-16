@@ -30,7 +30,9 @@ Item {
     property bool gimbalAvailable:              activeGimbal != undefined
     property var  gimbalControllerSettings:     QGroundControl.settingsManager.gimbalControllerSettings
     property bool cameraTrackingEnabled:        false // Used to ignore clicks when camera tracking operation is active, otherwise it would collide with these gimbal controls
-    property bool shouldProcessClicks:          gimbalControllerSettings.EnableOnScreenControl.value && activeGimbal && !cameraTrackingEnabled ? true : false
+    // On-screen gimbal control is disabled in this build: aiming is on the RC only, and the setting
+    // that used to switch it on (toolbar gimbal indicator) is gone. Ignores any saved setting.
+    property bool shouldProcessClicks:          false
 
     function clickControl() {
         if (!shouldProcessClicks) {
