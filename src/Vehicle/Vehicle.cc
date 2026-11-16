@@ -2493,6 +2493,11 @@ void Vehicle::_parametersReady(bool parametersReady)
     _sendQGCTimeToVehicle();
     if (parametersReady) {
         disconnect(_parameterManager, &ParameterManager::parametersReadyChanged, this, &Vehicle::_parametersReady);
+        _updateDroneFamily();
+        if (_parameterManager->parameterExists(FactSystem::defaultComponentId, QStringLiteral("BRD_SERIAL_NUM"))) {
+            connect(_parameterManager->getParameter(FactSystem::defaultComponentId, QStringLiteral("BRD_SERIAL_NUM")),
+                    &Fact::rawValueChanged, this, &Vehicle::_updateDroneFamily);
+        }
         _setupAutoDisarmSignalling();
         _initialConnectStateMachine->advance();
     }
@@ -2502,6 +2507,52 @@ void Vehicle::_parametersReady(bool parametersReady)
 
     emit haveMRSpeedLimChanged();
     emit haveFWSpeedLimChanged();
+}
+
+// Drone model from the board serial number BRD_SERIAL_NUM, formatted A..ABBCCC:
+// the last five digits are BB = year and CCC = unit number, everything before them is
+// the model A (can be more than one digit). Add new models to the table below.
+void Vehicle::_updateDroneFamily()
+{
+    struct Model { int number; const char* family; const char* name; };
+    static const Model models[] = {
+        { 1, "alfaext",  "Alfa Ext" },
+        { 2, "alfaint",  "Alfa Int" },
+        { 3, "bravo",    "Bravo"    },
+        { 4, "charlie",  "Charlie"  },
+        { 5, "testquad", "TestQuad" },
+        { 6, "petrel",   "Petrel"   },
+    };
+
+    QString family = QStringLiteral("unknown");
+    QString modelName;
+    int     model = 0;
+    const QString paramName = QStringLiteral("BRD_SERIAL_NUM");
+    if (_parameterManager->parameterExists(FactSystem::defaultComponentId, paramName)) {
+        const int serial = _parameterManager->getParameter(FactSystem::defaultComponentId, paramName)->rawValue().toInt();
+        if (serial >= 100000) {
+            model = serial / 100000;
+            for (const Model& m : models) {
+                if (m.number == model) {
+                    family    = QString::fromLatin1(m.family);
+                    modelName = QString::fromLatin1(m.name);
+                    break;
+                }
+            }
+        }
+        qCDebug(VehicleLog) << "BRD_SERIAL_NUM" << serial << "-> model" << model << modelName << "family" << family;
+    } else {
+        qCDebug(VehicleLog) << "BRD_SERIAL_NUM not available -> drone model unknown";
+    }
+    if (modelName.isEmpty()) {
+        model = 0;
+    }
+    if (family != _droneFamily || model != _droneModel || modelName != _droneModelName) {
+        _droneFamily    = family;
+        _droneModel     = model;
+        _droneModelName = modelName;
+        emit droneFamilyChanged();
+    }
 }
 
 void Vehicle::_sendQGCTimeToVehicle()

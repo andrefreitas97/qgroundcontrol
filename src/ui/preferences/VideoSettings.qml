@@ -31,6 +31,23 @@ Rectangle {
     anchors.margins:    ScreenTools.defaultFontPixelWidth
 
     property real   _labelWidth:                ScreenTools.defaultFontPixelWidth * 20
+    // Payload stream URLs: shown for a Bravo (from BRD_SERIAL_NUM), and with no vehicle connected so
+    // they can still be set up on the ground
+    property var    _activeVehicle:             QGroundControl.multiVehicleManager.activeVehicle
+    property bool   _showPayloadUrls:           !_activeVehicle || _activeVehicle.droneFamily === "bravo"
+    // The Pi video source is only offered for an Alfa (Ext or Int, from BRD_SERIAL_NUM). It stays
+    // in the list while it is the selected source, so the box never shows an empty selection.
+    property bool   _isAlfa:                    _activeVehicle ? (_activeVehicle.droneFamily === "alfaext" || _activeVehicle.droneFamily === "alfaint") : false
+    property var    _sourceIndexes: {
+        var out = []
+        var values = _videoSettings.videoSource.enumValues
+        for (var i = 0; i < values.length; i++) {
+            if (values[i] !== _videoSettings.piVideoSource || _isAlfa || values[i] === _videoSource) {
+                out.push(i)
+            }
+        }
+        return out
+    }
     property real   _comboFieldWidth:           ScreenTools.defaultFontPixelWidth * 30
     property real   _valueFieldWidth:           ScreenTools.defaultFontPixelWidth * 10
     property real   _panelWidth:                _root.width * _internalWidthRatio
@@ -100,12 +117,23 @@ Rectangle {
                             text:       qsTr("Source")
                             visible:    _videoSettings.videoSource.visible
                         }
-                        FactComboBox {
+                        QGCComboBox {
                             id:                     videoSource
                             Layout.preferredWidth:  _comboFieldWidth
-                            indexModel:             false
-                            fact:                   _videoSettings.videoSource
                             visible:                videoSourceLabel.visible
+                            // Same as a FactComboBox on videoSource, minus the sources filtered out above
+                            model:                  _sourceIndexes.map(function(i) { return _videoSettings.videoSource.enumStrings[i] })
+                            currentIndex:           _sourceIndexes.indexOf(_videoSettings.videoSource.enumIndex)
+
+                            onModelChanged: {
+                                // The index resets when the model changes; restore it once the model is settled
+                                Qt.callLater(function() {
+                                    videoSource.currentIndex = _sourceIndexes.indexOf(_videoSettings.videoSource.enumIndex)
+                                })
+                            }
+                            onActivated: {
+                                _videoSettings.videoSource.value = _videoSettings.videoSource.enumValues[_sourceIndexes[index]]
+                            }
                         }
 
                          QGCLabel {
@@ -191,7 +219,7 @@ Rectangle {
                          QGCLabel {
                             id:         gimbalA8rtspUrlLabel
                             text:       qsTr("Gimbal A8 RTSP URL")
-                            visible:    !_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && QGroundControl.settingsManager.appSettings.vehiclebravo.value
+                            visible:    !_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && _showPayloadUrls
                         }
                         FactTextField {
                             Layout.preferredWidth:  _comboFieldWidth
@@ -202,7 +230,7 @@ Rectangle {
                          QGCLabel {
                             id:         gimbalZT6MainrtspUrlLabel
                             text:       qsTr("Gimbal ZT6 Main RTSP URL")
-                            visible:    !_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && QGroundControl.settingsManager.appSettings.vehiclebravo.value
+                            visible:    !_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && _showPayloadUrls
                         }
                         FactTextField {
                             Layout.preferredWidth:  _comboFieldWidth
@@ -213,7 +241,7 @@ Rectangle {
                          QGCLabel {
                             id:         gimbalZT6SubrtspUrlLabel
                             text:       qsTr("Gimbal ZT6 Sub RTSP URL")
-                            visible:    false //!_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && QGroundControl.settingsManager.appSettings.vehiclebravo.value
+                            visible:    false //!_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && _showPayloadUrls
                         }
                         FactTextField {
                             Layout.preferredWidth:  _comboFieldWidth
@@ -224,7 +252,7 @@ Rectangle {
                          QGCLabel {
                             id:         gimbalZIOrtspUrlLabel
                             text:       qsTr("Gimbal ZIO RTSP URL")
-                            visible:    !_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && QGroundControl.settingsManager.appSettings.vehiclebravo.value
+                            visible:    !_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && _showPayloadUrls
                         }
                         FactTextField {
                             Layout.preferredWidth:  _comboFieldWidth
@@ -235,7 +263,7 @@ Rectangle {
                         QGCLabel {
                             id:         celeraRtspUrlLabel
                             text:       qsTr("Celera RTSP URL")
-                            visible:    !_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && QGroundControl.settingsManager.appSettings.vehiclebravo.value
+                            visible:    !_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && _showPayloadUrls
                         }
                         FactTextField {
                             Layout.preferredWidth:  _comboFieldWidth

@@ -161,8 +161,11 @@ Item {
     property Fact _payloadgripper: QGroundControl.settingsManager.appSettings.payloadgripper
     property Fact _payloadgrenades: QGroundControl.settingsManager.appSettings.payloadgrenades
 
-    property bool   _vehiclealfa: QGroundControl.settingsManager.appSettings.vehiclealfa.rawValue
-    property bool   _vehiclebravo: QGroundControl.settingsManager.appSettings.vehiclebravo.rawValue
+    // Drone model from BRD_SERIAL_NUM (Vehicle::droneFamily)
+    property bool   _vehiclealfaext: _activeVehicle ? _activeVehicle.droneFamily === "alfaext" : false
+    property bool   _vehiclealfaint: _activeVehicle ? _activeVehicle.droneFamily === "alfaint" : false
+    property bool   _vehiclealfa:    _vehiclealfaext || _vehiclealfaint     // either Alfa (same checks for now)
+    property bool   _vehiclebravo: _activeVehicle ? _activeVehicle.droneFamily === "bravo" : false
 
         property bool showGripper:         _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _activeVehicle.hasGripper && _payloadgripper.value
         property bool showGrenades:        _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _payloadgrenades.value

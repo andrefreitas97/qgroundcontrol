@@ -31,8 +31,8 @@ Component {
         property bool  _initialConnectComplete: _activeVehicle ? _activeVehicle.initialConnectComplete : false
         property bool  _isVehicleArmed:         _initialConnectComplete ? _activeVehicle.armed : false
 
-        // Bravo airframe gate. Several rows below are only meaningful on that airframe.
-        property bool  _bravo:                  QGroundControl.settingsManager.appSettings.vehiclebravo.value
+        // Bravo airframe gate (from BRD_SERIAL_NUM). Several rows below are only meaningful on that airframe.
+        property bool  _bravo:                  _activeVehicle ? _activeVehicle.droneFamily === "bravo" : false
 
         // Grid metrics. Fixed label/status column widths are what keep every row aligned.
         property real  _iconSize:               ScreenTools.defaultFontPixelHeight * 1.5

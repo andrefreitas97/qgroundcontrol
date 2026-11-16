@@ -16,7 +16,7 @@ import QGroundControl.FactControls  1.0
 
 ToolStripAction {
     property var   activeVehicle:           QGroundControl.multiVehicleManager.activeVehicle
-    property bool   _vehiclebravo: QGroundControl.settingsManager.appSettings.vehiclebravo.value
+    property bool   _vehiclebravo: activeVehicle ? activeVehicle.droneFamily === "bravo" : false     // from BRD_SERIAL_NUM
 
     text:       "Config"
     iconSource: "/res/config.svg"

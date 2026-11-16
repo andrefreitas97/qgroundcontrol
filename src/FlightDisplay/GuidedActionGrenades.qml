@@ -14,7 +14,7 @@ import QGroundControl.Controls              1.0
 
 GuidedToolStripAction {
     property var   activeVehicle:           QGroundControl.multiVehicleManager.activeVehicle
-    property bool   _vehiclebravo: QGroundControl.settingsManager.appSettings.vehiclebravo.value
+    property bool   _vehiclebravo: activeVehicle ? activeVehicle.droneFamily === "bravo" : false     // from BRD_SERIAL_NUM
     property bool   _initialConnectComplete:    activeVehicle ? activeVehicle.initialConnectComplete : false
     property bool  _isVehicleArmed:         _initialConnectComplete ? activeVehicle.armed : false
 

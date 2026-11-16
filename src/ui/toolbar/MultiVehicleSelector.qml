@@ -37,6 +37,19 @@ QGCComboBox {
         onCountChanged:  _updateVehicleModel()
     }
 
+    // The family is known once the vehicle's parameters (BRD_SERIAL_NUM) have loaded
+    Connections {
+        target:                 _activeVehicle
+        ignoreUnknownSignals:   true
+        onDroneFamilyChanged:   _updateVehicleModel()
+    }
+
+    // Name in the list from the model decided by BRD_SERIAL_NUM (see Vehicle::droneModelName),
+    // e.g. "Alfa Ext 5"
+    function _nameOf(vehicle) {
+        return vehicle.droneModelName !== "" ? vehicle.droneModelName : qsTr("Vehicle")
+    }
+
     Component.onCompleted:      _updateVehicleModel()
     on_ActiveVehicleChanged:    _updateVehicleModel()
 
@@ -47,13 +60,7 @@ QGCComboBox {
             for (var i = 0; i < QGroundControl.multiVehicleManager.vehicles.count; i++) {
                 var vehicle = QGroundControl.multiVehicleManager.vehicles.get(i)
 
-                if (vehicle.id < 10){
-                    newModel.push(qsTr("Alfa") + " " + vehicle.id)
-                }else if (vehicle.id >= 10){
-                    newModel.push(qsTr("Bravo") + " " + vehicle.id)
-                } else {
-                    newModel.push(qsTr("Vehicle") + " " + vehicle.id)
-                }
+                newModel.push(_nameOf(vehicle) + " " + vehicle.id)
 
                 if (vehicle.id === _activeVehicle.id) {
                     newCurrentIndex = i
@@ -64,25 +71,29 @@ QGCComboBox {
         _vehicleModel = newModel
         currentIndex = newCurrentIndex
 
-        if(_activeVehicle.id < 10){
-            QGroundControl.settingsManager.appSettings.vehiclealfa.value = true
-            QGroundControl.settingsManager.appSettings.vehiclebravo.value = false
+        // The Alfa / Bravo checks across the app read the vehicle's model directly
+        // (Vehicle::droneFamily, from BRD_SERIAL_NUM). An Alfa carries no front payload, so its
+        // payload choices are cleared once the model is known.
+        if (!_activeVehicle || _activeVehicle.droneFamily === "") {
+            return
+        }
+        var family = _activeVehicle.droneFamily
+        if (family === "alfaext" || family === "alfaint") {
             QGroundControl.settingsManager.appSettings.gimbalCameraA8.value = false
             QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value = false
             QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
             QGroundControl.settingsManager.appSettings.gimbalCameraCelera.value = false
             QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
         }
-        if(_activeVehicle.id >= 10){
-            QGroundControl.settingsManager.appSettings.vehiclealfa.value = false
-            QGroundControl.settingsManager.appSettings.vehiclebravo.value = true
-        }
     }
 
     onActivated: {
-        var vehicleId = textAt(index).split(" ")[1]
-        var vehicle = QGroundControl.multiVehicleManager.getVehicleById(vehicleId)
-        QGroundControl.multiVehicleManager.activeVehicle = vehicle
+        // The list is built in the same order as the vehicles; names like "Alfa Ext 5" contain
+        // spaces, so the id is no longer the second word of the text
+        var vehicle = QGroundControl.multiVehicleManager.vehicles.get(index)
+        if (vehicle) {
+            QGroundControl.multiVehicleManager.activeVehicle = vehicle
+        }
     }
 }
 

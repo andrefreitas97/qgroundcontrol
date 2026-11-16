@@ -186,6 +186,12 @@ public:
     Q_PROPERTY(int                  rcRSSI                      READ rcRSSI                                                         NOTIFY rcRSSIChanged)
     Q_PROPERTY(bool                 px4Firmware                 READ px4Firmware                                                    NOTIFY firmwareTypeChanged)
     Q_PROPERTY(bool                 apmFirmware                 READ apmFirmware                                                    NOTIFY firmwareTypeChanged)
+    // Drone model from BRD_SERIAL_NUM (see Vehicle::_updateDroneFamily). droneFamily is "" until
+    // parameters are loaded, then "alfaext", "alfaint", "bravo", "charlie", "testquad",
+    // "petrel" or "unknown". droneModelName is the display name, e.g. "Alfa Ext" ("" if unknown).
+    Q_PROPERTY(QString              droneFamily                 READ droneFamily                                                    NOTIFY droneFamilyChanged)
+    Q_PROPERTY(int                  droneModel                  READ droneModel                                                     NOTIFY droneFamilyChanged)
+    Q_PROPERTY(QString              droneModelName              READ droneModelName                                                 NOTIFY droneFamilyChanged)
     Q_PROPERTY(bool                 soloFirmware                READ soloFirmware               WRITE setSoloFirmware               NOTIFY soloFirmwareChanged)
     Q_PROPERTY(bool                 genericFirmware             READ genericFirmware                                                CONSTANT)
     Q_PROPERTY(uint                 messagesReceived            READ messagesReceived                                               NOTIFY messagesReceivedChanged)
@@ -653,6 +659,9 @@ public:
     int             rcRSSI                      () const{ return _rcRSSI; }
     bool            px4Firmware                 () const { return _firmwareType == MAV_AUTOPILOT_PX4; }
     bool            apmFirmware                 () const { return _firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA; }
+    QString         droneFamily                 () const { return _droneFamily; }
+    int             droneModel                  () const { return _droneModel; }
+    QString         droneModelName              () const { return _droneModelName; }
     bool            genericFirmware             () const { return !px4Firmware() && !apmFirmware(); }
     uint            messagesReceived            () const{ return _messagesReceived; }
     uint            messagesSent                () const{ return _messagesSent; }
@@ -1052,6 +1061,8 @@ signals:
     /// Remote control RSSI changed  (0% - 100%)
     void remoteControlRSSIChanged       (uint8_t rssi);
 
+    void droneFamilyChanged             ();
+
     void mavlinkRawImu                  (mavlink_message_t message);
     void mavlinkScaledImu1              (mavlink_message_t message);
     void mavlinkScaledImu2              (mavlink_message_t message);
@@ -1213,6 +1224,10 @@ private:
     int             _updateCount = 0;
     int             _rcRSSI = 255;
     double          _rcRSSIstore = 255;
+    QString         _droneFamily;           // see droneFamily
+    int             _droneModel = 0;        // model number from BRD_SERIAL_NUM, 0 = unknown
+    QString         _droneModelName;
+    void            _updateDroneFamily      ();
     bool            _flying = false;
     bool            _landing = false;
     bool            _vtolInFwdFlight = false;

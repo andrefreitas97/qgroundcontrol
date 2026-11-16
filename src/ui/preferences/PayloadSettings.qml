@@ -37,6 +37,11 @@ Rectangle {
     property real   _margins:                   ScreenTools.defaultFontPixelWidth
 
     property var    _activeVehicle:             QGroundControl.multiVehicleManager.activeVehicle
+    // Drone model from BRD_SERIAL_NUM (Vehicle::droneFamily); false with no vehicle connected
+    property bool   _isAlfaExt:                 _activeVehicle ? _activeVehicle.droneFamily === "alfaext" : false
+    property bool   _isAlfaInt:                 _activeVehicle ? _activeVehicle.droneFamily === "alfaint" : false
+    property bool   _isAlfa:                    _isAlfaExt || _isAlfaInt     // either Alfa (same checks for now)
+    property bool   _isBravo:                   _activeVehicle ? _activeVehicle.droneFamily === "bravo" : false
     property bool   _vehicleArmed:              _activeVehicle ? _activeVehicle.armed : false
 
     readonly property real _internalWidthRatio: 0.8
@@ -90,7 +95,7 @@ Rectangle {
                             text:               qsTr("No payloads available for Alfa.")
                             Layout.columnSpan:  3
                             Layout.alignment:   Qt.AlignHCenter
-                            visible: QGroundControl.settingsManager.appSettings.vehiclealfa.value && _activeVehicle
+                            visible: _isAlfa
                         }
 
 
@@ -98,7 +103,7 @@ Rectangle {
                             text:               qsTr("Front Payload")
                             Layout.columnSpan:  3
                             Layout.alignment:   Qt.AlignHCenter
-                            visible:            QGroundControl.settingsManager.appSettings.vehiclebravo.value && _activeVehicle
+                            visible:            _isBravo
                         }
 
 
@@ -109,7 +114,7 @@ Rectangle {
 
                          QGCRadioButton {
                             text:               qsTr("Gimbal Camera A8")
-                            visible:            QGroundControl.settingsManager.appSettings.vehiclebravo.value && _activeVehicle
+                            visible:            _isBravo
                             enabled:            !_vehicleArmed
                             checked:            QGroundControl.settingsManager.appSettings.gimbalCameraA8.value
                             onClicked:{
@@ -130,7 +135,7 @@ Rectangle {
 
                          QGCRadioButton {
                             text:               qsTr("Gimbal Camera ZT6")
-                            visible:            QGroundControl.settingsManager.appSettings.vehiclebravo.value && _activeVehicle
+                            visible:            _isBravo
                             enabled:            !_vehicleArmed
                             checked:            QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value
                             onClicked:{
@@ -154,7 +159,7 @@ Rectangle {
                             text:               qsTr("Rear Payload")
                             Layout.columnSpan:  3
                             Layout.alignment:   Qt.AlignHCenter
-                            visible:            QGroundControl.settingsManager.appSettings.vehiclebravo.value && _activeVehicle
+                            visible:            _isBravo
                         }
 
                          ButtonGroup {
@@ -165,7 +170,7 @@ Rectangle {
 
                           QGCRadioButton {
                             text:               qsTr("Gripper")
-                            visible:            QGroundControl.settingsManager.appSettings.vehiclebravo.value && _activeVehicle
+                            visible:            _isBravo
                             enabled:            !_vehicleArmed
                             checked:            QGroundControl.settingsManager.appSettings.payloadgripper.value === true
                             onClicked:{
@@ -192,7 +197,7 @@ Rectangle {
 
                          QGCRadioButton {
                             text:               qsTr("Grenade Dropper")
-                            visible:            QGroundControl.settingsManager.appSettings.vehiclebravo.value && _activeVehicle
+                            visible:            _isBravo
                             enabled:            !_vehicleArmed
                             checked:            QGroundControl.settingsManager.appSettings.payloadgrenades.value === true
                             onClicked:{
@@ -216,7 +221,7 @@ Rectangle {
 
                          QGCRadioButton {
                             text:               qsTr("Gimbal Camera ZIO")
-                            visible:            QGroundControl.settingsManager.appSettings.vehiclebravo.value && _activeVehicle
+                            visible:            _isBravo
                             enabled:            !_vehicleArmed
                             checked:            QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
                             onClicked:{
@@ -240,7 +245,7 @@ Rectangle {
 
                         QGCRadioButton {
                             text:               qsTr("Camera Celera")
-                            visible:            QGroundControl.settingsManager.appSettings.vehiclebravo.value && _activeVehicle
+                            visible:            _isBravo
                             enabled:            !_vehicleArmed
                             checked:            QGroundControl.settingsManager.appSettings.celeraCamera.value
                             onClicked:{
@@ -267,7 +272,7 @@ Rectangle {
                             Layout.columnSpan:  3
                             Layout.alignment:   Qt.AlignHCenter
                             font.pointSize:     ScreenTools.smallFontPointSize
-                            visible: QGroundControl.settingsManager.appSettings.vehiclebravo.value && _activeVehicle
+                            visible: _isBravo
                         }
 
                          QGCButton {
