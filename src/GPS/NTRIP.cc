@@ -251,8 +251,10 @@ NTRIPTCPLink::NTRIPTCPLink(const QString& hostAddress,
 
     _state = NTRIPState::uninitialised;
 
-    // Start the thread only after all members are initialized to avoid races
-    start();
+    // Do not connect here: this constructor runs on the GUI thread, and startNTRIP() already
+    // calls start() from the worker thread (QThread::started). Calling it here as well blocked
+    // the UI for up to 10 s when the caster was unreachable and opened a second connection,
+    // so every failure was reported twice.
 }
 
 NTRIPTCPLink::~NTRIPTCPLink()
@@ -284,6 +286,7 @@ void NTRIPTCPLink::_hardwareConnect()
     if (_stopping.load()) {
         return;
     }
+    _errorReported = false;
 
     qCDebug(NTRIPLog) << "NTRIP connectToHost" << _hostAddress << ":" << _port << " mount=" << _mountpoint
                        << " tls=" << (_useSpartn ? "yes" : "no");
@@ -330,7 +333,8 @@ void NTRIPTCPLink::_hardwareConnect()
                             << " state:" << int(_socket->state())
                             << " peer:"  << _socket->peerAddress().toString() << ":" << _socket->peerPort()
                             << " local:" << _socket->localAddress().toString() << ":" << _socket->localPort();
-        emit error(msg);
+        _reportError(msg);
+        _scheduleReconnect();
     }, Qt::DirectConnection);
 
     // If the server cleanly disconnects, capture reason and emit error so NTRIPManager updates status
@@ -359,7 +363,8 @@ void NTRIPTCPLink::_hardwareConnect()
                             << "ms_since_200=" << dt
                             << "peer=" << _socket->peerAddress().toString() << ":" << _socket->peerPort()
                             << "local=" << _socket->localAddress().toString() << ":" << _socket->localPort();
-        emit error(reason);  // Will call NTRIPManager::_tcpError()
+        _reportError(reason);  // Will call NTRIPManager::_tcpError()
+        _scheduleReconnect();
     }, Qt::DirectConnection);
 
     _readyReadConn = QObject::connect(_socket, &QTcpSocket::readyRead,this, &NTRIPTCPLink::_readBytes,Qt::DirectConnection);
@@ -426,9 +431,8 @@ void NTRIPTCPLink::_hardwareConnect()
 
         if (!sslSocket->waitForEncrypted(10000)) {
             qCDebug(NTRIPLog) << "NTRIP TLS socket failed to establish encryption";
-            emit error(_socket->errorString());
-            delete _socket;
-            _socket = nullptr;
+            _reportError(_socket->errorString());
+            _scheduleReconnect();
             return;
         }
 
@@ -443,9 +447,8 @@ void NTRIPTCPLink::_hardwareConnect()
 
         if (!tcpSocket->waitForConnected(10000)) {
             qCDebug(NTRIPLog) << "NTRIP Socket failed to connect";
-            emit error(_socket->errorString());
-            delete _socket;
-            _socket = nullptr;
+            _reportError(_socket->errorString());
+            _scheduleReconnect();
             return;
         }
 
@@ -582,6 +585,16 @@ void NTRIPTCPLink::_readBytes()
         }
         qCDebug(NTRIPLog) << "NTRIP HTTP response headers <<< END";
 
+        // Wrong or missing mountpoint: the caster answers with its mountpoint list instead of
+        // corrections ("SOURCETABLE 200 OK" in NTRIP 1, a 200 with gnss/sourcetable in NTRIP 2).
+        // Say so plainly instead of treating it as a stream or a generic disconnect.
+        if (response.startsWith("SOURCETABLE") || response.contains("gnss/sourcetable", Qt::CaseInsensitive)) {
+            qCWarning(NTRIPLog) << "NTRIP: caster returned its source table; mountpoint" << _mountpoint << "not found";
+            _reportError(QString("mountpoint \"%1\" not found on the caster, check the mountpoint").arg(_mountpoint));
+            _scheduleReconnect();
+            return;
+        }
+
         // Parse status line
         QStringList lines = response.split('\n');
         bool foundOkResponse = false;
@@ -595,21 +608,14 @@ void NTRIPTCPLink::_readBytes()
             } else if ((trimmed.startsWith("HTTP/") || trimmed.startsWith("ICY ")) &&
                        (trimmed.contains(" 4") || trimmed.contains(" 5"))) {
                 qCWarning(NTRIPLog) << "NTRIP: Server error response:" << trimmed;
-                emit error(QString("NTRIP HTTP error: %1").arg(trimmed));
-
-                _socket->disconnectFromHost();
-                _socket->close();
-                delete _socket;
-                _socket = nullptr;
-                _state = NTRIPState::uninitialised;
-
-                if (!_stopping.load()) {
-                    QTimer::singleShot(3000, this, [this]() {
-                        if (!_stopping.load()) {
-                            _hardwareConnect();
-                        }
-                    });
+                QString hint;
+                if (trimmed.contains(" 401 ") || trimmed.contains(" 403 ")) {
+                    hint = ", check username and password";
+                } else if (trimmed.contains(" 404 ")) {
+                    hint = ", check the mountpoint";
                 }
+                _reportError(QString("HTTP error: %1%2").arg(trimmed, hint));
+                _scheduleReconnect();   // closes the socket and retries with a growing delay
                 return;
             }
         }
@@ -635,6 +641,9 @@ void NTRIPTCPLink::_readBytes()
 
             _state = _useSpartn ? NTRIPState::waiting_for_spartn_data
                                 : NTRIPState::waiting_for_rtcm_header;
+            if (_useSpartn) {
+                _reconnectDelayMs = kFirstRetryMs;
+            }
 
             qCDebug(NTRIPLog) << "NTRIP: HTTP handshake complete, transitioning to data state";
             emit connected();
@@ -664,6 +673,7 @@ void NTRIPTCPLink::_readBytes()
         // Mark first RTCM arrival and log timing/sample
         if (!this->property("ntrip_saw_rtcm").toBool()) {
             this->setProperty("ntrip_saw_rtcm", true);
+            _reconnectDelayMs = kFirstRetryMs;      // corrections flowing: next failure retries quickly
             const qint64 t0 = this->property("ntrip_postok_t0_ms").toLongLong();
             const qint64 dt = (t0 > 0) ? (QDateTime::currentMSecsSinceEpoch() - t0) : -1;
             const QByteArray sample = bytes.left(48);
@@ -829,6 +839,45 @@ void NTRIPTCPLink::requestStop()
     emit finished();   // let NTRIPManager's QThread quit in response
 }
 
+void NTRIPTCPLink::_reportError(const QString& msg)
+{
+    // One failure usually raises several signals (errorOccurred, disconnected, the failed
+    // waitFor...): report only the first of each connection attempt
+    if (_stopping.load() || _errorReported) {
+        return;
+    }
+    _errorReported = true;
+    emit error(msg);
+}
+
+void NTRIPTCPLink::_scheduleReconnect()
+{
+    if (_stopping.load() || _reconnectPending) {
+        return;
+    }
+    _reconnectPending = true;
+    const int delay = _reconnectDelayMs;
+    _reconnectDelayMs = qMin(_reconnectDelayMs * 2, kMaxRetryMs);     // 3, 6, 12, 24, 48, 60 s
+    qCDebug(NTRIPLog) << "NTRIP reconnecting in" << delay << "ms";
+
+    QTimer::singleShot(delay, this, [this]() {
+        _reconnectPending = false;
+        if (_stopping.load()) {
+            return;
+        }
+        if (_socket) {
+            // Detach first so closing the old socket does not report another error
+            QObject::disconnect(_readyReadConn);
+            QObject::disconnect(_socket, nullptr, this, nullptr);
+            _socket->abort();
+            _socket->deleteLater();
+            _socket = nullptr;
+        }
+        _state = NTRIPState::uninitialised;
+        _hardwareConnect();
+    });
+}
+
 NTRIPManager* NTRIPManager::instance()
 {
     if (!_instance) {
@@ -899,6 +948,11 @@ void NTRIPManager::startNTRIP()
             Qt::QueuedConnection);
 
     connect(_tcpLink, &NTRIPTCPLink::connected, this, [this]() {
+        if (_errorToastShown) {
+            qCDebug(NTRIPLog) << "NTRIP reconnected";
+        }
+        _errorToastShown = false;
+        _lastErrorMsg.clear();
         _casterStatus = CasterStatus::Connected;
         emit casterStatusChanged(_casterStatus);
 
@@ -978,6 +1032,8 @@ void NTRIPManager::stopNTRIP()
 
         _ntripStatus = tr("Disconnected");
         emit ntripStatusChanged();
+        _errorToastShown = false;
+        _lastErrorMsg.clear();
         qCDebug(NTRIPLog) << "NTRIP stopped";
     }
 
@@ -990,8 +1046,14 @@ void NTRIPManager::stopNTRIP()
 
 void NTRIPManager::_tcpError(const QString& errorMsg)
 {
-    qCWarning(NTRIPLog) << "NTRIP Server Error:" << errorMsg;
-    _ntripStatus = errorMsg;
+    // The link retries on its own; keep the log and the toasts quiet while it keeps failing
+    if (errorMsg != _lastErrorMsg) {
+        qCWarning(NTRIPLog) << "NTRIP Server Error:" << errorMsg;
+        _lastErrorMsg = errorMsg;
+    } else {
+        qCDebug(NTRIPLog) << "NTRIP Server Error (repeated):" << errorMsg;
+    }
+    _ntripStatus = tr("%1 (retrying)").arg(errorMsg);
     emit ntripStatusChanged();
     _startStopBusy = false;  // make sure guard clears on error
 
@@ -1003,9 +1065,10 @@ void NTRIPManager::_tcpError(const QString& errorMsg)
         emit casterStatusChanged(_casterStatus);
     }
 
-    // Show error to user via QGC notification (toast)
-    if (qgcApp()) {
-        qgcApp()->showAppMessage(tr("NTRIP error: %1").arg(errorMsg));
+    // Show error to user via QGC notification (toast), once until it connects again
+    if (qgcApp() && !_errorToastShown) {
+        _errorToastShown = true;
+        qgcApp()->showAppMessage(tr("NTRIP error: %1. Retrying in the background.").arg(errorMsg));
     }
 }
 

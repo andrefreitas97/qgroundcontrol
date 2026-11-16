@@ -104,6 +104,7 @@ Component {
                 if (!ntripEnabledFact.rawValue) return qgcPal.colorGrey
                 if (!NTRIPManager) return qgcPal.text
                 var lower = (NTRIPManager.ntripStatus || "").toLowerCase()
+                if (lower.indexOf("retrying") !== -1) return qgcPal.colorRed   // any failure, being retried
                 if (lower.indexOf("error") !== -1 || lower.indexOf("failed") !== -1) return qgcPal.colorRed
                 if (lower.indexOf("disconnected") !== -1) return qgcPal.colorOrange
                 if (lower.indexOf("connecting")   !== -1) return qgcPal.colorOrange
@@ -207,8 +208,22 @@ Component {
             QGCLabel {
                 Layout.alignment:       Qt.AlignVCenter
                 Layout.minimumWidth:    _statusColWidth
+                // Error texts can be long (e.g. mountpoint not found): wrap instead of widening the menu
+                Layout.maximumWidth:    _statusColWidth * 1.6
+                wrapMode:               Text.WordWrap
                 text:                   ntripEnabledFact.rawValue ? ntripStatusText : qsTr("Off")
                 color:                  ntripStatusColor
+            }
+
+            // ---- NTRIP mountpoint (read-only, to check it at a glance; edit in Application Settings) ----
+            Item { Layout.preferredWidth: _iconSize; Layout.preferredHeight: 1 }
+            QGCLabel {
+                property string _mount: QGroundControl.settingsManager.ntripSettings.ntripMountpoint.rawValue
+                Layout.columnSpan:      3
+                Layout.topMargin:       -ScreenTools.defaultFontPixelHeight * 0.4
+                font.pointSize:         ScreenTools.smallFontPointSize
+                color:                  qgcPal.colorGrey
+                text:                   qsTr("Mountpoint: %1").arg(_mount !== "" ? _mount : qsTr("not set"))
             }
 
             // ---- Surface tracking (toggle) ----

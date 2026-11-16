@@ -104,6 +104,9 @@ private:
     };
     
     void _hardwareConnect();
+    // Failure handling: report once per connection attempt, then retry with a growing delay
+    void _reportError(const QString& msg);
+    void _scheduleReconnect();
     void _parse(const QByteArray& buffer);
     void _handleSpartnData(const QByteArray& data);    
 
@@ -122,6 +125,12 @@ private:
     
     std::atomic<bool> _stopping{false};
     QMetaObject::Connection _readyReadConn;
+
+    static constexpr int kFirstRetryMs = 3000;
+    static constexpr int kMaxRetryMs   = 60000;
+    bool _errorReported    = false;     // this attempt already reported a failure
+    bool _reconnectPending = false;     // a retry is already scheduled
+    int  _reconnectDelayMs = kFirstRetryMs;
     
     // Small buffer to strip a response header only once if needed
     QByteArray _spartnBuf;
@@ -179,6 +188,8 @@ private:
     bool _startStopBusy = false;
     bool _forcedOffOnce = false;
     bool _useSpartn = false;    
+    bool _errorToastShown = false;      // one toast per failure streak, until connected or restarted
+    QString _lastErrorMsg;
     
     QElapsedTimer _startupTimer;
     bool _startupSuppress = true;
