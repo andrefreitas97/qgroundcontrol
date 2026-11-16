@@ -2538,6 +2538,12 @@ void Vehicle::_imageProtocolImageReady(void)
 
 void Vehicle::_remoteControlRSSIChanged(uint8_t rssi)
 {
+    // ArduPilot sends RC_CHANNELS.rssi over the full MAVLink range, 0-254 (255 = RSSI disabled
+    // or unknown), while the code below expects a 0-100 percentage like PX4 sends. Without
+    // this, any signal above ~39% (100/254) was treated as invalid and the toolbar indicator hid.
+    if (apmFirmware() && rssi != UINT8_MAX) {
+        rssi = static_cast<uint8_t>(qRound(qMin(static_cast<int>(rssi), 254) * 100.0 / 254.0));
+    }
     //-- 0 <= rssi <= 100 - 255 means "invalid/unknown"
     if(rssi > 100) { // Anything over 100 doesn't make sense
         if(_rcRSSI != 255) {
