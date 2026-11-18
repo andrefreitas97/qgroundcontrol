@@ -75,6 +75,8 @@ add_library(Vehicle
 	VehicleDistanceSensorFactGroup.h
 	VehicleNamedValueFactGroup.cc
 	VehicleNamedValueFactGroup.h
+	EelTagTracker.cc
+	EelTagTracker.h
 	VehicleEFIFactGroup.cc
 	VehicleEFIFactGroup.h
 	VehicleEscStatusFactGroup.cc

@@ -18,19 +18,27 @@ VehicleNamedValueFactGroup::VehicleNamedValueFactGroup(QObject* parent)
 {
 }
 
-void VehicleNamedValueFactGroup::handleMessage(Vehicle* /* vehicle */, mavlink_message_t& message)
+void VehicleNamedValueFactGroup::handleMessage(Vehicle* vehicle, mavlink_message_t& message)
 {
     switch (message.msgid) {
     case MAVLINK_MSG_ID_NAMED_VALUE_FLOAT: {
         mavlink_named_value_float_t nvf;
         mavlink_msg_named_value_float_decode(&message, &nvf);
         _updateValue(nvf.name, static_cast<double>(nvf.value), FactMetaData::valueTypeFloat);
+        // Eel-tag SDR payload (RF_TAG / RF_PEAK / RF_FREQ / RF_NOISE). Every message is passed on,
+        // including repeats of the same value, which the facts above do not signal.
+        if (vehicle) {
+            vehicle->eelTags()->handleNamedValue(nvf.name, static_cast<double>(nvf.value));
+        }
         break;
     }
     case MAVLINK_MSG_ID_NAMED_VALUE_INT: {
         mavlink_named_value_int_t nvi;
         mavlink_msg_named_value_int_decode(&message, &nvi);
         _updateValue(nvi.name, static_cast<double>(nvi.value), FactMetaData::valueTypeInt32);
+        if (vehicle) {
+            vehicle->eelTags()->handleNamedValue(nvi.name, static_cast<double>(nvi.value));
+        }
         break;
     }
     default:

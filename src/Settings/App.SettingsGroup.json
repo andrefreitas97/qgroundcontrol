@@ -356,6 +356,13 @@
     "default":     false
 },
 {
+    "name":             "payloadEelSdr",
+    "shortDesc": "Eel tag SDR payload selected",
+    "longDesc":  "Bravo rear payload: SDR with loop antenna detecting eel tags. Shows the EEL TAGS panel in the Fly view.",
+    "type":             "bool",
+    "default":     false
+},
+{
     "name":             "gimbalCameraA8",
     "shortDesc": "Gimbal Camera A8",
     "longDesc":  "Sets Gimbal Camera A8 as available or unavailable.",

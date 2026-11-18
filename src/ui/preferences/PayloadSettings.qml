@@ -179,6 +179,7 @@ Rectangle {
                                 }else {
                                     QGroundControl.settingsManager.appSettings.payloadgripper.value = true
                                     QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
+                                    QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
                                     QGroundControl.multiVehicleManager.activeVehicle.setPayloadType(0)
 
                                      QGroundControl.multiVehicleManager.activeVehicle.sendPositionAction(1)
@@ -206,6 +207,7 @@ Rectangle {
                                 }else {
                                     QGroundControl.settingsManager.appSettings.payloadgrenades.value = true
                                     QGroundControl.settingsManager.appSettings.payloadgripper.value = false
+                                    QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
                                     QGroundControl.multiVehicleManager.activeVehicle.setPayloadType(1)
 
                                      QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
@@ -237,6 +239,7 @@ Rectangle {
                                      QGroundControl.settingsManager.appSettings.payloadgripper.value = false
                                      QGroundControl.settingsManager.appSettings.celeraCamera.value = false
                                     QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
+                                    QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
                                 }
                             }
                             Layout.columnSpan:  3
@@ -261,6 +264,31 @@ Rectangle {
                                      QGroundControl.settingsManager.appSettings.payloadgripper.value = false
                                      QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
                                     QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
+                                    QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
+                                }
+                            }
+                            Layout.columnSpan:  3
+                            ButtonGroup.group: rearPayloadGroup  // Assign to the ButtonGroup
+                        }
+
+                        // Eel tag SDR (loop antenna + SDR + Raspberry Pi): shows the EEL TAGS panel in the Fly view
+                        QGCRadioButton {
+                            text:               qsTr("Eel Tag SDR")
+                            visible:            _isBravo
+                            enabled:            !_vehicleArmed
+                            checked:            QGroundControl.settingsManager.appSettings.payloadEelSdr.value
+                            onClicked:{
+                                if(QGroundControl.settingsManager.appSettings.payloadEelSdr.value){
+                                    QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
+                                }else {
+                                    QGroundControl.settingsManager.appSettings.payloadEelSdr.value = true
+
+                                    QGroundControl.settingsManager.appSettings.payloadgripper.value = false
+                                    QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
+                                    QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
+                                    QGroundControl.settingsManager.appSettings.celeraCamera.value = false
+                                    QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
+                                    QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
                                 }
                             }
                             Layout.columnSpan:  3

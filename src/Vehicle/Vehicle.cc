@@ -367,6 +367,23 @@ void Vehicle::_commonInit()
 {
     _firmwarePlugin = _firmwarePluginManager->firmwarePluginForAutopilot(_firmwareType, _vehicleType);
 
+    // Eel tags are placed on the map at the drone's position when they are heard, but only while
+    // that position is good: 3D fix or better, and horizontal accuracy within 5 m (HDOP 2.0 when
+    // the GPS does not report accuracy). Otherwise no position: the ping is listed but the tag's
+    // marker is not moved. This also keeps a stale position (QGC keeps the last one when the
+    // autopilot has none) from being used.
+    _eelTags.setPositionProvider([this]() -> QGeoCoordinate {
+        if (!_coordinate.isValid() || _gpsFactGroup.lock()->rawValue().toInt() < EelTagTracker::kMinFixType) {
+            return QGeoCoordinate();
+        }
+        const double hAcc = _gpsFactGroup.hacc()->rawValue().toDouble();
+        if (hAcc > 0) {
+            return hAcc <= EelTagTracker::kMaxHAccM ? _coordinate : QGeoCoordinate();
+        }
+        const double hdop = _gpsFactGroup.hdop()->rawValue().toDouble();
+        return (!qIsNaN(hdop) && hdop <= EelTagTracker::kMaxHdop) ? _coordinate : QGeoCoordinate();
+    });
+
     connect(_firmwarePlugin, &FirmwarePlugin::toolIndicatorsChanged, this, &Vehicle::toolIndicatorsChanged);
     connect(_firmwarePlugin, &FirmwarePlugin::modeIndicatorsChanged, this, &Vehicle::modeIndicatorsChanged);
 

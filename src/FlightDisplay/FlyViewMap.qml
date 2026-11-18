@@ -374,6 +374,56 @@ FlightMap {
         }
     }
 
+    // Eel tags (Bravo SDR payload): where each tag's strongest ping was heard.
+    // Switched on with "Show on map" in the EEL TAGS panel (Eel Tag SDR rear payload).
+    MapItemView {
+        model: (_activeVehicle && QGroundControl.settingsManager.appSettings.payloadEelSdr.value && _activeVehicle.eelTags.showOnMap)
+               ? _activeVehicle.eelTags.tags : []
+
+        delegate: MapQuickItem {
+            coordinate:     modelData.coordinate
+            visible:        modelData.hasCoordinate
+            anchorPoint.x:  eelDot.width / 2
+            anchorPoint.y:  eelDot.height / 2
+            z:              QGroundControl.zOrderMapItems
+
+            sourceItem: Item {
+                width:  eelDot.width + eelLabel.width + ScreenTools.defaultFontPixelWidth / 2
+                height: eelDot.height
+
+                Rectangle {
+                    id:             eelDot
+                    width:          ScreenTools.defaultFontPixelHeight
+                    height:         width
+                    radius:         width / 2
+                    color:          "#e67e22"
+                    border.color:   "white"
+                    border.width:   2
+                }
+                Rectangle {
+                    id:                     eelLabel
+                    anchors.left:           eelDot.right
+                    anchors.leftMargin:     ScreenTools.defaultFontPixelWidth / 2
+                    anchors.verticalCenter: eelDot.verticalCenter
+                    width:                  eelText.implicitWidth + ScreenTools.defaultFontPixelWidth
+                    height:                 eelText.implicitHeight + 2
+                    radius:                 2
+                    color:                  Qt.rgba(0, 0, 0, 0.6)
+
+                    QGCLabel {
+                        id:                 eelText
+                        anchors.centerIn:   parent
+                        color:              "white"
+                        font.pointSize:     ScreenTools.smallFontPointSize
+                        // Peak at the marker's position (best ping heard with good GPS)
+                        text:               isNaN(modelData.locatedPeak) ? modelData.tag
+                                                                         : modelData.tag + "  " + modelData.locatedPeak.toFixed(1)
+                    }
+                }
+            }
+        }
+    }
+
     // Camera trigger points
     MapItemView {
         model: _activeVehicle ? _activeVehicle.cameraTriggerPoints : 0

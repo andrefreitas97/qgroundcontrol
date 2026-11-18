@@ -521,6 +521,13 @@ Item {
         property real topEdgeCenterInset: visible ? y + height : 0
     }
 
+    // Eel tag detections (Bravo SDR payload). Shown when "Eel Tag SDR" is the rear payload.
+    EelTagPanel {
+        anchors.margins:    _toolsMargin
+        anchors.left:       toolStrip.right
+        anchors.top:        mapScale.visible ? mapScale.bottom : parent.top
+    }
+
     Component {
         id: preFlightChecklistPopup
         FlyViewPreFlightChecklistPopup {
