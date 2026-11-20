@@ -44,6 +44,20 @@ Rectangle {
     property bool   _isBravo:                   _activeVehicle ? _activeVehicle.droneFamily === "bravo" : false
     property bool   _vehicleArmed:              _activeVehicle ? _activeVehicle.armed : false
 
+    // After any payload change: offer to reboot the vehicle so it takes effect (same dialog as the
+    // Reboot Vehicle button below the payload list). Deferred so the payload settings are saved first.
+    function _askRebootAfterPayloadChange() {
+        Qt.callLater(function() {
+            if (!_activeVehicle || _vehicleArmed) {
+                return
+            }
+            mainWindow.showMessageDialog(qsTr("Payload Changed"),
+                                         qsTr("Reboot the vehicle for the payload change to take effect.\n\nSelect Ok to reboot vehicle now."),
+                                         Dialog.Cancel | Dialog.Ok,
+                                         function() { _activeVehicle.rebootVehicle() })
+        })
+    }
+
     readonly property real _internalWidthRatio: 0.8
 
     QGCPalette { id: qgcPal }
@@ -110,6 +124,7 @@ Rectangle {
                           ButtonGroup {
                             id: frontPayloadGroup
                             exclusive: true  // Ensures only one button is selected at a time
+                            onClicked: _askRebootAfterPayloadChange()
                         }
 
                          QGCRadioButton {
@@ -165,6 +180,7 @@ Rectangle {
                          ButtonGroup {
                             id: rearPayloadGroup
                             exclusive: true  // Ensures only one button is selected at a time
+                            onClicked: _askRebootAfterPayloadChange()
                         }
 
 
