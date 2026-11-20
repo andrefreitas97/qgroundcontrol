@@ -391,14 +391,27 @@ FlightMap {
                 width:  eelDot.width + eelLabel.width + ScreenTools.defaultFontPixelWidth / 2
                 height: eelDot.height
 
+                // Eel icon on a white disc with a teal (water) ring, so the black drawing reads on any map
                 Rectangle {
                     id:             eelDot
-                    width:          ScreenTools.defaultFontPixelHeight
+                    width:          ScreenTools.defaultFontPixelHeight * 1.5
                     height:         width
                     radius:         width / 2
-                    color:          "#e67e22"
-                    border.color:   "white"
+                    color:          "white"
+                    border.color:   "#00897b"
                     border.width:   2
+
+                    Image {
+                        anchors.centerIn:   parent
+                        width:              parent.width * 0.8
+                        height:             width
+                        source:             "/res/EelTag.png"
+                        sourceSize.width:   width
+                        sourceSize.height:  height
+                        fillMode:           Image.PreserveAspectFit
+                        mipmap:             true
+                        smooth:             true
+                    }
                 }
                 Rectangle {
                     id:                     eelLabel
