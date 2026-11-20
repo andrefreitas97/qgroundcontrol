@@ -38,6 +38,7 @@ class PlanMasterController;
 class QGCCameraManager;
 class QGCCameraControl;
 class QQuickItem;
+class HorizontalFactValueGrid;
 class InstrumentValueAreaController;
 
 class QGCCorePlugin : public QGCTool
@@ -217,5 +218,8 @@ protected:
     QVariantList        _toolBarIndicatorList;
 
 private:
+    /// Telemetry bar defaults for multirotors (this build's layout); other classes keep QGC's
+    void _factValueGridCreateMultiRotorDefaults(HorizontalFactValueGrid& factValueGrid);
+
     QGCCorePlugin_p*    _p;
 };

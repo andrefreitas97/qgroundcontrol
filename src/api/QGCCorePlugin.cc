@@ -347,6 +347,13 @@ void QGCCorePlugin::factValueGridCreateDefaultSettings(const QString& defaultSet
 {
     HorizontalFactValueGrid factValueGrid(defaultSettingsGroup);
 
+    if (factValueGrid.vehicleClass() == QGCMAVLink::VehicleClassMultiRotor) {
+        _factValueGridCreateMultiRotorDefaults(factValueGrid);
+        return;
+    }
+
+    // Other vehicle classes (fixed wing, VTOL, ...): QGC's standard defaults
+
     bool        includeFWValues = factValueGrid.vehicleClass() == QGCMAVLink::VehicleClassFixedWing || factValueGrid.vehicleClass() == QGCMAVLink::VehicleClassVTOL || factValueGrid.vehicleClass() == QGCMAVLink::VehicleClassAirship;
 
     factValueGrid.setFontSize(FactValueGrid::LargeFontSize);
@@ -413,6 +420,45 @@ void QGCCorePlugin::factValueGridCreateDefaultSettings(const QString& defaultSet
     value->setFact("Vehicle", "FlightDistance");
     value->setText(value->fact()->shortDescription());
     value->setShowUnits(true);
+}
+
+void QGCCorePlugin::_factValueGridCreateMultiRotorDefaults(HorizontalFactValueGrid& factValueGrid)
+{
+    // Multirotor telemetry bar on a new install (or after "Reset to defaults"): 2 rows x 5 columns.
+    //   Alt (Baro)  | Alt (AGL)  | Flight Time | Flight Dist  | ESC1 Temp
+    //   Alt (AMSL)  | Gnd Speed  | Home Dist   | Baro 1 Temp  | ESC8 Temp
+    // Settings already saved on a ground station are kept; this only fills in missing ones.
+    factValueGrid.setFontSize(FactValueGrid::LargeFontSize);
+
+    for (int i = 0; i < 5; i++) {
+        factValueGrid.appendColumn();
+    }
+    factValueGrid.appendRow();
+
+    struct DefaultValue {
+        const char* factGroup;      // "Vehicle" or a vehicle fact group (Temperature, EscStatus, ...)
+        const char* factName;
+        const char* text;           // label, same as the fact's short description
+        bool        showUnits;
+    };
+    static const DefaultValue layout[5][2] = {
+        { { "Vehicle",     "AltitudeRelative", "Alt (Baro)",  true  }, { "Vehicle",     "AltitudeAMSL",   "Alt (AMSL)",  true } },
+        { { "Vehicle",     "rangeFinderDist",  "Alt (AGL)",   true  }, { "Vehicle",     "GroundSpeed",    "Gnd Speed",   true } },
+        { { "Vehicle",     "FlightTime",       "Flight Time", false }, { "Vehicle",     "DistanceToHome", "Home Dist",   true } },
+        { { "Vehicle",     "FlightDistance",   "Flight Dist", true  }, { "Temperature", "Temperature1",   "Baro 1 Temp", true } },
+        { { "EscStatus",   "Temperature1",     "ESC1 Temp",   true  }, { "EscStatus",   "Temperature8",   "ESC8 Temp",   true } },
+    };
+
+    for (int col = 0; col < 5; col++) {
+        QmlObjectListModel* column = factValueGrid.columns()->value<QmlObjectListModel*>(col);
+        for (int row = 0; row < 2; row++) {
+            const DefaultValue& d = layout[col][row];
+            InstrumentValueData* value = column->value<InstrumentValueData*>(row);
+            value->setFact(d.factGroup, d.factName);
+            value->setText(d.text);
+            value->setShowUnits(d.showUnits);
+        }
+    }
 }
 
 QQmlApplicationEngine* QGCCorePlugin::createQmlApplicationEngine(QObject* parent)
