@@ -144,7 +144,9 @@ Item {
                     id:                         detailRow
                     anchors.horizontalCenter:   parent.horizontalCenter
                     spacing:                    ScreenTools.defaultFontPixelWidth / 2
-                    visible:                    voltageDetail.visible || currentDetail.visible
+                    // Based on the texts, not the labels' visible: a hidden Row reports its children
+                    // as not visible either, so once hidden (no data yet at startup) it never came back
+                    visible:                    voltageDetail.text !== "" || currentDetail.text !== ""
 
                     // Voltage follows the battery state colour, like the charge above
                     QGCLabel {

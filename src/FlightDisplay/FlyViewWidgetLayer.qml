@@ -64,7 +64,9 @@ Item {
     SiYiCameraOverlay {
         id:                 siyiOverlay
         anchors.fill:       parent
-        visible:            !_mainWindowIsMap && SiYi.activeCamera !== null
+        // Only with a drone connected: without one there is no camera to reach, and the rail would
+        // just show "not responding" (like the stream selector, which also needs a vehicle)
+        visible:            !_mainWindowIsMap && SiYi.activeCamera !== null && !!_activeVehicle
         gimbalController:   _activeVehicle ? _activeVehicle.gimbalController : null
         subStream:          QGroundControl.settingsManager.videoSettings.rtspUrl.value === QGroundControl.settingsManager.videoSettings.rtspUrlZT6Sub.value
         topInset:           _toolsMargin
