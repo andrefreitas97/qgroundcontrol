@@ -109,6 +109,13 @@
     "shortDesc": "Show wind direction and speed on Compass",
     "type":             "bool",
     "default":     true
+},
+{
+    "name":             "showRthBatteryBar",
+    "shortDesc": "Show battery / RTH bar",
+    "longDesc":  "Shows a DJI-style battery bar across the top of the Fly view with the estimate from the battery_return.lua script on the vehicle: battery needed to return home and land, and the time until you need to return. Only available while the script is running with a smart battery.",
+    "type":             "bool",
+    "default":     true
 }
 ]
 }

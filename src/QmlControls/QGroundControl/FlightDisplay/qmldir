@@ -44,6 +44,8 @@ GrenadesMenu                    1.0 GrenadesMenu.qml
 PayloadMenu                      1.0 PayloadMenu.qml
 ConfigMenu                      1.0 ConfigMenu.qml
 EelTagPanel                     1.0 EelTagPanel.qml
+RthBatteryBar                   1.0 RthBatteryBar.qml
+BatteryReturnStatus             1.0 BatteryReturnStatus.qml
 FlyViewFollowRail               1.0 FlyViewFollowRail.qml
 ThermalPointsOverlay                 1.0 ThermalPointsOverlay.qml
 SiYiActionButton                1.0 SiYiActionButton.qml

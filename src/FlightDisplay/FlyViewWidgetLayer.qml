@@ -59,6 +59,9 @@ Item {
 
     property bool   _mainWindowIsMap:       mapControl.pipState.state === mapControl.pipState.fullState
 
+    // Space taken by the battery / RTH bar at the top; widgets anchored to the top move down by this
+    property real   _rthBarInset:           rthBatteryBar.visible ? rthBatteryBar.height + _toolsMargin : 0
+
     // SiYi cameras (ZT6 / A8 mini gimbal, R1M FPV) over the video, official SIYI SDK.
     // Declared before the other widgets so QGC's own panels stay on top.
     SiYiCameraOverlay {
@@ -69,7 +72,7 @@ Item {
         visible:            !_mainWindowIsMap && SiYi.activeCamera !== null && !!_activeVehicle
         gimbalController:   _activeVehicle ? _activeVehicle.gimbalController : null
         subStream:          QGroundControl.settingsManager.videoSettings.rtspUrl.value === QGroundControl.settingsManager.videoSettings.rtspUrlZT6Sub.value
-        topInset:           _toolsMargin
+        topInset:           _toolsMargin + _rthBarInset
         bottomInset:        _totalToolInsets.bottomEdgeCenterInset + _toolsMargin
         // Stay left of the right-hand column (stream selector, instrument panel, photo/video control)
         rightInset:         Math.max(videoStreamSource.visible ? parent.width - videoStreamSource.x : 0,
@@ -115,6 +118,7 @@ Item {
     Row {
         id:                 multiVehiclePanelSelector
         anchors.margins:    _toolsMargin
+        anchors.topMargin:  _toolsMargin + _rthBarInset
         anchors.top:        parent.top
         anchors.right:      parent.right
         width:              _rightPanelWidth
@@ -150,6 +154,7 @@ Item {
 
     GuidedActionConfirm {
         anchors.margins:            _toolsMargin
+        anchors.topMargin:          _toolsMargin + _rthBarInset
         anchors.top:                parent.top
         anchors.horizontalCenter:   parent.horizontalCenter
         z:                          QGroundControl.zOrderTopMost
@@ -160,6 +165,7 @@ Item {
     FlyViewInstrumentPanel {
         id:                         instrumentPanel
         anchors.margins:            _toolsMargin
+        anchors.topMargin:          multiVehiclePanelSelector.visible ? _toolsMargin : _toolsMargin + _rthBarInset
         anchors.top:                multiVehiclePanelSelector.visible ? multiVehiclePanelSelector.bottom : parent.top
         anchors.right:              parent.right
         width:                      _rightPanelWidth
@@ -402,7 +408,7 @@ Item {
     FlyViewToolStrip {
         id:                     toolStrip
         anchors.leftMargin:     _toolsMargin + parentToolInsets.leftEdgeCenterInset
-        anchors.topMargin:      _toolsMargin + parentToolInsets.topEdgeLeftInset
+        anchors.topMargin:      _toolsMargin + parentToolInsets.topEdgeLeftInset + _rthBarInset
         anchors.left:           parent.left
         anchors.top:            parent.top
         z:                      QGroundControl.zOrderWidgets
@@ -445,7 +451,7 @@ Item {
         sourceComponent: Component {
             FlyViewFollowRail {
                 leftInset:      toolStrip.visible ? toolStrip.x + toolStrip.width + _root._toolsMargin : _root._toolsMargin
-                topInset:       mapScale.visible ? mapScale.y + mapScale.height + _root._toolsMargin : _root._toolsMargin
+                topInset:       mapScale.visible ? mapScale.y + mapScale.height + _root._toolsMargin : _root._toolsMargin + _root._rthBarInset
                 bottomInset:    _totalToolInsets.bottomEdgeLeftInset + _root._toolsMargin
             }
         }
@@ -482,6 +488,7 @@ Item {
     MapScale {
         id:                 mapScale
         anchors.margins:    _toolsMargin
+        anchors.topMargin:  _toolsMargin + _rthBarInset
         anchors.left:       toolStrip.right
         anchors.top:        parent.top
         mapControl:         _mapControl
@@ -494,8 +501,20 @@ Item {
     // Eel tag detections (Bravo SDR payload). Shown when "Eel Tag SDR" is the rear payload.
     EelTagPanel {
         anchors.margins:    _toolsMargin
+        anchors.topMargin:  mapScale.visible ? _toolsMargin : _toolsMargin + _rthBarInset
         anchors.left:       toolStrip.right
         anchors.top:        mapScale.visible ? mapScale.bottom : parent.top
+    }
+
+    // DJI-style battery / RTH bar across the top. Toggle: Application Settings > General > Fly View
+    RthBatteryBar {
+        id:                 rthBatteryBar
+        anchors.left:       parent.left
+        anchors.right:      parent.right
+        anchors.top:        parent.top
+        anchors.margins:    _toolsMargin
+        z:                  QGroundControl.zOrderWidgets
+        guidedController:   _guidedController     // shown only while battery_return.lua runs (see RthBatteryBar.visible)
     }
 
     Component {

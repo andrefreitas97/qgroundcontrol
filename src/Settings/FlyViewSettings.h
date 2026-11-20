@@ -29,6 +29,7 @@ public:
     DEFINE_SETTINGFACT(compassShowNextWP)
     DEFINE_SETTINGFACT(compassShowCOG)
     DEFINE_SETTINGFACT(compassShowWind)
+    DEFINE_SETTINGFACT(showRthBatteryBar)
     DEFINE_SETTINGFACT(maxGoToLocationDistance)
     DEFINE_SETTINGFACT(keepMapCenteredOnVehicle)
     DEFINE_SETTINGFACT(showSimpleCameraControl)

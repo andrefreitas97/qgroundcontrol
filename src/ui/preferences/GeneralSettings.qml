@@ -23,6 +23,7 @@ import QGroundControl.MultiVehicleManager   1.0
 import QGroundControl.Palette               1.0
 import QGroundControl.Controllers           1.0
 import QGroundControl.SettingsManager       1.0
+import QGroundControl.FlightDisplay         1.0
 
 import SiYi.Object                          1.0
 
@@ -137,6 +138,32 @@ Rectangle {
                                 visible:    _showLogReplayStatusBar.visible
 
                                 property Fact _showLogReplayStatusBar: QGroundControl.settingsManager.flyViewSettings.showLogReplayStatusBar
+                            }
+
+                            //-- DJI-style battery / RTH bar across the top of the Fly view.
+                            //   Shows the estimate from battery_return.lua, so it is only available while that script runs.
+                            BatteryReturnStatus {
+                                id:         batteryReturnStatus
+                                visible:    false
+                            }
+
+                            FactCheckBox {
+                                id:         rthBarCheckBox
+                                text:       qsTr("Show Battery / RTH Bar")
+                                fact:       _flyViewSettings.showRthBatteryBar
+                                visible:    fact.visible
+                                enabled:    batteryReturnStatus.running
+                            }
+
+                            QGCLabel {
+                                visible:            rthBarCheckBox.visible && !batteryReturnStatus.running
+                                Layout.leftMargin:  ScreenTools.defaultFontPixelWidth * 2
+                                font.pointSize:     ScreenTools.smallFontPointSize
+                                text:               batteryReturnStatus.noSmartBattery ?
+                                                        qsTr("Needs a smart battery: the vehicle's battery doesn't report its own charge") :
+                                                    batteryReturnStatus.detected ?
+                                                        qsTr("battery_return.lua is disabled on the vehicle (BRET_ENABLE = 0)") :
+                                                        qsTr("Needs the battery_return.lua script running on the connected vehicle")
                             }
 
                             RowLayout {

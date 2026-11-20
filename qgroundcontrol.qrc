@@ -302,6 +302,8 @@
         <file alias="QGroundControl/FlightDisplay/GuidedActionConfig.qml">src/FlightDisplay/GuidedActionConfig.qml</file>
         <file alias="QGroundControl/FlightDisplay/ConfigMenu.qml">src/FlightDisplay/ConfigMenu.qml</file>
         <file alias="QGroundControl/FlightDisplay/EelTagPanel.qml">src/FlightDisplay/EelTagPanel.qml</file>
+        <file alias="QGroundControl/FlightDisplay/RthBatteryBar.qml">src/FlightDisplay/RthBatteryBar.qml</file>
+        <file alias="QGroundControl/FlightDisplay/BatteryReturnStatus.qml">src/FlightDisplay/BatteryReturnStatus.qml</file>
         <file alias="QGroundControl/FlightDisplay/FlyViewFollowRail.qml">src/FlightDisplay/FlyViewFollowRail.qml</file>
         <file alias="QGroundControl/FlightDisplay/FollowMath.js">src/FlightDisplay/FollowMath.js</file>
         <file alias="QGroundControl/FlightDisplay/FlyViewVideoSiYiController.qml">src/FlightDisplay/FlyViewVideoSiYiController.qml</file>
