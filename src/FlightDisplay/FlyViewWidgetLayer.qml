@@ -231,39 +231,8 @@ Item {
         property bool _verticalCenter: !QGroundControl.settingsManager.videoSettings.enableCameraMenu.value
     }
 
-    Rectangle {
-        id: zoomMultipleRectangle
-        anchors.bottom: telemetryPanel.top
-        width: zoomMultipleLabel.width + zoomMultipleLabel.width * 0.4
-        height: zoomMultipleLabel.height + zoomMultipleLabel.height * 0.4
-        color: "white"
-        anchors.bottomMargin: 10
-        visible: false
-        anchors.horizontalCenter: telemetryPanel.horizontalCenter
-        radius: 5
-        QGCLabel {
-            id: zoomMultipleLabel
-            text: (zoomMultipleLabel.zoomMultiple / 10).toFixed(1)
-            anchors.centerIn: parent
-            color: "black"
-            font.pixelSize: 48
-
-            Timer {
-                id: visibleTimer
-                interval: 5000
-                running: false
-                repeat: false
-                onTriggered: zoomMultipleRectangle.visible = false
-            }
-
-            property real zoomMultiple: siYiCamera.zoomMultiple
-            onZoomMultipleChanged: {
-                resultRectangle.visible = false
-                zoomMultipleRectangle.visible = true
-                visibleTimer.restart()
-            }
-        }
-    }
+    // The old SiYi client's zoom popup (big "0.1" etc. over the telemetry bar) was removed: it showed
+    // a bogus value when the app opened, and the SiYi camera rail already shows the zoom.
 
     Rectangle {
         id: resultRectangle
@@ -313,7 +282,6 @@ Item {
                     }
 
                     resultTimer.restart()
-                    zoomMultipleRectangle.visible = false
                     resultRectangle.visible = true
                 }
             }
