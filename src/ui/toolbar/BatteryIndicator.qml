@@ -95,18 +95,28 @@ Item {
                 return battery.voltage.valueString + battery.voltage.units
             }
 
+            // Current draw, one decimal to keep the toolbar short ("" when the battery does not report it)
+            function getCurrentText() {
+                return isNaN(battery.current.rawValue) ? "" : battery.current.rawValue.toFixed(1) + battery.current.units
+            }
+
+            // Two lines to keep the toolbar narrow: charge on top, voltage and current underneath
             function getBatteryText() {
                 var percentAvailable = !isNaN(battery.percentRemaining.rawValue)
                 var voltageAvailable = !isNaN(battery.voltage.rawValue)
                 if (percentAvailable) {
-                    var percentText = battery.percentRemaining.rawValue > 98.9 ? qsTr("100%") : battery.percentRemaining.valueString + battery.percentRemaining.units
-                    return voltageAvailable ? percentText + " " + getCellVoltageText() : percentText
+                    return battery.percentRemaining.rawValue > 98.9 ? qsTr("100%") : battery.percentRemaining.valueString + battery.percentRemaining.units
                 } else if (voltageAvailable) {
                     return getCellVoltageText()
                 } else if (battery.chargeState.rawValue !== MAVLink.MAV_BATTERY_CHARGE_STATE_UNDEFINED) {
                     return battery.chargeState.enumStringValue
                 }
                 return qsTr("n/a")
+            }
+
+            // Voltage goes underneath only when the charge % is on top
+            function getDetailVoltageText() {
+                return (!isNaN(battery.percentRemaining.rawValue) && !isNaN(battery.voltage.rawValue)) ? getCellVoltageText() : ""
             }
 
             QGCColoredImage {
@@ -119,12 +129,40 @@ Item {
                 color:              getBatteryColor()
             }
 
-            QGCLabel {
-                text:                   getBatteryText()
-                font.pointSize:         ScreenTools.mediumFontPointSize
-                color:                  getBatteryColor()
+            Column {
                 anchors.verticalCenter: parent.verticalCenter
-                font.bold:              true
+
+                QGCLabel {
+                    anchors.horizontalCenter:   parent.horizontalCenter
+                    text:                       getBatteryText()
+                    color:                      getBatteryColor()
+                    font.bold:                  true
+                    // One line only (nothing underneath): keep the larger size it had before
+                    font.pointSize:             detailRow.visible ? ScreenTools.defaultFontPointSize : ScreenTools.mediumFontPointSize
+                }
+                Row {
+                    id:                         detailRow
+                    anchors.horizontalCenter:   parent.horizontalCenter
+                    spacing:                    ScreenTools.defaultFontPixelWidth / 2
+                    visible:                    voltageDetail.visible || currentDetail.visible
+
+                    // Voltage follows the battery state colour, like the charge above
+                    QGCLabel {
+                        id:             voltageDetail
+                        text:           getDetailVoltageText()
+                        visible:        text !== ""
+                        color:          getBatteryColor()
+                        font.pointSize: ScreenTools.smallFontPointSize
+                    }
+                    // Current is a load reading, not a battery state: normal toolbar colour
+                    QGCLabel {
+                        id:             currentDetail
+                        text:           getCurrentText()
+                        visible:        text !== ""
+                        color:          qgcPal.buttonText
+                        font.pointSize: ScreenTools.smallFontPointSize
+                    }
+                }
             }
         }
     }
@@ -190,6 +228,7 @@ Item {
                                 QGCLabel { text: qsTr("Time Remaining");                        visible: batteryValuesAvailable.timeRemainingAvailable }
                                 QGCLabel { text: qsTr("Charge %") }
                                 QGCLabel { text: qsTr("Total Voltage") }
+                                QGCLabel { text: qsTr("Current");                               visible: batteryValuesAvailable.currentAvailable }
                                 QGCLabel { text: qsTr("Lowest Cell");                           visible: batteryValuesAvailable.cellVoltagesAvailable }
                                 QGCLabel { text: qsTr("Consumed");                              visible: batteryValuesAvailable.mahConsumedAvailable }
                                 QGCLabel { text: qsTr("Temperature");                           visible: batteryValuesAvailable.temperatureAvailable }
@@ -219,6 +258,7 @@ Item {
                                 QGCLabel { text: object.timeRemainingStr.value;                                             visible: batteryValuesAvailable.timeRemainingAvailable }
                                 QGCLabel { text: object.percentRemaining.valueString + " " + object.percentRemaining.units }
                                 QGCLabel { text: object.voltage.valueString + " " + object.voltage.units }
+                                QGCLabel { text: object.current.valueString + " " + object.current.units;                   visible: batteryValuesAvailable.currentAvailable }
                                 QGCLabel { text: object.cellVoltageMin.valueString + " " + object.cellVoltageMin.units + " (" + object.cellCount.rawValue + "S)"; visible: batteryValuesAvailable.cellVoltagesAvailable }
                                 QGCLabel { text: object.mahConsumed.valueString + " " + object.mahConsumed.units;           visible: batteryValuesAvailable.mahConsumedAvailable }
                                 QGCLabel { text: object.temperature.valueString + " " + object.temperature.units;           visible: batteryValuesAvailable.temperatureAvailable }
