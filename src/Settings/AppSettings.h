@@ -24,6 +24,10 @@ class AppSettings : public SettingsGroup
 public:
     AppSettings(QObject* parent = nullptr);
 
+    /// Creates the save folders (Telemetry, Missions, ...) if missing. Called again on Android once
+    /// storage permission is granted, since the first try runs before the permission request.
+    void checkSavePathDirectories() { _checkSavePathDirectories(); }
+
     DEFINE_SETTING_NAME_GROUP()
 
     DEFINE_SETTINGFACT(offlineEditingFirmwareClass)

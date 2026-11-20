@@ -23,6 +23,9 @@
 #include "QGC.h"
 #include "QGCApplication.h"
 #include "AppMessages.h"
+#include "QGCToolbox.h"
+#include "SettingsManager.h"
+#include "AppSettings.h"
 
 #ifndef NO_SERIAL_LINK
     #include "SerialLink.h"
@@ -417,7 +420,12 @@ int main(int argc, char *argv[])
     {
 
 #ifdef __android__
-        checkAndroidWritePermission();
+        // The save folders were first created when the settings loaded, before this permission
+        // request: on the first run after installing they could not be created, and telemetry
+        // logs failed with "Application save directory is not set". Create them again now.
+        if (checkAndroidWritePermission()) {
+            app->toolbox()->settingsManager()->appSettings()->checkSavePathDirectories();
+        }
 #endif
         if (!app->_initForNormalAppBoot()) {
             return -1;
