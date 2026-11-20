@@ -95,6 +95,10 @@ Item {
                         text:   _gps ? _gps.lock.enumStringValue : qsTr("N/A", "No data to display")
                         color:  _lock === 6 ? qgcPal.colorGreen : (_lock === 5 ? qgcPal.colorOrange : qgcPal.text)
                     }
+                    QGCLabel { text: qsTr("Latitude:") }
+                    QGCLabel { text: (_gps && !isNaN(_gps.lat.rawValue)) ? _gps.lat.rawValue.toFixed(7) : qsTr("--.--", "No data to display") }
+                    QGCLabel { text: qsTr("Longitude:") }
+                    QGCLabel { text: (_gps && !isNaN(_gps.lon.rawValue)) ? _gps.lon.rawValue.toFixed(7) : qsTr("--.--", "No data to display") }
                     QGCLabel { text: qsTr("Horizontal accuracy:") }
                     QGCLabel { text: _gps ? _accText(_gps.hacc) : qsTr("N/A", "No data to display") }
                     QGCLabel { text: qsTr("Vertical accuracy:") }
