@@ -168,7 +168,8 @@ Item {
 
         PreFlightCheckGroup {
             name: qsTr("Camera Payload")
-            visible: QGroundControl.settingsManager.appSettings.gimbalCameraA8.value || QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value
+            // Front payload gimbals
+            visible: QGroundControl.settingsManager.appSettings.gimbalCameraA8.value || QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value || QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
 
             PreFlightCheckButton {
                 name:           qsTr("Mount")
@@ -189,7 +190,8 @@ Item {
 
         PreFlightCheckGroup {
             name: qsTr("Tactical Payload")
-            visible: QGroundControl.settingsManager.appSettings.payloadgripper.value || QGroundControl.settingsManager.appSettings.payloadgrenades.value || QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value || QGroundControl.settingsManager.appSettings.celeraCamera.value
+            // Rear payloads (the ZIO is a front payload, under Camera Payload)
+            visible: QGroundControl.settingsManager.appSettings.payloadgripper.value || QGroundControl.settingsManager.appSettings.payloadgrenades.value || QGroundControl.settingsManager.appSettings.celeraCamera.value
 
             PreFlightCheckButton {
                 name:           qsTr("Mount")

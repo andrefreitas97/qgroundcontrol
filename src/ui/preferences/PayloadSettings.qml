@@ -141,6 +141,7 @@ Rectangle {
                                 }else {
                                     QGroundControl.settingsManager.appSettings.gimbalCameraA8.value = true
                                     QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value = false
+                                    QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
                                     QGroundControl.multiVehicleManager.activeVehicle.sendEnableMountA8Action()
                                 }
                             }
@@ -162,6 +163,7 @@ Rectangle {
                                 }else {
                                     QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value = true
                                     QGroundControl.settingsManager.appSettings.gimbalCameraA8.value = false
+                                    QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
                                     QGroundControl.multiVehicleManager.activeVehicle.sendEnableMountZT6Action()
                                 }
                             }
@@ -169,6 +171,42 @@ Rectangle {
                             ButtonGroup.group: frontPayloadGroup  // Assign to the ButtonGroup
                         }
 
+
+                         // Gremsy ZIO: front payload, so it replaces the A8 / ZT6 (rear payloads are kept)
+                         QGCRadioButton {
+                            text:               qsTr("Gimbal Camera ZIO")
+                            visible:            _isBravo
+                            enabled:            !_vehicleArmed
+                            checked:            QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
+                            onClicked:{
+                                if(QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value){
+                                    QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
+                                    QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
+                                    QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
+                                    //QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountZIOAction()
+                                }else {
+                                    // Switch off the SiYi gimbal that was on the front mount
+                                    var a8WasOn  = QGroundControl.settingsManager.appSettings.gimbalCameraA8.value
+                                    var zt6WasOn = QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value
+                                    QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = true
+                                    QGroundControl.settingsManager.appSettings.gimbalCameraA8.value = false
+                                    QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value = false
+                                    if (a8WasOn || zt6WasOn) {
+                                        QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
+                                        QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
+                                    }
+                                    if (a8WasOn) {
+                                        QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountA8Action()
+                                    }
+                                    if (zt6WasOn) {
+                                        QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountZT6Action()
+                                    }
+                                    //QGroundControl.multiVehicleManager.activeVehicle.sendEnableMountZIOAction()
+                                }
+                            }
+                            Layout.columnSpan:  3
+                            ButtonGroup.group: frontPayloadGroup  // Assign to the ButtonGroup
+                        }
 
                           QGCLabel {
                             text:               qsTr("Rear Payload")
@@ -200,11 +238,12 @@ Rectangle {
 
                                      QGroundControl.multiVehicleManager.activeVehicle.sendPositionAction(1)
 
-                                     QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
-                                     QGroundControl.settingsManager.appSettings.celeraCamera.value = false
-                                    QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
-                                    QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
-                                    //QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountZIOAction()
+                                    // The ZIO is a front payload now and stays; only leave the Celera's stream
+                                    if (QGroundControl.settingsManager.appSettings.celeraCamera.value) {
+                                        QGroundControl.settingsManager.appSettings.celeraCamera.value = false
+                                        QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
+                                        QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
+                                    }
                                 }
 
                              }
@@ -226,36 +265,12 @@ Rectangle {
                                     QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
                                     QGroundControl.multiVehicleManager.activeVehicle.setPayloadType(1)
 
-                                     QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
-                                     QGroundControl.settingsManager.appSettings.celeraCamera.value = false
-                                    QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
-                                    QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
-                                    //QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountZIOAction()
-                                }
-                            }
-                            Layout.columnSpan:  3
-                            ButtonGroup.group: rearPayloadGroup  // Assign to the ButtonGroup
-                        }
-
-                         QGCRadioButton {
-                            text:               qsTr("Gimbal Camera ZIO")
-                            visible:            _isBravo
-                            enabled:            !_vehicleArmed
-                            checked:            QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
-                            onClicked:{
-                                if(QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value){
-                                    QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
-                                    QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
-                                    QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
-                                    //QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountZIOAction()
-                                }else {
-                                    QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = true
-                                    //QGroundControl.multiVehicleManager.activeVehicle.sendEnableMountZIOAction()
-
-                                     QGroundControl.settingsManager.appSettings.payloadgripper.value = false
-                                     QGroundControl.settingsManager.appSettings.celeraCamera.value = false
-                                    QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
-                                    QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
+                                    // The ZIO is a front payload now and stays; only leave the Celera's stream
+                                    if (QGroundControl.settingsManager.appSettings.celeraCamera.value) {
+                                        QGroundControl.settingsManager.appSettings.celeraCamera.value = false
+                                        QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
+                                        QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
+                                    }
                                 }
                             }
                             Layout.columnSpan:  3
@@ -278,7 +293,6 @@ Rectangle {
                                     //QGroundControl.multiVehicleManager.activeVehicle.sendEnableMountZIOAction()
 
                                      QGroundControl.settingsManager.appSettings.payloadgripper.value = false
-                                     QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
                                     QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
                                     QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
                                 }
@@ -301,10 +315,11 @@ Rectangle {
 
                                     QGroundControl.settingsManager.appSettings.payloadgripper.value = false
                                     QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
-                                    QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
-                                    QGroundControl.settingsManager.appSettings.celeraCamera.value = false
-                                    QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
-                                    QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
+                                    if (QGroundControl.settingsManager.appSettings.celeraCamera.value) {
+                                        QGroundControl.settingsManager.appSettings.celeraCamera.value = false
+                                        QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
+                                        QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
+                                    }
                                 }
                             }
                             Layout.columnSpan:  3
