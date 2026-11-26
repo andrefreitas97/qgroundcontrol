@@ -930,6 +930,8 @@ const QVariantList& FirmwarePlugin::cameraList(const Vehicle*)
                     this);              // parent
         _cameraList.append(QVariant::fromValue(metaData));
 
+        // GIMBAL_A8_HIDDEN: survey camera preset hidden while the A8 is not in use; change 0 to 1 to bring it back
+#if 0
         metaData = new CameraMetaData(
                     "SIYI A8 mini",
                     tr("SIYI"),
@@ -945,6 +947,7 @@ const QVariantList& FirmwarePlugin::cameraList(const Vehicle*)
                     "",                 // SHOULD BE BLANK FOR NEWLY ADDED CAMERAS. Deprecated translation from older builds.
                     this);              // parent
         _cameraList.append(QVariant::fromValue(metaData));
+#endif
 
         metaData = new CameraMetaData(
                     "SIYI ZT6 Thermal",

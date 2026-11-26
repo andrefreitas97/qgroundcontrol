@@ -319,6 +319,7 @@ Rectangle {
                                 SiYi.camera.analyzeIp(_videoSettings.rtspUrl.value)
                                 gimbalController.activeGimbal = gimbalController.gimbals.get(0)
                                 }
+                // GIMBAL_A8_HIDDEN: never shown while the A8 payload option is hidden (FlyViewWidgetLayer clears the setting)
                 visible:        QGroundControl.settingsManager.appSettings.gimbalCameraA8.value
             }
 

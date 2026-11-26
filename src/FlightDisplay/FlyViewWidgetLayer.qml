@@ -85,7 +85,23 @@ Item {
     property string _siyiStreamKey: [_siyiVideo.videoSource.rawValue, _siyiVideo.rtspUrl.value, _siyiVideo.rtspUrlFPV.value,
                                      _siyiVideo.rtspUrlZT6Main.value, _siyiVideo.rtspUrlA8.value].join("|")
     on_SiyiStreamKeyChanged:        _updateSiYiStreams()
-    Component.onCompleted:          _updateSiYiStreams()
+    Component.onCompleted: {
+        _retireGimbalA8()
+        _updateSiYiStreams()
+    }
+    // GIMBAL_A8_HIDDEN: the A8 is hidden in the payload menu, so a selection left over from an older
+    // install is cleared at startup (otherwise it would stay on with no way to turn it off).
+    // Only QGC's own settings change here; nothing is sent to the drone. Remove this to bring the A8 back.
+    function _retireGimbalA8() {
+        var app   = QGroundControl.settingsManager.appSettings
+        var video = QGroundControl.settingsManager.videoSettings
+        if (video.rtspUrl.value === video.rtspUrlA8.value) {
+            video.rtspUrl.value = video.rtspUrlFPV.value
+        }
+        if (app.gimbalCameraA8.value) {
+            app.gimbalCameraA8.value = false
+        }
+    }
     function _updateSiYiStreams() {
         var rtsp = _siyiVideo.videoSource.rawValue === _siyiVideo.rtspVideoSource
         // The ZT6 and the A8 mini share the gimbal slot; it follows whichever gimbal stream is selected

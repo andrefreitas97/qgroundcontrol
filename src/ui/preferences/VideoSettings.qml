@@ -216,10 +216,11 @@ Rectangle {
                             //}
                         }
 
+                         // GIMBAL_A8_HIDDEN: put "!_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && _showPayloadUrls" back to show it
                          QGCLabel {
                             id:         gimbalA8rtspUrlLabel
                             text:       qsTr("Gimbal A8 RTSP URL")
-                            visible:    !_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && _showPayloadUrls
+                            visible:    false
                         }
                         FactTextField {
                             Layout.preferredWidth:  _comboFieldWidth

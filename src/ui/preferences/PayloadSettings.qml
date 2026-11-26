@@ -127,9 +127,11 @@ Rectangle {
                             onClicked: _askRebootAfterPayloadChange()
                         }
 
+                         // GIMBAL_A8_HIDDEN: the A8 is not in use, so this option is hidden (the code is kept).
+                         // To bring it back, set visible to _isBravo here and see the other GIMBAL_A8_HIDDEN notes.
                          QGCRadioButton {
                             text:               qsTr("Gimbal Camera A8")
-                            visible:            _isBravo
+                            visible:            false
                             enabled:            !_vehicleArmed
                             checked:            QGroundControl.settingsManager.appSettings.gimbalCameraA8.value
                             onClicked:{
