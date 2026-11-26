@@ -261,17 +261,6 @@ Rectangle {
                             visible:                gimbalZIOrtspUrlLabel.visible
                         }
 
-                        QGCLabel {
-                            id:         celeraRtspUrlLabel
-                            text:       qsTr("Celera RTSP URL")
-                            visible:    !_videoAutoStreamConfig && _isRTSP && _videoSettings.rtspUrl.visible && _showPayloadUrls
-                        }
-                        FactTextField {
-                            Layout.preferredWidth:  _comboFieldWidth
-                            fact:                   _videoSettings.rtspUrlCelera
-                            visible:                celeraRtspUrlLabel.visible
-                        }
-
                          QGCLabel {
                             id:         tcpUrlLabel
                             text:       qsTr("TCP URL")

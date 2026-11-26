@@ -41,10 +41,8 @@ Rectangle {
     property var    _activeVehicle:                             QGroundControl.multiVehicleManager.activeVehicle
     property var  gimbalController:             _activeVehicle ? _activeVehicle.gimbalController : undefined
     property var  activeGimbal:                 gimbalController ? gimbalController.activeGimbal : undefined
-    property bool _anyFrontPayload:             _gimbalPayloadSelected || QGroundControl.settingsManager.appSettings.celeraCamera.value
-    // Only wait for a MAVLink gimbal when a gimbal payload is actually fitted.
-    // The Celera has no gimbal, so with only the Celera selected activeGimbal
-    // never appears and the selector would stay disabled forever.
+    property bool _anyFrontPayload:             _gimbalPayloadSelected
+    // Only wait for a MAVLink gimbal when a gimbal payload is actually fitted
     property bool _gimbalPayloadSelected:       QGroundControl.settingsManager.appSettings.gimbalCameraA8.value || QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value || QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
     property bool _selectorReady:               !_communicationLost && _initialConnectComplete && (!!activeGimbal || !_gimbalPayloadSelected)
 
@@ -114,42 +112,6 @@ Rectangle {
 
     property var  vehicleLinkManager:             _activeVehicle ? _activeVehicle.vehicleLinkManager : undefined
 
-    // ---- Celera custom vehicle parameters -----------------------------------
-    // Created by the ArduPilot Lua script (tools/celera/celera_params.lua).
-    //
-    //   CELERA_MODE     image mode      written here
-    //   CELERA_POL      polarization    written here
-    //   CELERA_TRIGGER  photos asked    written here, once per shutter press
-    //   CELERA_SHOTS    photos taken    written by the companion computer only
-    //
-    // NOTE: MAVLink limits a parameter name to 16 characters, which is why the
-    //       polarization parameter is CELERA_POL and not CELERA_POLARIZATION
-    //       (19 chars). Keep these names in sync with the Lua script.
-    property string _celeraModeParam:       "CELERA_MODE"
-    property string _celeraPolParam:        "CELERA_POL"
-    property string _celeraTriggerParam:    "CELERA_TRIGGER"
-    property string _celeraShotsParam:      "CELERA_SHOTS"
-    property string _celeraRecParam:        "CELERA_REC"
-    property string _celeraRecAckParam:     "CELERA_RECACK"
-
-    property int    _celeraTriggerMax:      65535
-
-    // CELERA_MODE only accepts 0 or 2 -> combo index 0/1 maps through this
-    property var    _celeraModeValues:      [ 0, 2 ]
-
-    // The polarization values the camera accepts depend on the image mode, so
-    // the polarization combo is rebuilt whenever the mode changes. Index is no
-    // longer the value - both combos map through their values array.
-    property var    _celeraPolByMode:       ({ 0: [ 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 13 ],
-                                               2: [ 10, 11, 12 ] })
-
-    property int    _celeraMode:            _celeraModeFact ? Math.round(_celeraModeFact.rawValue) : -1
-    property int    _celeraPol:             _celeraPolFact  ? Math.round(_celeraPolFact.rawValue)  : -1
-    property var    _celeraPolValues:       _celeraPolByMode[_celeraMode] !== undefined ? _celeraPolByMode[_celeraMode] : []
-    property var    _celeraPolLabels:       _celeraPolValues.map(function(value) { return value.toString() })
-
-    property bool   _celeraSelected:        _videoSettings.rtspUrl.value == _videoSettings.rtspUrlCelera.value
-
     // Row conditions for the settings dialog. Named once here so the label, the
     // control next to it and the row count below can never drift apart.
     property bool   _zt6MainSelected:       _anyVideoStreamAvailable && _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Main.value
@@ -157,110 +119,6 @@ Rectangle {
     // ZT6 image mode / palette / gain / temperature rows moved to the SiYi camera drawer
     // (cog on the camera rail, SiYiCameraDrawer.qml). They drove the old SiYi client.
     property bool   _siyiLegacyRows:        false
-    property bool   _celeraParamsReady:     _activeVehicle && _activeVehicle.parameterManager ? _activeVehicle.parameterManager.parametersReady : false
-
-    property var    _celeraModeFact:        _celeraParamsReady ? _lookupCeleraFact(_celeraModeParam)    : null
-    property var    _celeraPolFact:         _celeraParamsReady ? _lookupCeleraFact(_celeraPolParam)     : null
-    property var    _celeraTriggerFact:     _celeraParamsReady ? _lookupCeleraFact(_celeraTriggerParam) : null
-    property var    _celeraShotsFact:       _celeraParamsReady ? _lookupCeleraFact(_celeraShotsParam)   : null
-    property var    _celeraRecFact:         _celeraParamsReady ? _lookupCeleraFact(_celeraRecParam)     : null
-    property var    _celeraRecAckFact:      _celeraParamsReady ? _lookupCeleraFact(_celeraRecAckParam)  : null
-
-    property int    _celeraRequested:       _celeraTriggerFact ? Math.round(_celeraTriggerFact.rawValue) : 0
-    property int    _celeraConfirmed:       _celeraShotsFact   ? Math.round(_celeraShotsFact.rawValue)   : 0
-
-    // Recording is a state, not an event, so unlike the photo trigger it is a
-    // plain flag: CELERA_REC is what the operator asked for (QGC writes it),
-    // CELERA_RECACK is what the companion computer is actually doing (only it
-    // writes that). One writer each. Pressing Record twice is harmless.
-    property bool   _celeraRecWanted:       _celeraRecFact    ? Math.round(_celeraRecFact.rawValue)    === 1 : false
-    property bool   _celeraRecActive:       _celeraRecAckFact ? Math.round(_celeraRecAckFact.rawValue) === 1 : false
-
-    // The Pi needs a moment to start or stop ffmpeg. Only call the two out of
-    // step once the grace period has passed.
-    property bool   _celeraRecLate:         !celeraRecGrace.running && _celeraRecAckFact && _celeraRecWanted !== _celeraRecActive
-
-    // A photo legitimately takes a moment to be reported. Only call it a failure
-    // once the grace period has elapsed with the counts still apart.
-    property bool   _celeraCaptureLate:     !celeraCaptureGrace.running && _celeraConfirmed < _celeraRequested
-
-    Timer {
-        id:         celeraCaptureGrace
-        interval:   6000
-    }
-
-    Timer {
-        id:         celeraRecGrace
-        interval:   6000
-    }
-
-    // FactPanelController binds to the active vehicle when it is *constructed*,
-    // and this panel is built at app startup - before any vehicle connects. So a
-    // controller is created on demand, once the parameters are actually there.
-    Component {
-        id: celeraParamControllerComponent
-
-        FactPanelController { }
-    }
-
-    function _lookupCeleraFact(paramName) {
-        var ctrl = celeraParamControllerComponent.createObject(videoStreamSourceSelector)
-        if (!ctrl) {
-            return null
-        }
-        var fact = ctrl.parameterExists(-1, paramName)
-                    ? ctrl.getParameterFact(-1, paramName, false)
-                    : null
-        ctrl.destroy()
-        return fact
-    }
-
-    // Writing the mode can invalidate the polarization, so the two are changed
-    // together here rather than leaving the vehicle holding a combination the
-    // camera cannot use.
-    function setCeleraMode(mode) {
-        if (!_celeraModeFact) {
-            return
-        }
-        _celeraModeFact.rawValue = mode
-
-        if (_celeraPolFact) {
-            var allowed = _celeraPolByMode[mode] !== undefined ? _celeraPolByMode[mode] : []
-            if (allowed.length > 0 && allowed.indexOf(Math.round(_celeraPolFact.rawValue)) === -1) {
-                _celeraPolFact.rawValue = allowed[0]
-            }
-        }
-    }
-
-    function toggleCeleraRecording() {
-        if (!_celeraRecFact) {
-            mainWindow.showMessageDialog(qsTr("Celera"),
-                                         qsTr("The vehicle has no %1 parameter. Is the Celera Lua script running on the autopilot?").arg(_celeraRecParam))
-            return
-        }
-        // Idempotent by construction: this only ever asserts the state the
-        // operator wants, so a double press cannot leave recording half-on.
-        _celeraRecFact.rawValue = _celeraRecWanted ? 0 : 1
-        celeraRecGrace.restart()
-    }
-
-    function triggerCeleraPhoto() {
-        if (!_celeraTriggerFact) {
-            mainWindow.showMessageDialog(qsTr("Celera"),
-                                         qsTr("The vehicle has no %1 parameter. Is the Celera Lua script running on the autopilot?").arg(_celeraTriggerParam))
-            return
-        }
-
-        // Wrap rather than growing without bound. A wrap makes the value go
-        // down, which the companion computer treats as a resync - it costs at
-        // most the one press that wraps.
-        var current = _celeraRequested
-        if (!(current >= 0) || current >= _celeraTriggerMax) {
-            current = 0
-        }
-        _celeraTriggerFact.rawValue = current + 1
-        celeraCaptureGrace.restart()
-    }
 
 
     ColumnLayout {
@@ -363,77 +221,6 @@ Rectangle {
                                 }
                 visible:        QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
             }
-
-            QGCRadioButton {
-                font.pointSize: ScreenTools.smallFontPointSize
-                text:           qsTr("Celera\nStream")
-                font.bold:      _videoSettings.rtspUrl.value == _videoSettings.rtspUrlCelera.value ? true : false
-                checked:        _videoSettings.rtspUrl.value == _videoSettings.rtspUrlCelera.value ? true : false
-                // No SiYi.camera.analyzeIp() here: the Celera is not a SiYi camera,
-                // so pointing the SiYi SDK at it only produces an endless stream of
-                // "Connection refused". The SiYi overlay is hidden while Celera is
-                // selected instead (FlyViewVideo.qml).
-                onClicked:      _videoSettings.rtspUrl.value = _videoSettings.rtspUrlCelera.value
-                visible:        QGroundControl.settingsManager.appSettings.celeraCamera.value
-            }
-        }
-
-        // Celera photo trigger. The Celera has no MAVLink camera, so a press
-        // increments CELERA_TRIGGER and the companion computer answers by
-        // incrementing CELERA_SHOTS once the photo has actually been taken.
-        ColumnLayout {
-            Layout.alignment:   Qt.AlignHCenter
-            spacing:            ScreenTools.defaultFontPixelHeight / 4
-            visible:            _celeraSelected && _celeraTriggerFact
-
-            QGCButton {
-                Layout.alignment:   Qt.AlignHCenter
-                text:               qsTr("Take Photo")
-                enabled:            !_communicationLost && _initialConnectComplete
-                onClicked:          triggerCeleraPhoto()
-            }
-
-            // "taken / asked". Turns amber when a request has gone unanswered
-            // for longer than the grace period.
-            QGCLabel {
-                Layout.alignment:   Qt.AlignHCenter
-                font.pointSize:     ScreenTools.smallFontPointSize
-                visible:            _celeraShotsFact
-                text:               qsTr("%1 / %2").arg(_celeraConfirmed).arg(_celeraRequested)
-                color:              _celeraCaptureLate ? qgcPal.colorOrange : qgcPal.text
-            }
-
-            // Record / Stop. The label follows what the companion computer says
-            // it is doing, not what was asked for, so a request that never took
-            // effect cannot look like success.
-            QGCButton {
-                Layout.alignment:   Qt.AlignHCenter
-                visible:            _celeraRecFact
-                text:               _celeraRecActive ? qsTr("Stop Recording") : qsTr("Record")
-                enabled:            !_communicationLost && _initialConnectComplete
-                onClicked:          toggleCeleraRecording()
-            }
-
-            Row {
-                Layout.alignment:   Qt.AlignHCenter
-                spacing:            ScreenTools.defaultFontPixelWidth / 2
-                visible:            _celeraRecAckFact && (_celeraRecActive || _celeraRecLate)
-
-                Rectangle {
-                    anchors.verticalCenter: parent.verticalCenter
-                    width:      ScreenTools.defaultFontPixelHeight / 2
-                    height:     width
-                    radius:     width / 2
-                    color:      _celeraRecLate ? qgcPal.colorOrange : qgcPal.colorRed
-                }
-
-                QGCLabel {
-                    font.pointSize: ScreenTools.smallFontPointSize
-                    text:           _celeraRecLate ? (_celeraRecWanted ? qsTr("starting...") : qsTr("stopping..."))
-                                                   : qsTr("REC")
-                    color:          _celeraRecLate ? qgcPal.colorOrange : qgcPal.text
-                }
-            }
         }
     }
 
@@ -511,11 +298,6 @@ Rectangle {
             title:      qsTr("Settings")
             buttons:    StandardButton.Close
 
-            // The Celera parameter facts live on the panel root - see the
-            // block at the top of this file.
-            property bool   showCeleraMode:     _anyVideoStreamAvailable && _celeraSelected && _celeraModeFact !== null
-            property bool   showCeleraPol:      _anyVideoStreamAvailable && _celeraSelected && _celeraPolFact  !== null
-
             ColumnLayout {
                 spacing: _margins
 
@@ -549,8 +331,6 @@ Rectangle {
                         + (_anyVideoStreamAvailable ? 1 : 0)                                                                            // Video Flip
                         + (_siyiLegacyRows ? 1 : 0)                                                                                    // Image Mode
                         + (_siyiLegacyRows ? 4 : 0)                                                                                   // Thermal Palette, Thermal Gain, Max/Min Temperature Points, Point Temperature
-                        + (settingsDialog.showCeleraMode ? 1 : 0)                                                                       // Celera Image Mode
-                        + (settingsDialog.showCeleraPol ? 1 : 0)                                                                        // Celera Polarization
                         + (_mavlinkCameraStorageSupported ? 1 : 0)                                                                      // Storage
                         // "Reset Camera Defaults" is hard-coded invisible, so it is not counted.
 
@@ -639,16 +419,6 @@ Rectangle {
                     QGCLabel {
                         text:               qsTr("Point Temperature")
                         visible:            _siyiLegacyRows
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Celera Image Mode")
-                        visible:            settingsDialog.showCeleraMode
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Celera Polarization")
-                        visible:            settingsDialog.showCeleraPol
                     }
 
 
@@ -816,12 +586,6 @@ Rectangle {
                         onClicked:          _videoStreamSettings.videoFlip_GimbalZIO.rawValue = checked ? true : false
                     }
 
-                    QGCSwitch {
-                        checked:            _videoStreamSettings.videoFlip_Celera.rawValue
-                        visible:            _anyVideoStreamAvailable && _videoSettings.rtspUrl.value == _videoSettings.rtspUrlCelera.value
-                        onClicked:          _videoStreamSettings.videoFlip_Celera.rawValue = checked ? true : false
-                    }
-
                     //FactComboBox {
                     //    Layout.fillWidth:   true
                     //    sizeToContents:     true
@@ -894,30 +658,6 @@ Rectangle {
                         onActivated: {
                                       //camera.requestPointTemp( 1920*(3/4), 1080/2, _videoStreamSettings.pointTemp.rawValue)
                                                     }
-                    }
-
-                    QGCComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        model:              [ qsTr("Mode 0"), qsTr("Mode 2") ]
-                        visible:            settingsDialog.showCeleraMode
-                        currentIndex:       videoStreamSourceSelector._celeraModeValues.indexOf(videoStreamSourceSelector._celeraMode)
-                        onActivated:        videoStreamSourceSelector.setCeleraMode(videoStreamSourceSelector._celeraModeValues[index])
-                    }
-
-                    QGCComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        model:              videoStreamSourceSelector._celeraPolLabels
-                        visible:            settingsDialog.showCeleraPol
-                        // -1 when the vehicle holds a value the current mode does
-                        // not allow: shows nothing rather than a wrong selection.
-                        currentIndex:       videoStreamSourceSelector._celeraPolValues.indexOf(videoStreamSourceSelector._celeraPol)
-                        onActivated: {
-                            if (videoStreamSourceSelector._celeraPolFact) {
-                                videoStreamSourceSelector._celeraPolFact.rawValue = videoStreamSourceSelector._celeraPolValues[index]
-                            }
-                        }
                     }
 
 

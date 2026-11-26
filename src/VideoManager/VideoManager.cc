@@ -111,10 +111,10 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
    // Sentinela: keep the forwarded video's rotation tag equal to what QGC shows, live.
    for (Fact* f : { _videoSettings->videoSource(), _videoSettings->rtspUrl(), _videoSettings->rtspUrlFPV(), _videoSettings->rtspUrlA8(),
                     _videoSettings->rtspUrlZT6Main(), _videoSettings->rtspUrlZT6Sub(),
-                    _videoSettings->rtspUrlZIO(), _videoSettings->rtspUrlCelera(),
+                    _videoSettings->rtspUrlZIO(),
                     _videoSettings->videoFlip_FPV(), _videoSettings->videoFlip_GimbalA8(),
                     _videoSettings->videoFlip_GimbalZT6Main(), _videoSettings->videoFlip_GimbalZT6Sub(),
-                    _videoSettings->videoFlip_GimbalZIO(), _videoSettings->videoFlip_Celera() }) {
+                    _videoSettings->videoFlip_GimbalZIO() }) {
        connect(f, &Fact::rawValueChanged, this, &VideoManager::_updateForwardRotation);
    }
    _updateForwardRotation();
@@ -1018,8 +1018,7 @@ VideoManager::_updateForwardRotation()
          || is(_videoSettings->rtspUrlA8(),      _videoSettings->videoFlip_GimbalA8())
          || is(_videoSettings->rtspUrlZT6Main(), _videoSettings->videoFlip_GimbalZT6Main())
          || is(_videoSettings->rtspUrlZT6Sub(),  _videoSettings->videoFlip_GimbalZT6Sub())
-         || is(_videoSettings->rtspUrlZIO(),     _videoSettings->videoFlip_GimbalZIO())
-         || is(_videoSettings->rtspUrlCelera(),  _videoSettings->videoFlip_Celera());
+         || is(_videoSettings->rtspUrlZIO(),     _videoSettings->videoFlip_GimbalZIO());
     GstVideoReceiver::setForwardRotated(flip);
 #endif
 }

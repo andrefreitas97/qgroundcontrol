@@ -44,17 +44,15 @@ Item {
     property bool _GimbalZT6Mainvideo: _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Main.value ? true : false
     property bool _GimbalZT6Subvideo: _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Sub.value ? true : false
     property bool _GimbalZIOvideo: _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZIO.value ? true : false
-    property bool _Celeravideo: _videoSettings.rtspUrl.value == _videoSettings.rtspUrlCelera.value ? true : false
     property bool _flipFPV: _videoSettings.videoFlip_FPV.rawValue
     property bool _flipGimbalA8: _videoSettings.videoFlip_GimbalA8.rawValue
     property bool _flipGimbalZT6Main: _videoSettings.videoFlip_GimbalZT6Main.rawValue
     property bool _flipGimbalZT6Sub: _videoSettings.videoFlip_GimbalZT6Sub.rawValue
     property bool _flipGimbalZIO: _videoSettings.videoFlip_GimbalZIO.rawValue
-    property bool _flipCelera: _videoSettings.videoFlip_Celera.rawValue
     // Flip only applies to the RTSP source: the per-camera URLs are RTSP URLs, so with UDP/TCP/UVC/etc.
     // the stale rtspUrl setting must not rotate the video.
     property bool _isRTSP: _videoSettings.videoSource.rawValue === _videoSettings.rtspVideoSource
-    property bool _flip: _isRTSP && ((_FPVvideo && _flipFPV) || (_GimbalA8video && _flipGimbalA8) || (_GimbalZT6Mainvideo && _flipGimbalZT6Main) || (_GimbalZT6Subvideo && _flipGimbalZT6Sub) || (_GimbalZIOvideo && _flipGimbalZIO) || (_Celeravideo && _flipCelera))
+    property bool _flip: _isRTSP && ((_FPVvideo && _flipFPV) || (_GimbalA8video && _flipGimbalA8) || (_GimbalZT6Mainvideo && _flipGimbalZT6Main) || (_GimbalZT6Subvideo && _flipGimbalZT6Sub) || (_GimbalZIOvideo && _flipGimbalZIO))
 
     function getWidth() {
         return videoBackground.getWidth()

@@ -85,13 +85,14 @@ Item {
                                      _siyiVideo.rtspUrlZT6Main.value, _siyiVideo.rtspUrlA8.value].join("|")
     on_SiyiStreamKeyChanged:        _updateSiYiStreams()
     Component.onCompleted: {
-        _retireGimbalA8()
+        _retireRemovedPayloads()
         _updateSiYiStreams()
     }
-    // GIMBAL_A8_HIDDEN: the A8 is hidden in the payload menu, so a selection left over from an older
-    // install is cleared at startup (otherwise it would stay on with no way to turn it off).
-    // Only QGC's own settings change here; nothing is sent to the drone. Remove this to bring the A8 back.
-    function _retireGimbalA8() {
+    // Payload selections left over from an older install are cleared at startup, otherwise they
+    // would stay on with no way to turn them off. Only QGC's own settings change here; nothing is
+    // sent to the drone.
+    // GIMBAL_A8_HIDDEN: the A8 is hidden in the payload menu. Remove the A8 part to bring it back.
+    function _retireRemovedPayloads() {
         var app   = QGroundControl.settingsManager.appSettings
         var video = QGroundControl.settingsManager.videoSettings
         if (video.rtspUrl.value === video.rtspUrlA8.value) {
@@ -99,6 +100,11 @@ Item {
         }
         if (app.gimbalCameraA8.value) {
             app.gimbalCameraA8.value = false
+        }
+        // The Celera camera was removed from the app: a phone that still has its stream selected
+        // goes back to the FPV stream (the Celera's default URL; a custom one can't be recognised now)
+        if (video.rtspUrl.value === "rtsp://192.168.144.55:8554/celera") {
+            video.rtspUrl.value = video.rtspUrlFPV.value
         }
     }
     function _updateSiYiStreams() {

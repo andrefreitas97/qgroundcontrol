@@ -19,7 +19,7 @@ class SiYi : public QObject
     Q_PROPERTY(int iconsHeight READ iconsHeight WRITE setIconsHeight NOTIFY iconsHeightChanged FINAL)
     // Official SIYI SDK (port 37260) cameras. "gimbal" is the swappable gimbal
     // slot (ZT6 or A8 mini, follows the selected gimbal stream); activeCamera is
-    // the one whose stream is on screen, or null for a non-SIYI stream (Celera, ZIO...).
+    // the one whose stream is on screen, or null for a non-SIYI stream (ZIO...).
     Q_PROPERTY(SiYiSdkCamera* gimbal        READ gimbal         CONSTANT)
     Q_PROPERTY(SiYiSdkCamera* zt6           READ gimbal         CONSTANT)   // compatibility alias
     Q_PROPERTY(SiYiSdkCamera* fpv           READ fpv            CONSTANT)

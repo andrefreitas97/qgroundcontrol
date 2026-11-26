@@ -238,37 +238,9 @@ Rectangle {
                                     QGroundControl.multiVehicleManager.activeVehicle.setPayloadType(0)
 
                                      QGroundControl.multiVehicleManager.activeVehicle.sendPositionAction(1)
-
-                                    // The ZIO is a front payload now and stays; only leave the Celera's stream
-                                    if (QGroundControl.settingsManager.appSettings.celeraCamera.value) {
-                                        QGroundControl.settingsManager.appSettings.celeraCamera.value = false
-                                        QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
-                                        QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
-                                    }
                                 }
 
                              }
-                            Layout.columnSpan:  3
-                            ButtonGroup.group: rearPayloadGroup  // Assign to the ButtonGroup
-                        }
-
-                        QGCRadioButton {
-                            text:               qsTr("Camera Celera")
-                            visible:            _isBravo
-                            enabled:            !_vehicleArmed
-                            checked:            QGroundControl.settingsManager.appSettings.celeraCamera.value
-                            onClicked:{
-                                if(QGroundControl.settingsManager.appSettings.celeraCamera.value){
-                                    QGroundControl.settingsManager.appSettings.celeraCamera.value = false
-                                    QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
-                                    QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
-                                    //QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountZIOAction()
-                                }else {
-                                    QGroundControl.settingsManager.appSettings.celeraCamera.value = true
-                                    QGroundControl.settingsManager.appSettings.payloadgripper.value = false
-                                    QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
-                                }
-                            }
                             Layout.columnSpan:  3
                             ButtonGroup.group: rearPayloadGroup  // Assign to the ButtonGroup
                         }
@@ -286,11 +258,6 @@ Rectangle {
                                     QGroundControl.settingsManager.appSettings.payloadEelSdr.value = true
 
                                     QGroundControl.settingsManager.appSettings.payloadgripper.value = false
-                                    if (QGroundControl.settingsManager.appSettings.celeraCamera.value) {
-                                        QGroundControl.settingsManager.appSettings.celeraCamera.value = false
-                                        QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
-                                        QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
-                                    }
                                 }
                             }
                             Layout.columnSpan:  3
