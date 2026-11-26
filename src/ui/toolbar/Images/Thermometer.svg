@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg version="1.1" viewBox="0 0 72 72" xmlns="http://www.w3.org/2000/svg">
+<!-- Thermometer for the toolbar temperature indicator (recoloured by QGCColoredImage) -->
+<path fill="#FFFFFF" fill-rule="evenodd" d="M36 4c-6.1 0-11 4.9-11 11v28.3c-3.8 3.2-6 7.9-6 12.7 0 9.4 7.6 17 17 17s17-7.6 17-17c0-4.8-2.2-9.5-6-12.7V15c0-6.1-4.9-11-11-11zm0 6c2.8 0 5 2.2 5 5v31.4l1.3 0.9c3 2 4.7 5.3 4.7 8.7 0 6.1-4.9 11-11 11s-11-4.9-11-11c0-3.4 1.7-6.7 4.7-8.7l1.3-0.9V15c0-2.8 2.2-5 5-5z"/>
+<path fill="#FFFFFF" d="M33 24h6v25.6c2.9 1.2 5 4.1 5 7.4 0 4.4-3.6 8-8 8s-8-3.6-8-8c0-3.3 2.1-6.2 5-7.4z"/>
+<path fill="#FFFFFF" d="M48 14h8v4h-8zM48 24h8v4h-8zM48 34h8v4h-8z"/>
+</svg>

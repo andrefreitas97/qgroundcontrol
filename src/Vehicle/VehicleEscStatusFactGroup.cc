@@ -173,6 +173,39 @@ VehicleEscStatusFactGroup::VehicleEscStatusFactGroup(QObject* parent)
     _addFact(&_temperatureTenthFact,            _temperatureTenthFactName);
     _addFact(&_temperatureEleventhFact,         _temperatureEleventhFactName);
     _addFact(&_temperatureTwelfthFact,          _temperatureTwelfthFactName);
+
+    _staleTimer.setInterval(1000);
+    connect(&_staleTimer, &QTimer::timeout, this, &VehicleEscStatusFactGroup::_checkStaleBlocks);
+}
+
+void VehicleEscStatusFactGroup::_blockReceived(int block)
+{
+    _blockLastSeen[block].start();
+    _setTelemetryAvailable(true);
+    if (!(_reportingMask & (1 << block))) {
+        _reportingMask |= (1 << block);
+        emit reportingMaskChanged();
+    }
+    if (!_staleTimer.isActive()) {
+        _staleTimer.start();
+    }
+}
+
+void VehicleEscStatusFactGroup::_checkStaleBlocks()
+{
+    int mask = _reportingMask;
+    for (int block = 0; block < 3; block++) {
+        if ((mask & (1 << block)) && (!_blockLastSeen[block].isValid() || _blockLastSeen[block].elapsed() > kStaleMs)) {
+            mask &= ~(1 << block);
+        }
+    }
+    if (mask != _reportingMask) {
+        _reportingMask = mask;
+        emit reportingMaskChanged();
+    }
+    if (_reportingMask == 0) {
+        _staleTimer.stop();
+    }
 }
 
 void VehicleEscStatusFactGroup::handleMessage(Vehicle* /* vehicle */, mavlink_message_t& message)
@@ -204,6 +237,7 @@ void VehicleEscStatusFactGroup::handleMessage(Vehicle* /* vehicle */, mavlink_me
         temperatureSecond()->setRawValue            (content.temperature[1]);
         temperatureThird()->setRawValue             (content.temperature[2]);
         temperatureFourth()->setRawValue            (content.temperature[3]);
+        _blockReceived(0);
     }
 
     if (message.msgid == MAVLINK_MSG_ID_ESC_TELEMETRY_5_TO_8) {
@@ -232,6 +266,7 @@ void VehicleEscStatusFactGroup::handleMessage(Vehicle* /* vehicle */, mavlink_me
         temperatureSixth()->setRawValue             (content.temperature[1]);
         temperatureSeventh()->setRawValue           (content.temperature[2]);
         temperatureEight()->setRawValue             (content.temperature[3]);
+        _blockReceived(1);
     }
 
     if (message.msgid == MAVLINK_MSG_ID_ESC_TELEMETRY_9_TO_12) {
@@ -260,5 +295,6 @@ void VehicleEscStatusFactGroup::handleMessage(Vehicle* /* vehicle */, mavlink_me
         temperatureTenth()->setRawValue             (content.temperature[1]);
         temperatureEleventh()->setRawValue           (content.temperature[2]);
         temperatureTwelfth()->setRawValue             (content.temperature[3]);
+        _blockReceived(2);
     }
 }

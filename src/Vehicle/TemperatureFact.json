@@ -23,6 +23,27 @@
     "type":             "double",
     "decimalPlaces":    0,
     "units":            "ºC"
+},
+{
+    "name":             "imuTemp1",
+    "shortDesc": "IMU 1 Temp",
+    "type":             "double",
+    "decimalPlaces":    0,
+    "units":            "ºC"
+},
+{
+    "name":             "imuTemp2",
+    "shortDesc": "IMU 2 Temp",
+    "type":             "double",
+    "decimalPlaces":    0,
+    "units":            "ºC"
+},
+{
+    "name":             "imuTemp3",
+    "shortDesc": "IMU 3 Temp",
+    "type":             "double",
+    "decimalPlaces":    0,
+    "units":            "ºC"
 }
 ]
 }

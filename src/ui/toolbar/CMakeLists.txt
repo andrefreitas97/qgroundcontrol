@@ -16,5 +16,6 @@ add_custom_target(UiToolbarQml
 		RCRSSIIndicator.qml
 		SignalStrength.qml
 		TelemetryRSSIIndicator.qml
+		TemperatureIndicator.qml
 		VTOLModeIndicator.qml
 )

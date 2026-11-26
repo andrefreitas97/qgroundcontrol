@@ -12,6 +12,9 @@
 #include "FactGroup.h"
 #include "QGCMAVLink.h"
 
+#include <QElapsedTimer>
+#include <QTimer>
+
 class Vehicle;
 
 class VehicleEscStatusFactGroup : public FactGroup
@@ -22,6 +25,11 @@ public:
     VehicleEscStatusFactGroup(QObject* parent = nullptr);
 
     //Q_PROPERTY(Fact* index              READ index              CONSTANT)
+
+    // ESC telemetry blocks heard in the last few seconds: bit 0 = ESC 1-4, bit 1 = ESC 5-8,
+    // bit 2 = ESC 9-12. A block that stops reporting is dropped, so stale values are not shown as live.
+    Q_PROPERTY(int  reportingMask       READ reportingMask      NOTIFY reportingMaskChanged)
+    int reportingMask() const { return _reportingMask; }
 
     Q_PROPERTY(Fact* rpmFirst           READ rpmFirst           CONSTANT)
     Q_PROPERTY(Fact* rpmSecond          READ rpmSecond          CONSTANT)
@@ -132,6 +140,11 @@ public:
     // Overrides from FactGroup
     void handleMessage(Vehicle* vehicle, mavlink_message_t& message) override;
 
+signals:
+    void reportingMaskChanged();
+
+public:
+
     //static const char* _indexFactName;
 
     static const char* _rpmFirstFactName;
@@ -240,4 +253,12 @@ private:
     Fact _temperatureTenthFact;
     Fact _temperatureEleventhFact;
     Fact _temperatureTwelfthFact;
+
+    void _blockReceived     (int block);
+    void _checkStaleBlocks  ();
+
+    static constexpr int kStaleMs = 3000;   ///< a block is dropped after this long without a message
+    int             _reportingMask = 0;
+    QElapsedTimer   _blockLastSeen[3];
+    QTimer          _staleTimer;
 };
