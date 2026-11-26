@@ -234,7 +234,6 @@ Rectangle {
                                     QGroundControl.settingsManager.appSettings.payloadgripper.value = false
                                 }else {
                                     QGroundControl.settingsManager.appSettings.payloadgripper.value = true
-                                    QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
                                     QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
                                     QGroundControl.multiVehicleManager.activeVehicle.setPayloadType(0)
 
@@ -253,32 +252,6 @@ Rectangle {
                             ButtonGroup.group: rearPayloadGroup  // Assign to the ButtonGroup
                         }
 
-                         QGCRadioButton {
-                            text:               qsTr("Grenade Dropper")
-                            visible:            _isBravo
-                            enabled:            !_vehicleArmed
-                            checked:            QGroundControl.settingsManager.appSettings.payloadgrenades.value === true
-                            onClicked:{
-                                if(QGroundControl.settingsManager.appSettings.payloadgrenades.value){
-                                    QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
-                                }else {
-                                    QGroundControl.settingsManager.appSettings.payloadgrenades.value = true
-                                    QGroundControl.settingsManager.appSettings.payloadgripper.value = false
-                                    QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
-                                    QGroundControl.multiVehicleManager.activeVehicle.setPayloadType(1)
-
-                                    // The ZIO is a front payload now and stays; only leave the Celera's stream
-                                    if (QGroundControl.settingsManager.appSettings.celeraCamera.value) {
-                                        QGroundControl.settingsManager.appSettings.celeraCamera.value = false
-                                        QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
-                                        QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
-                                    }
-                                }
-                            }
-                            Layout.columnSpan:  3
-                            ButtonGroup.group: rearPayloadGroup  // Assign to the ButtonGroup
-                        }
-
                         QGCRadioButton {
                             text:               qsTr("Camera Celera")
                             visible:            _isBravo
@@ -292,10 +265,7 @@ Rectangle {
                                     //QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountZIOAction()
                                 }else {
                                     QGroundControl.settingsManager.appSettings.celeraCamera.value = true
-                                    //QGroundControl.multiVehicleManager.activeVehicle.sendEnableMountZIOAction()
-
-                                     QGroundControl.settingsManager.appSettings.payloadgripper.value = false
-                                    QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
+                                    QGroundControl.settingsManager.appSettings.payloadgripper.value = false
                                     QGroundControl.settingsManager.appSettings.payloadEelSdr.value = false
                                 }
                             }
@@ -316,7 +286,6 @@ Rectangle {
                                     QGroundControl.settingsManager.appSettings.payloadEelSdr.value = true
 
                                     QGroundControl.settingsManager.appSettings.payloadgripper.value = false
-                                    QGroundControl.settingsManager.appSettings.payloadgrenades.value = false
                                     if (QGroundControl.settingsManager.appSettings.celeraCamera.value) {
                                         QGroundControl.settingsManager.appSettings.celeraCamera.value = false
                                         QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value

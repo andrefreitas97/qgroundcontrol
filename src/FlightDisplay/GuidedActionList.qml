@@ -75,12 +75,6 @@ Rectangle {
             text:       guidedController.gripperMessage,
             action:     guidedController.actionGripper,
             visible:    false//guidedController.showGripper
-        },
-        {
-            title:      guidedController.grenadesTitle,
-            text:       guidedController.grenadesMessage,
-            action:     guidedController.actionGrenades,
-            visible:    false//guidedController.showGrenades
         }
     ]
 

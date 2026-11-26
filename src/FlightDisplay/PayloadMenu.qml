@@ -53,23 +53,6 @@ Component {
                     close()
                 }
             }
-
-
-            QGCColumnButton {
-                id: grenades
-                text:                   "Grenades"
-                iconSource:             "/res/Grenade.svg"
-                pointSize:              ScreenTools.defaultFontPointSize * 1
-                backRadius:             width / 40
-                heightFactor:           0.75
-                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 30
-                Layout.preferredHeight: Layout.preferredWidth / 1.20
-                visible: _guidedController.showGrenades
-                onClicked: {
-                    _guidedController.confirmAction(_guidedController.actionGrenades)
-                    close()
-                }
-            }
         }
     }
 }

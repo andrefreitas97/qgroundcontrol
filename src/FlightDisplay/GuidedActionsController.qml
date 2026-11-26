@@ -43,7 +43,6 @@ Item {
     readonly property string rtlTitle:                      qsTr("Return")
     readonly property string takeoffTitle:                  qsTr("Takeoff")
     readonly property string gripperTitle:                  qsTr("Gripper Function")
-    readonly property string grenadesTitle:                  qsTr("Grenades Function")
     readonly property string heightTitle:                 qsTr("Height Source Function")
     readonly property string positionTitle:                     qsTr("Position Source Function")
     readonly property string landingAssistTitle:                     qsTr("Landing Assist Function")
@@ -73,7 +72,6 @@ Item {
     readonly property string emergencyStopMessage:              qsTr("WARNING: THIS WILL STOP ALL MOTORS. IF VEHICLE IS CURRENTLY IN THE AIR IT WILL CRASH.")
     readonly property string takeoffMessage:                    qsTr("Takeoff from ground and hold position.")
     readonly property string gripperMessage:                    qsTr("Confirm cargo action.")
-    readonly property string grenadesMessage:                    qsTr("Confirm Grenade Launcher action.")
     readonly property string heightMessage:                      qsTr("Set Height Source.")
     readonly property string positionMessage:                    qsTr("Set Position Source.")
     readonly property string landingAssistMessage:                    qsTr("Set Landing Assist option.")
@@ -124,7 +122,6 @@ Item {
     readonly property int actionChangeSpeed:                25
     readonly property int actionGripper:                    26
     readonly property int actionSetHome:                    27
-     readonly property int actionGrenades:                   28
      readonly property int actionHeight:                  29
      readonly property int actionPosition:                     30
     readonly property int actionLandingAssist:                     31
@@ -159,7 +156,6 @@ Item {
 
     property bool   _communicationLost: _activeVehicle ? _activeVehicle.vehicleLinkManager.communicationLost : false
     property Fact _payloadgripper: QGroundControl.settingsManager.appSettings.payloadgripper
-    property Fact _payloadgrenades: QGroundControl.settingsManager.appSettings.payloadgrenades
 
     // Drone model from BRD_SERIAL_NUM (Vehicle::droneFamily)
     property bool   _vehiclealfaext: _activeVehicle ? _activeVehicle.droneFamily === "alfaext" : false
@@ -168,11 +164,10 @@ Item {
     property bool   _vehiclebravo: _activeVehicle ? _activeVehicle.droneFamily === "bravo" : false
 
         property bool showGripper:         _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _activeVehicle.hasGripper && _payloadgripper.value
-        property bool showGrenades:        _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _payloadgrenades.value
         property bool showHeight:          _guidedActionsEnabled && !_communicationLost && _initialConnectComplete
         property bool showPosition:        _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _vehiclebravo
         property bool showLandingAssist:   _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _vehiclebravo
-        property bool showPayload:         _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && (_payloadgrenades.value || _payloadgripper.value)
+        property bool showPayload:         _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _payloadgripper.value
         property bool showSensors:         _guidedActionsEnabled && !_communicationLost && _initialConnectComplete
         property bool showConfig:          _guidedActionsEnabled && !_communicationLost && _initialConnectComplete
 
@@ -209,7 +204,6 @@ Item {
     property bool   _fixedWing:             _activeVehicle ? _activeVehicle.fixedWing || _activeVehicle.vtolInFwdFlight : false
     property bool  _speedLimitsAvailable:   _activeVehicle && ((_fixedWing && _activeVehicle.haveFWSpeedLimits) || (!_fixedWing && _activeVehicle.haveMRSpeedLimits))
     property var   _gripperFunction:        undefined
-     property int   _grenadesFunction:       0
     property int   _heightFunction:       0
     property int   _positionFunction:       0
     property int   _landingAssistFunction:       0
@@ -554,12 +548,6 @@ Item {
             confirmDialog.message = gripperMessage
             _widgetLayer._gripperMenu.createObject(mainWindow).open()
             break
-        case actionGrenades:
-            confirmDialog.hideTrigger = true
-            confirmDialog.title = grenadesTitle
-            confirmDialog.message = grenadesMessage
-            _widgetLayer._grenadesMenu.createObject(mainWindow).open()
-            break
         case actionHeight:
             confirmDialog.hideTrigger = true
             confirmDialog.title = heightTitle
@@ -676,9 +664,6 @@ Item {
             break
         case actionGripper:           
             _gripperFunction === undefined ? _activeVehicle.sendGripperAction(Vehicle.Invalid_option) :  _activeVehicle.sendGripperAction(_gripperFunction)
-            break
-        case actionGrenades:
-            _activeVehicle.sendGrenadesAction(_grenadesFunction)
             break
         case actionHeight:
             _activeVehicle.sendHeightAction(_heightFunction)

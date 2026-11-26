@@ -61,7 +61,6 @@
         <file alias="Gripper.svg">resources/Gripper.svg</file>
         <file alias="GripperRelease.svg">resources/GripperRelease.svg</file>
         <file alias="GripperGrab.svg">resources/GripperGrab.svg</file>
-        <file alias="Grenade.svg">resources/Grenade.svg</file>
         <file alias="Height.svg">resources/Height.svg</file>
         <file alias="gps.svg">resources/gps.svg</file>
         <file alias="location.svg">resources/location.svg</file>

@@ -40,7 +40,6 @@ ObstacleDistanceOverlayMap      1.0 ObstacleDistanceOverlayMap.qml
 ObstacleDistanceOverlayVideo    1.0 ObstacleDistanceOverlayVideo.qml
 GripperMenu                     1.0 GripperMenu.qml
 OnScreenGimbalController        1.0 OnScreenGimbalController.qml
-GrenadesMenu                    1.0 GrenadesMenu.qml
 PayloadMenu                      1.0 PayloadMenu.qml
 ConfigMenu                      1.0 ConfigMenu.qml
 EelTagPanel                     1.0 EelTagPanel.qml

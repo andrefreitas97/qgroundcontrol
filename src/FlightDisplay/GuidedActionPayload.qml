@@ -27,6 +27,5 @@ ToolStripAction {
         _guidedController.closeAll()
 
         if (QGroundControl.settingsManager.appSettings.payloadgripper.value === true) {_guidedController.confirmAction(_guidedController.actionGripper)}
-        if (QGroundControl.settingsManager.appSettings.payloadgrenades.value === true) {_guidedController.confirmAction(_guidedController.actionGrenades)}
     }
 }

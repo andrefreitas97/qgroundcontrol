@@ -174,7 +174,6 @@ DECLARE_SETTINGSFACT(AppSettings, forwardMavlinkHostName)
 DECLARE_SETTINGSFACT(AppSettings, forwardMavlinkAPMSupportHostName)
 
 DECLARE_SETTINGSFACT(AppSettings, payloadgripper)
-DECLARE_SETTINGSFACT(AppSettings, payloadgrenades)
 DECLARE_SETTINGSFACT(AppSettings, payloadEelSdr)
 DECLARE_SETTINGSFACT(AppSettings, gimbalCameraA8)
 DECLARE_SETTINGSFACT(AppSettings, gimbalCameraZT6)

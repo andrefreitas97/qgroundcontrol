@@ -563,7 +563,6 @@ public:
 
     void cycleServoAction(float servoInstance, float servoPWM);
 
-    Q_INVOKABLE void sendGrenadesAction(int grenadesOption);
 
     Q_INVOKABLE void sendPositionAction(int positionOption);
 

@@ -4621,20 +4621,6 @@ void Vehicle::cycleServoAction(float servoInstance, float servoPWM)
         0, 0, 0);                      // Param 5 ~ 7 : unused
 }
 
-void Vehicle::sendGrenadesAction(int grenadesOption)
-{
-    switch(grenadesOption) {
-    case 1:
-        cycleServoAction(12, 600);
-        break;
-    case 2:
-        cycleServoAction(12, 2200);
-        break;
-    default:
-        break;
-    }
-}
-
 void Vehicle::sendPositionAction(int positionOption)
 {
     switch(positionOption) {
@@ -4751,13 +4737,6 @@ void Vehicle::setPayloadType(int payload_type)
         parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERVO12_MIN" , FactMetaData::valueTypeUint16, 550);
         parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERVO12_TRIM" , FactMetaData::valueTypeUint16, 550);
         setServoAction(12, 2000);
-        break;
-    case 1: // Grenades
-        parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERVO12_FUNCTION" , FactMetaData::valueTypeUint8, 0);
-        parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERVO12_MAX" , FactMetaData::valueTypeUint16, 2200);
-        parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERVO12_MIN" , FactMetaData::valueTypeUint16, 575);
-        parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERVO12_TRIM" , FactMetaData::valueTypeUint16, 1450);
-        setServoAction(12, 1450);
         break;
     default:
         break;

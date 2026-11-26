@@ -349,13 +349,6 @@
     "default":     false
 },
 {
-    "name":             "payloadgrenades",
-    "shortDesc": "Grenades payload selected",
-    "longDesc":  "Depending on the payload selected the app shows different functions in guided actions.",
-    "type":             "bool",
-    "default":     false
-},
-{
     "name":             "payloadEelSdr",
     "shortDesc": "Eel tag SDR payload selected",
     "longDesc":  "Bravo rear payload: SDR with loop antenna detecting eel tags. Shows the EEL TAGS panel in the Fly view.",

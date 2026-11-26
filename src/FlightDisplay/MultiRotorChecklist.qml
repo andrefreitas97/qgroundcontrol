@@ -191,7 +191,7 @@ Item {
         PreFlightCheckGroup {
             name: qsTr("Tactical Payload")
             // Rear payloads (the ZIO is a front payload, under Camera Payload)
-            visible: QGroundControl.settingsManager.appSettings.payloadgripper.value || QGroundControl.settingsManager.appSettings.payloadgrenades.value || QGroundControl.settingsManager.appSettings.celeraCamera.value
+            visible: QGroundControl.settingsManager.appSettings.payloadgripper.value || QGroundControl.settingsManager.appSettings.celeraCamera.value
 
             PreFlightCheckButton {
                 name:           qsTr("Mount")

@@ -49,7 +49,6 @@ Item {
     property rect   _centerViewport:        Qt.rect(0, 0, width, height)
     property real   _rightPanelWidth:       ScreenTools.defaultFontPixelWidth * 30
     property alias  _gripperMenu:           gripperOptions
-    property alias  _grenadesMenu:          grenadesOptions
     property alias  _payloadMenu:     payloadOptions
     property alias  _configMenu:     configOptions
 
@@ -440,10 +439,6 @@ Item {
 
     GripperMenu {
         id: gripperOptions
-    }
-
-    GrenadesMenu {
-        id: grenadesOptions
     }
 
     PayloadMenu {

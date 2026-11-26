@@ -629,21 +629,19 @@
         {
             "id":           184,
             "rawName":      "MAV_CMD_DO_REPEAT_SERVO",
-            "friendlyName": "Grenade Dropper",
-            "description":  "Select Grenade to launch.",
-            "category":     "Payloads",
+            "friendlyName": "Cycle servo",
+            "description":  "Set servo to specified PWM value.",
             "param1": {
                 "label":            "Servo",
-                "default":          11,
+                "default":          1,
                 "decimalPlaces":    0,
                 "min":              0
             },
             "param2": {
-                "label":            "Grenade",
-                "enumStrings":      "1,2",
-                "enumValues":       "600,2200",
-                "default":          600,
-                "decimalPlaces":    0
+                "label":            "PWM",
+                "default":          1000,
+                "decimalPlaces":    0,
+                "min":              0
             },
             "param3": {
                 "label":            "Cycles",
@@ -654,12 +652,11 @@
             },
             "param4": {
                 "label":            "Time",
-                "default":          2,
+                "default":          10,
                 "units":            "secs",
                 "decimalPlaces":    0,
                 "min":              0
-            },
-            "paramRemove":  "1,3,4"
+            }
         },
         {
             "id":           187,
