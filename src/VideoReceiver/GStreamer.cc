@@ -17,6 +17,9 @@
 #include <QDebug>
 
 #include "GStreamer.h"
+
+#include <QHash>
+#include <QStringList>
 #include "GstVideoReceiver.h"
 
 QGC_LOGGING_CATEGORY(GStreamerLog, "GStreamerLog")
@@ -112,6 +115,10 @@ static void qgcputenv(const QString& key, const QString& root, const QString& pa
 }
 #endif
 
+// Ranks the decoders had before blacklist() raised them, so a later call with another option puts them
+// back: the "Video decode priority" setting applies while QGC runs (VideoManager restarts the video)
+static QHash<QString, guint> s_originalRanks;
+
 void
 GStreamer::blacklist(VideoSettings::VideoDecoderOptions option)
 {
@@ -122,11 +129,14 @@ GStreamer::blacklist(VideoSettings::VideoDecoderOptions option)
         return;
     }
 
-    auto changeRank = [registry](const char* featureName, uint16_t rank) {
+    auto setRank = [registry](const char* featureName, guint rank) {
         GstPluginFeature* feature = gst_registry_lookup_feature(registry, featureName);
         if (feature == nullptr) {
             qCDebug(GStreamerLog) << "Failed to change ranking of feature. Featuer does not exist:" << featureName;
             return;
+        }
+        if (!s_originalRanks.contains(QString::fromLatin1(featureName))) {
+            s_originalRanks.insert(QString::fromLatin1(featureName), gst_plugin_feature_get_rank(feature));
         }
 
         qCDebug(GStreamerLog) << "Changing feature (" << featureName << ") to use rank:" << rank;
@@ -134,6 +144,15 @@ GStreamer::blacklist(VideoSettings::VideoDecoderOptions option)
         gst_registry_add_feature(registry, feature);
         gst_object_unref(feature);
     };
+    auto changeRank = [setRank](const char* featureName, uint16_t rank) { setRank(featureName, rank); };
+
+    // Undo the previous option's raised ranks first
+    const QStringList raised = s_originalRanks.keys();
+    for (const QString& name : raised) {
+        if (name != QLatin1String("bcmdec")) {
+            setRank(name.toLatin1().constData(), s_originalRanks.value(name));
+        }
+    }
 
     // Set rank for specific features
     changeRank("bcmdec", GST_RANK_NONE);

@@ -123,6 +123,16 @@ VideoManager::setToolbox(QGCToolbox *toolbox)
 
 #if defined(QGC_GST_STREAMING)
     GStreamer::blacklist(static_cast<VideoSettings::VideoDecoderOptions>(_videoSettings->forceVideoDecoder()->rawValue().toInt()));
+    // "Video decode priority" without restarting QGC: new decoder ranks, then restart the running streams
+    // (the decoder is picked by rank when a stream starts decoding; onStopComplete starts it again)
+    connect(_videoSettings->forceVideoDecoder(), &Fact::rawValueChanged, this, [this]() {
+        GStreamer::blacklist(static_cast<VideoSettings::VideoDecoderOptions>(_videoSettings->forceVideoDecoder()->rawValue().toInt()));
+        for (unsigned id = 0; id < 2; id++) {
+            if (_videoStarted[id]) {
+                _stopReceiver(id);
+            }
+        }
+    });
 #ifndef QGC_DISABLE_UVC
    // If we are using a UVC camera setup the device name
    _updateUVC();
