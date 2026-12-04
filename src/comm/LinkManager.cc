@@ -927,6 +927,12 @@ void LinkManager::_createDynamicForwardLink(const char* linkName, QString hostNa
     udpConfig->setDynamic(true);
     
     udpConfig->addHost(hostName);
+    // Listen on a free port of the system's choosing, not on the autoconnect UDP port the
+    // UDPConfiguration constructor picks. Sharing that port with the vehicle's telemetry link let
+    // this link receive the vehicle's packets, adopt the sender (e.g. the Herelink's MAVLink service)
+    // as a session target and send every forwarded message back up to the vehicle: a loop that echoed
+    // the Gremsy ZIO's own messages back to it until it stopped talking.
+    udpConfig->setLocalPort(0);
     
     SharedLinkConfigurationPtr config = addConfiguration(udpConfig);
     createConnectedLink(config);

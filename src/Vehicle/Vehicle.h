@@ -31,6 +31,7 @@
 #include "VehicleDistanceSensorFactGroup.h"
 #include "VehicleNamedValueFactGroup.h"
 #include "EelTagTracker.h"
+#include "ZioCamera.h"
 #include "VehicleLocalPositionFactGroup.h"
 #include "VehicleLocalPositionSetpointFactGroup.h"
 #include "VehicleWindFactGroup.h"
@@ -330,6 +331,7 @@ public:
     Q_PROPERTY(FactGroup*           distanceSensors READ distanceSensorFactGroup    CONSTANT)
     Q_PROPERTY(FactGroup*           customValue     READ customValueFactGroup       CONSTANT)
     Q_PROPERTY(EelTagTracker*       eelTags         READ eelTags                    CONSTANT)   ///< Bravo eel-tag SDR payload (RF_* values)
+    Q_PROPERTY(ZioCamera*           zioCamera       READ zioCamera                  CONSTANT)   ///< Gremsy ZIO gimbal camera (MAVLink camera 101)
     Q_PROPERTY(FactGroup*           localPosition   READ localPositionFactGroup     CONSTANT)
     Q_PROPERTY(FactGroup*           localPositionSetpoint READ localPositionSetpointFactGroup CONSTANT)
     Q_PROPERTY(FactGroup*           hygrometer      READ hygrometerFactGroup        CONSTANT)
@@ -583,6 +585,8 @@ public:
 
     Q_INVOKABLE void sendSetMountZT6Action();
 
+    Q_INVOKABLE void sendSetMountZIOAction();
+
     Q_INVOKABLE void sendEnableMountA8Action();
 
     Q_INVOKABLE void sendEnableMountZT6Action();
@@ -590,6 +594,8 @@ public:
     Q_INVOKABLE void sendDisableMountA8Action();
 
     Q_INVOKABLE void sendDisableMountZT6Action();
+
+    Q_INVOKABLE void sendEnableMountZIOAction();
 
     Q_INVOKABLE void sendDisableMountZIOAction();
 
@@ -773,6 +779,7 @@ public:
     FactGroup* distanceSensorFactGroup      () { return &_distanceSensorFactGroup; }
     FactGroup* customValueFactGroup         () { return &_customValueFactGroup; }
     EelTagTracker* eelTags                  () { return &_eelTags; }
+    ZioCamera* zioCamera                    () { return &_zioCamera; }
     FactGroup* localPositionFactGroup       () { return &_localPositionFactGroup; }
     FactGroup* localPositionSetpointFactGroup() { return &_localPositionSetpointFactGroup; }
     FactGroup* escStatusFactGroup           () { return &_escStatusFactGroup; }
@@ -1488,6 +1495,7 @@ private:
     VehicleDistanceSensorFactGroup  _distanceSensorFactGroup;
     VehicleNamedValueFactGroup      _customValueFactGroup;
     EelTagTracker                   _eelTags;
+    ZioCamera                       _zioCamera;
     VehicleLocalPositionFactGroup   _localPositionFactGroup;
     VehicleLocalPositionSetpointFactGroup _localPositionSetpointFactGroup;
     VehicleEscStatusFactGroup       _escStatusFactGroup;

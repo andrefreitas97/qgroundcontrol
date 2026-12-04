@@ -763,6 +763,7 @@ HEADERS += \
     src/Vehicle/VehicleDistanceSensorFactGroup.h \
     src/Vehicle/VehicleNamedValueFactGroup.h \
     src/Vehicle/EelTagTracker.h \
+    src/Vehicle/ZioCamera.h \
     src/Vehicle/VehicleEstimatorStatusFactGroup.h \
     src/Vehicle/VehicleLocalPositionFactGroup.h \
     src/Vehicle/VehicleLocalPositionSetpointFactGroup.h \
@@ -1026,6 +1027,7 @@ SOURCES += \
     src/Vehicle/VehicleDistanceSensorFactGroup.cc \
     src/Vehicle/VehicleNamedValueFactGroup.cc \
     src/Vehicle/EelTagTracker.cc \
+    src/Vehicle/ZioCamera.cc \
     src/Vehicle/VehicleEstimatorStatusFactGroup.cc \
     src/Vehicle/VehicleLocalPositionFactGroup.cc \
     src/Vehicle/VehicleLocalPositionSetpointFactGroup.cc \

@@ -77,6 +77,8 @@ add_library(Vehicle
 	VehicleNamedValueFactGroup.h
 	EelTagTracker.cc
 	EelTagTracker.h
+	ZioCamera.cc
+	ZioCamera.h
 	VehicleEFIFactGroup.cc
 	VehicleEFIFactGroup.h
 	VehicleEscStatusFactGroup.cc

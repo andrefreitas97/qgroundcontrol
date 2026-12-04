@@ -16,12 +16,17 @@ Item {
     property int    decimals:   1
     readonly property real  edited: { var v = parseFloat(field.text); return isNaN(v) ? value : Math.min(to, Math.max(from, v)) }
     readonly property real _unit: ScreenTools.defaultFontPixelHeight
+    signal committed(real value)        // typing finished (Enter / Done / focus moved away)
 
     implicitHeight: _unit * 2.2
     width: parent ? parent.width : 0
 
     function reset() { field.text = value.toFixed(decimals) }
     onValueChanged: if (!field.activeFocus) reset()
+    // Let go of the focus when the field is greyed out or hidden: otherwise Qt hands it back when the
+    // field comes back, and Android pops the keyboard up (e.g. when a ZIO time lapse stops)
+    onEnabledChanged: if (!enabled) field.focus = false
+    onVisibleChanged: if (!visible) field.focus = false
     Component.onCompleted: reset()
 
     QGCLabel {
@@ -43,7 +48,7 @@ Item {
         color:                  "white"
         font.pointSize:         ScreenTools.defaultFontPointSize
         background: Rectangle { radius: _unit * 0.3; color: Qt.rgba(1, 1, 1, 0.1); border.width: field.activeFocus ? 1 : 0; border.color: "#ffcf3d" }
-        onEditingFinished:      text = control.edited.toFixed(control.decimals)
+        onEditingFinished:      { text = control.edited.toFixed(control.decimals); control.committed(control.edited); focus = false }
     }
     QGCLabel {
         id:                     unitLabel

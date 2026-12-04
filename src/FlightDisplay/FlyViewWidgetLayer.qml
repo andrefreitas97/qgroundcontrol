@@ -68,8 +68,12 @@ Item {
         anchors.fill:       parent
         // Only with a drone connected: without one there is no camera to reach, and the rail would
         // just show "not responding" (like the stream selector, which also needs a vehicle)
-        visible:            !_mainWindowIsMap && SiYi.activeCamera !== null && !!_activeVehicle
+        visible:            !_mainWindowIsMap && camera !== null && !!_activeVehicle
+        // Gremsy ZIO (MAVLink) when its stream is on screen, otherwise the SiYi camera on screen
+        camera:             _zioOnScreen ? _activeVehicle.zioCamera : SiYi.activeCamera
         gimbalController:   _activeVehicle ? _activeVehicle.gimbalController : null
+        // Greyed out until the vehicle is ready, the same rule as the stream selector
+        ready:              videoStreamSource._selectorReady
         subStream:          QGroundControl.settingsManager.videoSettings.rtspUrl.value === QGroundControl.settingsManager.videoSettings.rtspUrlZT6Sub.value
         topInset:           _toolsMargin + _rthBarInset
         bottomInset:        _totalToolInsets.bottomEdgeCenterInset + _toolsMargin
@@ -78,6 +82,9 @@ Item {
                                      instrumentPanel.visible ? parent.width - instrumentPanel.x : 0,
                                      photoVideoControl.visible ? parent.width - photoVideoControl.x : 0) + _toolsMargin
     }
+
+    property bool   _zioOnScreen:   !!_activeVehicle && QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
+                                    && QGroundControl.settingsManager.videoSettings.rtspUrl.value === QGroundControl.settingsManager.videoSettings.rtspUrlZIO.value
 
     // Tell the SiYi SDK which camera is on screen whenever the stream settings change
     property var    _siyiVideo:     QGroundControl.settingsManager.videoSettings

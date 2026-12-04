@@ -364,6 +364,25 @@ void Vehicle::_commonInit()
 {
     _firmwarePlugin = _firmwarePluginManager->firmwarePluginForAutopilot(_firmwareType, _vehicleType);
 
+    // Gremsy ZIO camera: talks over this vehicle's link, gets every message of the vehicle's system
+    ZioCamera::Transport zioTransport;
+    zioTransport.available      = [this]() { return _vehicleLinkManager && !_vehicleLinkManager->primaryLink().expired(); };
+    zioTransport.gcsSystemId    = [this]() { return static_cast<uint8_t>(_mavlink->getSystemId()); };
+    zioTransport.gcsComponentId = [this]() { return static_cast<uint8_t>(_mavlink->getComponentId()); };
+    zioTransport.channel        = [this]() -> uint8_t {
+        SharedLinkInterfacePtr link = _vehicleLinkManager ? _vehicleLinkManager->primaryLink().lock() : nullptr;
+        return link ? link->mavlinkChannel() : 0;
+    };
+    zioTransport.targetSystem   = [this]() { return static_cast<uint8_t>(id()); };
+    zioTransport.send           = [this](const mavlink_message_t& message) {
+        SharedLinkInterfacePtr link = _vehicleLinkManager ? _vehicleLinkManager->primaryLink().lock() : nullptr;
+        if (link) {
+            sendMessageOnLinkThreadSafe(link.get(), message);
+        }
+    };
+    _zioCamera.setTransport(zioTransport);
+    connect(this, &Vehicle::mavlinkMessageReceived, &_zioCamera, &ZioCamera::handleMessage);
+
     // Eel tags are placed on the map at the drone's position when they are heard, but only while
     // that position is good: 3D fix or better, and horizontal accuracy within 5 m (HDOP 2.0 when
     // the GPS does not report accuracy). Otherwise no position: the ping is listed but the tag's
@@ -4679,8 +4698,17 @@ void Vehicle::sendSetMountA8Action()
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SCR_USER2" , FactMetaData::valueTypeUint8, 1);
 }
 
+// ZIO stream on screen: same as the A8 / ZT6 streams (front mount gimbal, SCR_USER2 = 1)
+void Vehicle::sendSetMountZIOAction()
+{
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SCR_USER2" , FactMetaData::valueTypeUint8, 1);
+}
+
 void Vehicle::sendEnableMountA8Action()
 {
+    // SiYi gimbal protocol on the gimbal port (all front gimbals connect to SERIAL3)
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERIAL3_PROTOCOL" , FactMetaData::valueTypeInt8, 8);
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERIAL3_BAUD" , FactMetaData::valueTypeInt32, 115);
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "CAM1_TYPE" , FactMetaData::valueTypeUint8, 4);
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_TYPE" , FactMetaData::valueTypeUint8, 8);
     // A8 mini yaw range is +-135 deg
@@ -4701,11 +4729,16 @@ void Vehicle::sendSetMountZT6Action()
 
 void Vehicle::sendEnableMountZT6Action()
 {
+    // SiYi gimbal protocol on the gimbal port (all front gimbals connect to SERIAL3)
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERIAL3_PROTOCOL" , FactMetaData::valueTypeInt8, 8);
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERIAL3_BAUD" , FactMetaData::valueTypeInt32, 115);
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "CAM1_TYPE" , FactMetaData::valueTypeUint8, 4);
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_TYPE" , FactMetaData::valueTypeUint8, 8);
     // ZT6 yaw range is +-270 deg, capped by ArduPilot's +-180 parameter range
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_YAW_MIN" , FactMetaData::valueTypeFloat, -180);
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_YAW_MAX" , FactMetaData::valueTypeFloat, 180);
+    // Pilot rate control: maximum gimbal rate from the RC sticks, 35 deg/s
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_RC_RATE" , FactMetaData::valueTypeInt16, 35);
 }
 
 void Vehicle::sendDisableMountZT6Action()
@@ -4714,10 +4747,31 @@ void Vehicle::sendDisableMountZT6Action()
     parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_TYPE" , FactMetaData::valueTypeUint8, 0);
 }
 
+// Gremsy ZIO on the front mount (mount / camera instance 1, like the A8 and ZT6):
+// MNT1_TYPE 6 = Gremsy, CAM1_TYPE 6 = MAVLinkCamV2 (camera commands passed on to the ZIO)
+void Vehicle::sendEnableMountZIOAction()
+{
+    // MAVLink2 on the gimbal port (all front gimbals connect to SERIAL3), 115200 baud.
+    // SERIAL3_OPTIONS 0 keeps MAVLink forwarding on, so QGC sees the ZIO (camera 101) and its camera
+    // menu works. ArduPilot's Gremsy page suggests 1024 ("don't forward"), which would hide the ZIO from QGC.
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERIAL3_PROTOCOL" , FactMetaData::valueTypeInt8, 2);
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERIAL3_BAUD" , FactMetaData::valueTypeInt32, 115);
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "SERIAL3_OPTIONS" , FactMetaData::valueTypeInt16, 0);
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "CAM1_TYPE" , FactMetaData::valueTypeUint8, 6);
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_TYPE" , FactMetaData::valueTypeUint8, 6);
+    // ZIO pan range is +-320 deg, capped by ArduPilot's +-180 parameter range
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_YAW_MIN" , FactMetaData::valueTypeFloat, -180);
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_YAW_MAX" , FactMetaData::valueTypeFloat, 180);
+    // Pilot rate control: maximum gimbal rate from the RC sticks, 200 deg/s
+    // (above the 0-90 range ArduPilot's parameter docs suggest; the autopilot accepts it)
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_RC_RATE" , FactMetaData::valueTypeInt16, 200);
+}
+
 void Vehicle::sendDisableMountZIOAction()
 {
-    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "CAM2_TYPE" , FactMetaData::valueTypeUint8, 0);
-    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT2_TYPE" , FactMetaData::valueTypeUint8, 0);
+    // Front mount: instance 1 (it used to be the second mount, CAM2 / MNT2, as a rear payload)
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "CAM1_TYPE" , FactMetaData::valueTypeUint8, 0);
+    parameterManager()->_sendParamSetToVehicle(_defaultComponentId, "MNT1_TYPE" , FactMetaData::valueTypeUint8, 0);
 }
 
 void Vehicle::setPayloadType(int payload_type)

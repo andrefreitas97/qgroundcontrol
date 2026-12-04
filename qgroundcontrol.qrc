@@ -152,6 +152,7 @@
         <file alias="QGroundControl/Controls/QGCFlickableVerticalIndicator.qml">src/QmlControls/QGCFlickableVerticalIndicator.qml</file>
         <file alias="QGroundControl/Controls/QGCGroupBox.qml">src/QmlControls/QGCGroupBox.qml</file>
         <file alias="QGroundControl/Controls/QGCLabel.qml">src/QmlControls/QGCLabel.qml</file>
+        <file alias="QGroundControl/Controls/QGCOptionStepper.qml">src/QmlControls/QGCOptionStepper.qml</file>
         <file alias="QGroundControl/Controls/QGCListView.qml">src/QmlControls/QGCListView.qml</file>
         <file alias="QGroundControl/Controls/QGCMapCircleVisuals.qml">src/MissionManager/QGCMapCircleVisuals.qml</file>
         <file alias="QGroundControl/Controls/QGCMapLabel.qml">src/QmlControls/QGCMapLabel.qml</file>
@@ -302,6 +303,7 @@
         <file alias="QGroundControl/FlightDisplay/GuidedActionConfig.qml">src/FlightDisplay/GuidedActionConfig.qml</file>
         <file alias="QGroundControl/FlightDisplay/ConfigMenu.qml">src/FlightDisplay/ConfigMenu.qml</file>
         <file alias="QGroundControl/FlightDisplay/EelTagPanel.qml">src/FlightDisplay/EelTagPanel.qml</file>
+        <file alias="QGroundControl/FlightDisplay/ZioCameraDrawer.qml">src/FlightDisplay/ZioCameraDrawer.qml</file>
         <file alias="QGroundControl/FlightDisplay/RthBatteryBar.qml">src/FlightDisplay/RthBatteryBar.qml</file>
         <file alias="QGroundControl/FlightDisplay/BatteryReturnStatus.qml">src/FlightDisplay/BatteryReturnStatus.qml</file>
         <file alias="QGroundControl/FlightDisplay/FlyViewFollowRail.qml">src/FlightDisplay/FlyViewFollowRail.qml</file>

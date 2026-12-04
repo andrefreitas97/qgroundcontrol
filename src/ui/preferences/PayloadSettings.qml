@@ -185,9 +185,10 @@ Rectangle {
                                     QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = false
                                     QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
                                     QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
-                                    //QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountZIOAction()
+                                    QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountZIOAction()
                                 }else {
-                                    // Switch off the SiYi gimbal that was on the front mount
+                                    // The SiYi gimbal that was on the front mount is replaced (same mount 1
+                                    // parameters, overwritten by sendEnableMountZIOAction below)
                                     var a8WasOn  = QGroundControl.settingsManager.appSettings.gimbalCameraA8.value
                                     var zt6WasOn = QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value
                                     QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value = true
@@ -197,13 +198,7 @@ Rectangle {
                                         QGroundControl.settingsManager.videoSettings.rtspUrl.value = QGroundControl.settingsManager.videoSettings.rtspUrlFPV.value
                                         QGroundControl.multiVehicleManager.activeVehicle.sendSetMountFPVAction()
                                     }
-                                    if (a8WasOn) {
-                                        QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountA8Action()
-                                    }
-                                    if (zt6WasOn) {
-                                        QGroundControl.multiVehicleManager.activeVehicle.sendDisableMountZT6Action()
-                                    }
-                                    //QGroundControl.multiVehicleManager.activeVehicle.sendEnableMountZIOAction()
+                                    QGroundControl.multiVehicleManager.activeVehicle.sendEnableMountZIOAction()
                                 }
                             }
                             Layout.columnSpan:  3

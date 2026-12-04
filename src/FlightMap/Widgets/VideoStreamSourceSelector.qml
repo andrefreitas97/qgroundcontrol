@@ -88,6 +88,13 @@ Rectangle {
     property bool   _mavlinkCameraInPhotoMode:                  _mavlinkCamera ? _mavlinkCamera.cameraMode === QGCCameraControl.CAM_MODE_PHOTO : false
     property bool   _mavlinkCameraElapsedMode:                  _mavlinkCamera && _mavlinkCamera.cameraMode === QGCCameraControl.CAM_MODE_PHOTO && _mavlinkCamera.photoMode === QGCCameraControl.PHOTO_CAPTURE_TIMELAPSE
     property bool   _mavlinkCameraHasModes:                     _mavlinkCamera && _mavlinkCamera.hasModes
+    // Gremsy ZIO: its settings, photo mode (time lapse) and storage (format) are in the camera rail's ZIO menu,
+    // so the gear dialog leaves out what QGC builds for it from the ZIO's camera definition file
+    property bool   _isZioCamera:                               !!_mavlinkCamera && _mavlinkCamera.vendor.indexOf("Gremsy") >= 0 && _mavlinkCamera.modelName.toUpperCase().indexOf("ZIO") >= 0
+    property var    _dialogCameraSettings:                      _mavlinkCamera && !_isZioCamera ? _mavlinkCamera.activeSettings : []
+    property bool   _dialogCameraModes:                         _mavlinkCameraHasModes && !_isZioCamera
+    property bool   _dialogPhotoInterval:                       _dialogCameraModes && _mavlinkCameraInPhotoMode && _mavlinkCamera.photoMode === QGCCameraControl.PHOTO_CAPTURE_TIMELAPSE
+    property bool   _dialogCameraStorage:                       _mavlinkCameraStorageSupported && !_isZioCamera
     property bool   _mavlinkCameraVideoIsRecording:             _mavlinkCamera && _mavlinkCamera.videoStatus === QGCCameraControl.VIDEO_CAPTURE_STATUS_RUNNING
     property bool   _mavlinkCameraPhotoCaptureIsIdle:           _mavlinkCamera && (_mavlinkCamera.photoStatus === QGCCameraControl.PHOTO_CAPTURE_IDLE || _mavlinkCamera.photoStatus >= QGCCameraControl.PHOTO_CAPTURE_LAST)
     property bool   _mavlinkCameraStorageReady:                 _mavlinkCamera && _mavlinkCamera.storageStatus === QGCCameraControl.STORAGE_READY
@@ -212,12 +219,12 @@ Rectangle {
                 text:           qsTr("ZIO\nStream")
                 font.bold:      _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZIO.value ? true : false
                 checked:        _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZIO.value ? true : false
-                // No SiYi.camera.analyzeIp() here: the Gremsy ZIO is not a SiYi
-                // camera (same as the Celera below). The SiYi overlay is hidden
-                // while ZIO is selected instead (FlyViewVideo.qml).
+                // No SiYi.camera.analyzeIp() here: the Gremsy ZIO is not a SiYi camera. With the
+                // ZIO stream on screen the camera rail drives the ZIO over MAVLink instead
+                // (FlyViewWidgetLayer: _zioOnScreen, Vehicle.zioCamera).
+                // The ZIO is on the front mount (mount 1), like the A8 / ZT6.
                 onClicked:      {_videoSettings.rtspUrl.value = _videoSettings.rtspUrlZIO.value
-                                //_activeVehicle.sendSetMountZIOAction()
-                                //gimbalController.activeGimbal = gimbalController.gimbals.get(1)
+                                _activeVehicle.sendSetMountZIOAction()
                                 }
                 visible:        QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
             }
@@ -318,20 +325,20 @@ Rectangle {
                     // the dialog appearing. A label whose visibility is a
                     // constant (Reset Camera Defaults) never fires at all.
                     // Counting the conditions directly is order-independent.
-                    rows:   dynamicRows + (_mavlinkCamera ? _mavlinkCamera.activeSettings.length : 0)
+                    rows:   dynamicRows + _dialogCameraSettings.length
 
                     property int dynamicRows:
                           (_multipleMavlinkCameras ? 1 : 0)                                                                             // Camera
                         + (_multipleMavlinkCameraStreams ? 1 : 0)                                                                       // Video Stream
                         + (_mavlinkCameraHasThermalVideoStream ? 1 : 0)                                                                 // Thermal View Mode
                         + (_mavlinkCameraHasThermalVideoStream && _mavlinkCamera.thermalMode === QGCCameraControl.THERMAL_BLEND ? 1 : 0) // Blend Opacity
-                        + (_mavlinkCameraHasModes ? 1 : 0)                                                                              // Photo Mode
-                        + (_mavlinkCameraInPhotoMode && _mavlinkCamera.photoMode === QGCCameraControl.PHOTO_CAPTURE_TIMELAPSE ? 1 : 0)   // Photo Interval
+                        + (_dialogCameraModes ? 1 : 0)                                                                                  // Photo Mode
+                        + (_dialogPhotoInterval ? 1 : 0)   // Photo Interval
                         + (_anyVideoStreamAvailable ? 1 : 0)                                                                            // Video Grid Lines
                         + (_anyVideoStreamAvailable ? 1 : 0)                                                                            // Video Flip
                         + (_siyiLegacyRows ? 1 : 0)                                                                                    // Image Mode
                         + (_siyiLegacyRows ? 4 : 0)                                                                                   // Thermal Palette, Thermal Gain, Max/Min Temperature Points, Point Temperature
-                        + (_mavlinkCameraStorageSupported ? 1 : 0)                                                                      // Storage
+                        + (_dialogCameraStorage ? 1 : 0)                                                                      // Storage
                         // "Reset Camera Defaults" is hard-coded invisible, so it is not counted.
 
                     // First column
@@ -357,7 +364,7 @@ Rectangle {
 
                     // Mavlink Camera Protocol active settings
                     Repeater {
-                        model: _mavlinkCamera ? _mavlinkCamera.activeSettings : []
+                        model: _dialogCameraSettings
 
                         QGCLabel {
                             text: _mavlinkCamera.getFact(modelData).shortDescription
@@ -366,12 +373,12 @@ Rectangle {
 
                     QGCLabel {
                         text:               qsTr("Photo Mode")
-                        visible:            _mavlinkCameraHasModes
+                        visible:            _dialogCameraModes
                     }
 
                     QGCLabel {
                         text:               qsTr("Photo Interval (seconds)")
-                        visible:            _mavlinkCameraInPhotoMode && _mavlinkCamera.photoMode === QGCCameraControl.PHOTO_CAPTURE_TIMELAPSE
+                        visible:            _dialogPhotoInterval
                     }
 
                     QGCLabel {
@@ -429,7 +436,7 @@ Rectangle {
 
                     QGCLabel {
                         text:               qsTr("Storage")
-                        visible:            _mavlinkCameraStorageSupported
+                        visible:            _dialogCameraStorage
                     }
 
                     // Second column
@@ -472,7 +479,7 @@ Rectangle {
 
                     // Mavlink Camera Protocol active settings
                     Repeater {
-                        model: _mavlinkCamera ? _mavlinkCamera.activeSettings : []
+                        model: _dialogCameraSettings
 
                         RowLayout {
                             Layout.fillWidth:   true
@@ -530,7 +537,7 @@ Rectangle {
                         sizeToContents:     true
                         model:              [ qsTr("Single"), qsTr("Time Lapse") ]
                         currentIndex:       _mavlinkCamera ? _mavlinkCamera.photoMode : 0
-                        visible:            _mavlinkCameraHasModes
+                        visible:            _dialogCameraModes
                         onActivated:        _mavlinkCamera.photoMode = index
                     }
 
@@ -542,7 +549,7 @@ Rectangle {
                         value:                      _mavlinkCamera ? _mavlinkCamera.photoLapse : 5
                         displayValue:               true
                         updateValueWhileDragging:   true
-                        visible:                    _mavlinkCameraInPhotoMode && _mavlinkCamera.photoMode === QGCCameraControl.PHOTO_CAPTURE_TIMELAPSE
+                        visible:                    _dialogPhotoInterval
                         onValueChanged: {
                             if (_mavlinkCamera) {
                                 _mavlinkCamera.photoLapse = value
@@ -682,7 +689,7 @@ Rectangle {
                     QGCButton {
                         Layout.fillWidth:   true
                         text:               qsTr("Format")
-                        visible:            _mavlinkCameraStorageSupported
+                        visible:            _dialogCameraStorage
                         onClicked:          formatPrompt.open()
                         MessageDialog {
                             id:                 formatPrompt
