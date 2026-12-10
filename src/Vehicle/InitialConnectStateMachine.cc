@@ -16,6 +16,8 @@
 #include "ComponentInformationManager.h"
 #include "MissionManager.h"
 
+#include <QDebug>
+
 QGC_LOGGING_CATEGORY(InitialConnectStateMachineLog, "InitialConnectStateMachineLog")
 
 const StateMachine::StateFn InitialConnectStateMachine::_rgStates[] = {
@@ -72,8 +74,26 @@ void InitialConnectStateMachine::statesCompleted(void) const
 
 }
 
+// Connection timing: how long each step took, logged at info level as "ConnectTiming:" so it shows in
+// Qt Creator's Application Output (logcat) without enabling any logging category
 void InitialConnectStateMachine::advance()
 {
+    static const char* const stepNames[] = {
+        "Autopilot version", "Protocol version", "Standard modes", "Component information",
+        "Parameters", "Mission", "GeoFence", "Rally points", "Connect complete"
+    };
+    static_assert(sizeof(stepNames) / sizeof(stepNames[0]) == sizeof(_rgStates) / sizeof(_rgStates[0]),
+                  "stepNames must match _rgStates");
+
+    if (_stateIndex < 0) {
+        _totalTimer.start();
+        qInfo().noquote() << QStringLiteral("ConnectTiming: vehicle %1: initial connect started").arg(_vehicle->id());
+    } else if (_stateIndex < _cStates) {
+        qInfo().noquote() << QStringLiteral("ConnectTiming: vehicle %1: %2 took %3 ms (total %4 ms)")
+                             .arg(_vehicle->id()).arg(QString::fromLatin1(stepNames[_stateIndex])).arg(_stepTimer.elapsed()).arg(_totalTimer.elapsed());
+    }
+    _stepTimer.start();
+
     StateMachine::advance();
     emit progressUpdate(_progress());
 }

@@ -16,6 +16,7 @@
 #include <QMutex>
 #include <QDir>
 #include <QJsonObject>
+#include <QElapsedTimer>
 
 #include "FactSystem.h"
 #include "MAVLinkProtocol.h"
@@ -190,4 +191,8 @@ private:
 
     /* MavFTP */
     bool               _tryftp;
+    QElapsedTimer      _loadTimer;     ///< initial parameter load timing ("ConnectTiming:" log lines)
+    int                _ftpFileRetryCount = 0;            ///< parameter file downloaded again after it could not be used
+    static constexpr int _maxFtpFileRetries   = 2;
+    static constexpr int _ftpFileRetryDelayMs = 1500;
 };

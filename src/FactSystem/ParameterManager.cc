@@ -22,6 +22,7 @@
 #include <QEasingCurve>
 #include <QFile>
 #include <QDebug>
+#include <QTimer>
 #include <QVariantAnimation>
 #include <QJsonArray>
 
@@ -451,6 +452,10 @@ void ParameterManager::_ftpDownloadComplete(const QString& fileName, const QStri
     disconnect(_vehicle->ftpManager(), &FTPManager::downloadComplete, this, &ParameterManager::_ftpDownloadComplete);
     disconnect(_vehicle->ftpManager(), &FTPManager::commandProgress, this, &ParameterManager::_ftpDownloadProgress);
 
+    qInfo().noquote() << QStringLiteral("ConnectTiming: parameters: MAVFTP %1 after %2 ms")
+                         .arg(errorMsg.isEmpty() ? QStringLiteral("file received") : QStringLiteral("failed (%1)").arg(errorMsg))
+                         .arg(_loadTimer.isValid() ? _loadTimer.elapsed() : -1);
+
     if (errorMsg.isEmpty()) {
         qCDebug(ParameterManagerLog) << "ParameterManager::_ftpDownloadComplete : Parameter file received:" << fileName;
         if (_parseParamFile(fileName)) {
@@ -458,7 +463,21 @@ void ParameterManager::_ftpDownloadComplete(const QString& fileName, const QStri
             return;
         } else {
             qCDebug(ParameterManagerLog) << "ParameterManager::_ftpDownloadComplete : Error in parameter file";
-            /* This should not happen... */
+            // Seen right after a flight controller reboot: the file arrives (in about 5 s) but cannot be
+            // used, e.g. its parameter count is not final yet (Lua scripts still adding their parameters)
+            // or the radio link cut it short. Downloading it again is far quicker than the one by one
+            // download (about 30 s for 1400 parameters over the Herelink), so try the file again first.
+            if (_ftpFileRetryCount < _maxFtpFileRetries) {
+                _ftpFileRetryCount++;
+                qInfo().noquote() << QStringLiteral("ConnectTiming: parameters: parameter file unusable, downloading it again in %1 ms (retry %2 of %3)")
+                                     .arg(_ftpFileRetryDelayMs).arg(_ftpFileRetryCount).arg(_maxFtpFileRetries);
+                QTimer::singleShot(_ftpFileRetryDelayMs, this, [this]() {
+                    if (!_initialLoadComplete && _tryftp) {
+                        refreshAllParameters(MAV_COMP_ID_AUTOPILOT1);
+                    }
+                });
+                return;
+            }
         }
     } else {
         if (errorMsg.contains("File Not Found")) {
@@ -476,6 +495,8 @@ void ParameterManager::_ftpDownloadComplete(const QString& fileName, const QStri
     }
 
     if (continueWithDefaultParameterdownload) {
+        qInfo().noquote() << QStringLiteral("ConnectTiming: parameters: falling back to one by one download after %1 ms")
+                             .arg(_loadTimer.isValid() ? _loadTimer.elapsed() : -1);
         _tryftp = false;
         _initialRequestRetryCount = 0;
         /* If we receive "File not Found" this indicates that the vehicle does not support
@@ -520,6 +541,12 @@ void ParameterManager::refreshAllParameters(uint8_t componentId)
 
     if (!_initialLoadComplete) {
         _initialRequestTimeoutTimer.start();
+        if (!_loadTimer.isValid()) {
+            _loadTimer.start();
+        }
+        qInfo().noquote() << QStringLiteral("ConnectTiming: parameters: requesting %1 (%2 ms since the first request)")
+                             .arg(_tryftp ? QStringLiteral("the parameter file via MAVFTP") : QStringLiteral("parameters one by one (PARAM_REQUEST_LIST)"))
+                             .arg(_loadTimer.elapsed());
     }
 
     if (_tryftp && (componentId == MAV_COMP_ID_ALL || componentId == MAV_COMP_ID_AUTOPILOT1)) {
@@ -1228,6 +1255,10 @@ void ParameterManager::_checkInitialLoadComplete(void)
     }
 
     // Signal load complete
+    qInfo().noquote() << QStringLiteral("ConnectTiming: parameters: %1 parameters ready after %2 ms%3")
+                         .arg(_mapCompId2FactMap.value(_vehicle->defaultComponentId()).count())
+                         .arg(_loadTimer.isValid() ? _loadTimer.elapsed() : -1)
+                         .arg(_missingParameters ? QStringLiteral(" (some missing)") : QString());
     _parametersReady = true;
     _vehicle->autopilotPlugin()->parametersReadyPreChecks();
     emit parametersReadyChanged(true);
@@ -1449,7 +1480,7 @@ bool ParameterManager::_parseParamFile(const QString& filename)
     qCDebug(ParameterManagerLog) << "_parseParamFile: " << filename;
     QFile file(filename);
     if (!file.open(QIODevice::ReadOnly)) {
-        qCDebug(ParameterManagerLog) << "_parseParamFile: Error: Could not open downloaded parameter file.";
+        qInfo() << "ConnectTiming: parameters: parameter file error: Could not open downloaded parameter file.";
         return false;
     }
     QDataStream in(&file);
@@ -1461,7 +1492,7 @@ bool ParameterManager::_parseParamFile(const QString& filename)
     in >> total_params;
 
     if (in.status() != QDataStream::Ok) {
-        qCDebug(ParameterManagerLog) << "_parseParamFile: Error: Could not read Header";
+        qInfo() << "ConnectTiming: parameters: parameter file error: Could not read Header";
         goto Error;
     }
 
@@ -1470,16 +1501,16 @@ bool ParameterManager::_parseParamFile(const QString& filename)
                                  << " total_params:" << total_params;
 
     if ((magic != magic_standard) && (magic != magic_withdefaults)) {
-        qCDebug(ParameterManagerLog) << "_parseParamFile: Error: File does not start with Magic";
+        qInfo() << "ConnectTiming: parameters: parameter file error: File does not start with Magic";
         goto Error;
     }
     if (num_params > total_params) {
-        qCDebug(ParameterManagerLog) << "_parseParamFile: Error: total_params > num_params";
+        qInfo() << "ConnectTiming: parameters: parameter file error: total_params > num_params" << "num_params:" << num_params << "total_params:" << total_params;
         goto Error;
     }
     if (num_params != total_params) {
         /* We requested all parameters, so this is an error here */
-        qCDebug(ParameterManagerLog) << "_parseParamFile: Error: total_params != num_params";
+        qInfo() << "ConnectTiming: parameters: parameter file error: total_params != num_params" << "num_params:" << num_params << "total_params:" << total_params;
         goto Error;
     }
 
@@ -1499,7 +1530,7 @@ bool ParameterManager::_parseParamFile(const QString& filename)
                 if (no_of_parameters_found == num_params)
                     goto Success;
                 else {
-                    qCDebug(ParameterManagerLog) << "_parseParamFile: Error: unexpected EOF"
+                    qInfo() << "ConnectTiming: parameters: parameter file error: unexpected EOF"
                                                  << "number of parameters expected:" << num_params
                                                  << "actual:" << no_of_parameters_found;
                     goto Error;
@@ -1569,14 +1600,14 @@ bool ParameterManager::_parseParamFile(const QString& filename)
                 in >> data32;
             break;
         default:
-            qCDebug(ParameterManagerLog) << "_parseParamFile: Error: type is out of range" << ptype;
+            qInfo() << "ConnectTiming: parameters: parameter file error: type is out of range" << ptype;
             goto Error;
             break;
         }
         qCDebug(ParameterManagerVerbose2Log) << "paramValue" << parameterValue;
 
         if (++no_of_parameters_found > num_params){
-            qCDebug(ParameterManagerLog) << "_parseParamFile: Error: more parameters in file than expected."
+            qInfo() << "ConnectTiming: parameters: parameter file error: more parameters in file than expected."
                                          << "Expected:" << num_params
                                          << "Actual:" << no_of_parameters_found;
             goto Error;

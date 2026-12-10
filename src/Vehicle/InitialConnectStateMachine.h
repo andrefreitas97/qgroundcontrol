@@ -10,6 +10,8 @@
 #pragma once
 
 #include "StateMachine.h"
+
+#include <QElapsedTimer>
 #include "QGCMAVLink.h"
 #include "QGCLoggingCategory.h"
 #include "Vehicle.h"
@@ -63,4 +65,8 @@ private:
     static const int        _cStates;
 
     int _progressWeightTotal;
+
+    // Connection timing, logged as "ConnectTiming:" (Qt Creator Application Output / logcat)
+    QElapsedTimer _totalTimer;
+    QElapsedTimer _stepTimer;
 };
