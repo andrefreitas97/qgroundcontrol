@@ -11,7 +11,7 @@ Item {
     property string hint:       ""
     property bool   checked:    false
     property bool   known:      true
-    property color  accent:     "#ffcf3d"
+    property color  accent:     "#c2e76b"
     signal toggled(bool on)
 
     readonly property real _unit: ScreenTools.defaultFontPixelHeight

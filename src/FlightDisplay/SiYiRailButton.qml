@@ -10,7 +10,7 @@ Item {
     property alias  iconSource:     icon.source
     property string text:           ""          // optional caption under the icon
     property bool   checked:        false
-    property color  accent:         "#ffcf3d"   // checked / pressed colour
+    property color  accent:         "#c2e76b"   // checked / pressed colour
     property color  fill:           "transparent"
     property real   diameter:       ScreenTools.defaultFontPixelHeight * (ScreenTools.isMobile ? 2.6 : 2.3)
     property real   iconScale:      0.5

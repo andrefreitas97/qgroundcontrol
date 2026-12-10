@@ -11,7 +11,7 @@ Rectangle {
 
     property var    model:      []
     property var    current:    undefined
-    property color  accent:     "#ffcf3d"
+    property color  accent:     "#c2e76b"
     signal activated(var value)
 
     readonly property real _unit:   ScreenTools.defaultFontPixelHeight

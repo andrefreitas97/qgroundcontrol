@@ -27,6 +27,7 @@ Item {
     property string tool:               ""      // "", "global", "point", "box"
     property real   videoAspectRatio:   16 / 9
     property real   topReserve:         0       // keep the readout card below the status pill / toast
+    property real   videoTopExtra:      0       // the video starts this far above this item (it extends under the toolbar)
     property bool   subStream:          false   // the ZT6 sub stream is on screen instead of the main one
 
     readonly property real  _unit:      ScreenTools.defaultFontPixelHeight
@@ -51,13 +52,15 @@ Item {
     // ---- Where the video is drawn (mirrors QGC's videoFit setting) -------------
     readonly property int  _fit: QGroundControl.settingsManager ? QGroundControl.settingsManager.videoSettings.videoFit.rawValue : 0
     readonly property real _ar:  videoAspectRatio > 0 ? videoAspectRatio : 16 / 9
+    // The video item is videoTopExtra taller than this overlay, starting above it
     readonly property rect videoRect: {
-        var w = width, h = height
-        if (_fit === 1) { h = height; w = height * _ar }                       // fit height
-        else if (_fit === 2) { w = width; h = height }                         // fill (stretch)
-        else if (_fit === 3) { if (width / height > _ar) { h = height; w = height * _ar } else { w = width; h = width / _ar } } // no crop
+        var vh = height + videoTopExtra
+        var w = width, h = vh
+        if (_fit === 1) { h = vh; w = vh * _ar }                               // fit height
+        else if (_fit === 2) { w = width; h = vh }                             // fill (stretch)
+        else if (_fit === 3) { if (width / vh > _ar) { h = vh; w = vh * _ar } else { w = width; h = width / _ar } } // no crop
         else { w = width; h = width / _ar }                                    // fit width (default)
-        return Qt.rect((width - w) / 2, (height - h) / 2, w, h)
+        return Qt.rect((width - w) / 2, -videoTopExtra + (vh - h) / 2, w, h)
     }
     // ---- Thermal image area on screen --------------------------------------------
     readonly property rect thermalRect: {

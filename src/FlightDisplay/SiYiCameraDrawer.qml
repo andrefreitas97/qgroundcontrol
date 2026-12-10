@@ -9,6 +9,8 @@
 import QtQuick 2.12
 import QtQuick.Controls 2.12
 
+import QGroundControl 1.0
+
 import QGroundControl.ScreenTools 1.0
 import QGroundControl.Controls 1.0
 
@@ -38,9 +40,20 @@ Rectangle {
     // Cameras on SIYI's older protocol (R1 / R1M) only support recording; hide the SDK settings
     readonly property bool  _sdk:       _ok && !camera.legacyProtocol
     readonly property bool  _canReboot: _ok && camera.rebootSupport !== 0
+    // Flip setting of the stream on screen. The FPV camera (R1M) is a SiYi camera too, so this drawer
+    // also opens with the FPV stream on screen. Unknown stream: no switch.
+    readonly property var   _flipFact: {
+        var vs = QGroundControl.settingsManager.videoSettings
+        var url = vs.rtspUrl.value
+        if (url === vs.rtspUrlFPV.value)     return vs.videoFlip_FPV
+        if (url === vs.rtspUrlZT6Main.value) return vs.videoFlip_GimbalZT6Main
+        if (url === vs.rtspUrlZT6Sub.value)  return vs.videoFlip_GimbalZT6Sub
+        if (url === vs.rtspUrlA8.value)      return vs.videoFlip_GimbalA8
+        return null
+    }
     readonly property bool  _apGimbal:  overlay !== null && overlay !== undefined && overlay._mavlinkGimbal
     readonly property bool  _isZt6:     _ok && camera.hasThermal
-    readonly property color _accent:    "#ffcf3d"
+    readonly property color _accent:    "#c2e76b"
     readonly property color _muted:     Qt.rgba(1, 1, 1, 0.55)
     property bool _open: false
 
@@ -65,6 +78,13 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         height:     _unit * 3.6
+        // Brand header: Pantone 309 C (#003b4a), square bottom corners
+        Rectangle {
+            anchors.fill:   parent
+            radius:         drawer.radius
+            color:          "#003b4a"
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
+        }
         Column {
             anchors.left:           parent.left
             anchors.leftMargin:     _unit * 0.8
@@ -163,6 +183,15 @@ Rectangle {
 
             // ================= RECORDING & STREAMS ==================================
             SiYiDrawerHeader { text: qsTr("Recording & streams"); visible: drawer._ok }
+            // QGC's own flip of the stream on screen (was in the video selector's settings)
+            SiYiSwitchRow {
+                visible:    drawer._ok && !!drawer._flipFact
+                text:       qsTr("Flip video on screen")
+                hint:       qsTr("Turns the picture upside down in QGC only, not in the recording")
+                checked:    !!drawer._flipFact && drawer._flipFact.rawValue === true
+                accent:     drawer._accent
+                onToggled:  drawer._flipFact.rawValue = on
+            }
             QGCLabel {
                 visible:    drawer._ok && !drawer._sdk
                 width:      parent.width

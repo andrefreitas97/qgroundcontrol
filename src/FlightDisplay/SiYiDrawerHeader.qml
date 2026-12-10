@@ -12,7 +12,7 @@ Item {
         id:             label
         anchors.bottom: parent.bottom
         anchors.bottomMargin: ScreenTools.defaultFontPixelHeight * 0.2
-        color:          "#ffcf3d"
+        color:          "#c2e76b"
         font.bold:      true
         font.pointSize: ScreenTools.smallFontPointSize
         font.capitalization: Font.AllUppercase

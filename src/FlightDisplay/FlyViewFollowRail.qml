@@ -40,7 +40,7 @@ Item {
     // Same look as the SiYi rail
     readonly property real  _unit:      ScreenTools.defaultFontPixelHeight
     readonly property color _surface:   Qt.rgba(0.05, 0.06, 0.07, 0.62)
-    readonly property color _accent:    "#ffcf3d"
+    readonly property color _accent:    "#c2e76b"
     readonly property color _warnFill:  Qt.rgba(0.62, 0.42, 0.04, 0.92)
     readonly property color _okGreen:   "#34c759"
     readonly property real  _btnD:      _unit * (ScreenTools.isMobile ? 2.2 : 2.0)
@@ -900,7 +900,7 @@ Item {
                         height:         _unit * 1.8
                         radius:         _unit * 0.4
                         opacity:        root._adjustable ? 1 : 0.35
-                        color:          _selected ? Qt.rgba(1, 0.81, 0.24, 0.25)
+                        color:          _selected ? Qt.rgba(0.76, 0.91, 0.42, 0.25)
                                                   : (presetMouse.pressed ? Qt.rgba(1, 1, 1, 0.15) : Qt.rgba(1, 1, 1, 0.06))
                         border.width:   _selected ? 1 : 0
                         border.color:   root._accent

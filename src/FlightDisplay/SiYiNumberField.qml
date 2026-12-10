@@ -47,7 +47,7 @@ Item {
         validator:              DoubleValidator { bottom: control.from; top: control.to; decimals: control.decimals }
         color:                  "white"
         font.pointSize:         ScreenTools.defaultFontPointSize
-        background: Rectangle { radius: _unit * 0.3; color: Qt.rgba(1, 1, 1, 0.1); border.width: field.activeFocus ? 1 : 0; border.color: "#ffcf3d" }
+        background: Rectangle { radius: _unit * 0.3; color: Qt.rgba(1, 1, 1, 0.1); border.width: field.activeFocus ? 1 : 0; border.color: "#c2e76b" }
         onEditingFinished:      { text = control.edited.toFixed(control.decimals); control.committed(control.edited); focus = false }
     }
     QGCLabel {

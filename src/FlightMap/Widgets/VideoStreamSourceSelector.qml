@@ -31,28 +31,90 @@ import SiYi.Object 1.0
 Rectangle {
     id:         videoStreamSourceSelector
     height:     Math.max(mainLayout.height, ScreenTools.defaultFontPixelHeight) + (_margins * 2)
-    color:      Qt.rgba(qgcPal.window.r, qgcPal.window.g, qgcPal.window.b, 0.5)
+    // Streams stacked vertically: only as wide as the longest stream name (or the header)
+    implicitWidth: Math.ceil(Math.max(_headerMinWidth, _chipWidth, ScreenTools.defaultFontPixelWidth * 10)) + (_margins * 2)
+    // Same dark surface as the camera rail next to it (SiYiCameraOverlay._surface), light text on it
+    color:      Qt.rgba(0.05, 0.06, 0.07, 0.62)
     radius:     _margins
     // Also shown with no front payload fitted: the FPV camera (R1M) is always there, and the
     // FPV stream button and the settings (grid lines, flip) must stay reachable.
     visible:    multiVehiclePanelSelector.showSingleVehiclePanel && _activeVehicle
 
     property real   _margins:                                   ScreenTools.defaultFontPixelHeight / 2
+    readonly property real _chipDot:        ScreenTools.defaultFontPixelHeight * 0.55
+    readonly property real _chipWidth:      chipSizer.width + _chipDot + ScreenTools.defaultFontPixelWidth * (0.6 + 2.4) + 4
+    readonly property real _headerMinWidth: headerLabel.implicitWidth + ScreenTools.defaultFontPixelWidth * 2
     property var    _activeVehicle:                             QGroundControl.multiVehicleManager.activeVehicle
     property var  gimbalController:             _activeVehicle ? _activeVehicle.gimbalController : undefined
     property var  activeGimbal:                 gimbalController ? gimbalController.activeGimbal : undefined
     property bool _anyFrontPayload:             _gimbalPayloadSelected
     // Only wait for a MAVLink gimbal when a gimbal payload is actually fitted
-    property bool _gimbalPayloadSelected:       QGroundControl.settingsManager.appSettings.gimbalCameraA8.value || QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value || QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
+    // Gimbal cameras are Bravo front payloads (the choices are kept by QGC, so ignore them on other models)
+    property bool _bravo:                       _activeVehicle ? _activeVehicle.droneFamily === "bravo" : false
+    property bool _gimbalPayloadSelected:       _bravo && (QGroundControl.settingsManager.appSettings.gimbalCameraA8.value || QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value || QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value)
     property bool _selectorReady:               !_communicationLost && _initialConnectComplete && (!!activeGimbal || !_gimbalPayloadSelected)
 
     property var    _videoSettings:             QGroundControl.settingsManager.videoSettings
 
     property bool   _communicationLost: _activeVehicle ? _activeVehicle.vehicleLinkManager.communicationLost : false
     property bool   _initialConnectComplete:    _activeVehicle ? _activeVehicle.initialConnectComplete : false
+    // FPV is selected once, when this vehicle first becomes ready; after a lost link comes back the
+    // selection stays (it used to jump back to FPV and re-send the FPV mount command mid-flight)
+    property bool   _initialStreamSelected:     false
+    on_ActiveVehicleChanged:                    _initialStreamSelected = false
+    // Why the selector is greyed out (shown under the buttons)
+    property string _notReadyReason:            _communicationLost ? qsTr("Link lost")
+                                              : !_initialConnectComplete ? qsTr("Connecting…")
+                                              : (_gimbalPayloadSelected && !activeGimbal) ? qsTr("Waiting for gimbal…") : ""
 
-    property var siyi: SiYi
-    property SiYiCamera camera: siyi.camera
+    // The streams, in button order. mount: the mount command sent on selection; siyi: a SiYi camera
+    // (the SiYi client follows the stream address); gimbal: make the first MAVLink gimbal the active one
+    property var    _streams: [
+        { name: qsTr("FPV"),     url: _videoSettings.rtspUrlFPV,     mount: "FPV", siyi: true,  gimbal: false, shown: true },
+        // GIMBAL_A8_HIDDEN: only shown if the (hidden) A8 payload option is still selected
+        { name: qsTr("A8"),      url: _videoSettings.rtspUrlA8,      mount: "A8",  siyi: true,  gimbal: true,  shown: _bravo && QGroundControl.settingsManager.appSettings.gimbalCameraA8.value },
+        { name: qsTr("ZT6"),     url: _videoSettings.rtspUrlZT6Main, mount: "ZT6", siyi: true,  gimbal: true,  shown: _bravo && QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value },
+        { name: qsTr("ZT6 Sub"), url: _videoSettings.rtspUrlZT6Sub,  mount: "ZT6", siyi: true,  gimbal: true,  shown: false },
+        // The Gremsy ZIO is not a SiYi camera: with its stream on screen the camera rail drives it over
+        // MAVLink (FlyViewWidgetLayer: _zioOnScreen, Vehicle.zioCamera). Front mount (mount 1), like the A8 / ZT6.
+        { name: qsTr("ZIO"),     url: _videoSettings.rtspUrlZIO,     mount: "ZIO", siyi: false, gimbal: false, shown: _bravo && QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value }
+    ]
+    // 4: "Starting ZIO…" from the tap until the first frame of the new stream is on screen
+    // (VideoManager.decoding: false when the old stream stops, true at the new stream's first frame)
+    property string _startingStream:            ""
+    property bool   _startingSawStop:           false
+    property bool   _startingSlow:              false      // still no picture after 15 s (startingTimer)
+    readonly property color _accent:            "#c2e76b"  // selection colour, as in the Application Settings (QGCPalette buttonHighlight)
+    readonly property color _warning:           "#ff7b72"  // readable on the dark panel
+    readonly property var   _shownStreams:      _streams.filter(function(stream) { return stream.shown })
+    // Dot on the selected chip: green video showing, orange starting, red no picture yet
+    readonly property color _statusDot:         _startingStream !== "" ? (_startingSlow ? "#c92a2a" : "#e8590c")
+                                              : (QGroundControl.videoManager.decoding ? "#12a150" : "#c92a2a")
+    function _selectStream(stream) {
+        // The vehicle can go away in between (e.g. a flight controller reboot removes it): nothing to send then
+        if (!_activeVehicle) {
+            return
+        }
+        if (stream.url.value !== _videoSettings.rtspUrl.value) {
+            _startingStream  = stream.name
+            _startingSlow    = false
+            _startingSawStop = !QGroundControl.videoManager.decoding   // no picture now: the next first frame counts
+            startingTimer.restart()
+        }
+        _videoSettings.rtspUrl.value = stream.url.value
+        switch (stream.mount) {
+        case "FPV": _activeVehicle.sendSetMountFPVAction(); break
+        case "A8":  _activeVehicle.sendSetMountA8Action();  break
+        case "ZT6": _activeVehicle.sendSetMountZT6Action(); break
+        case "ZIO": _activeVehicle.sendSetMountZIOAction(); break
+        }
+        if (stream.siyi) {
+            SiYi.camera.analyzeIp(_videoSettings.rtspUrl.value)
+        }
+        if (stream.gimbal && gimbalController) {
+            gimbalController.activeGimbal = gimbalController.gimbals.get(0)
+        }
+    }
 
     // The following properties relate to a simple camera
     property var    _flyViewSettings:                           QGroundControl.settingsManager.flyViewSettings
@@ -122,589 +184,161 @@ Rectangle {
     // Row conditions for the settings dialog. Named once here so the label, the
     // control next to it and the row count below can never drift apart.
     property bool   _zt6MainSelected:       _anyVideoStreamAvailable && _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Main.value
-    property bool   _zt6ThermalActive:      _zt6MainSelected && _videoStreamSettings.zt6ImageMode.rawValue != 1
-    // ZT6 image mode / palette / gain / temperature rows moved to the SiYi camera drawer
-    // (cog on the camera rail, SiYiCameraDrawer.qml). They drove the old SiYi client.
-    property bool   _siyiLegacyRows:        false
+    // (ZT6 image mode / palette / gain / temperature: in the SiYi camera menu on the camera rail)
 
 
     ColumnLayout {
         id:                         mainLayout
         anchors.margins:            _margins
         anchors.top:                parent.top
-        anchors.left:   parent.left
+        anchors.left:               parent.left
+        anchors.right:              parent.right
         spacing:                    ScreenTools.defaultFontPixelHeight / 2
 
+        // Header: the title (grid lines and video flip moved out: flip is in the camera
+        // settings drawers, and FPV flip in Application Settings > Video)
+        QGCLabel {
+            id:                     headerLabel
+            text:                   qsTr("VIDEO")
+            color:                  Qt.rgba(1, 1, 1, 0.6)
+            font.pointSize:         ScreenTools.smallFontPointSize
+            font.bold:              true
+            font.letterSpacing:     1.5
+        }
+
         // No front payload: nothing to choose, so say so instead of showing a single FPV button.
-        // Kept narrower than the panel so it does not run under the settings cog.
         QGCLabel {
             visible:                !_anyFrontPayload
-            Layout.preferredWidth:  videoStreamSourceSelector.width - (_margins * 3) - ScreenTools.defaultFontPixelHeight
+            Layout.fillWidth:       true
             horizontalAlignment:    Text.AlignHCenter
             wrapMode:               Text.WordWrap
             font.pointSize:         ScreenTools.smallFontPointSize
+            color:                  "white"
             text:                   qsTr("FPV camera only\nNo front payload selected")
         }
 
-        GridLayout {
-            columns: 2
-            Layout.alignment: Qt.AlignHCenter
+        // The streams stacked vertically, the selected one in the selection colour
+        Rectangle {
+            id:                     streamChips
+            Layout.fillWidth:       true
+            implicitHeight:         chipColumn.height + 4
+            radius:                 ScreenTools.defaultFontPixelHeight * 0.4
+            color:                  Qt.rgba(1, 1, 1, 0.08)
             // Only the FPV stream without a front payload: no choice to offer. Still enabled, so the
             // switch to the FPV stream on connect (onEnabledChanged below) keeps working.
-            visible: _anyFrontPayload
-            enabled: _selectorReady
+            visible:                _anyFrontPayload
+            enabled:                _selectorReady
+            opacity:                enabled ? 1 : 0.5
 
-            onEnabledChanged:{
-                if (enabled) {
-                _videoSettings.rtspUrl.value = _videoSettings.rtspUrlFPV.value;
-                _activeVehicle.sendSetMountFPVAction();
-                SiYi.camera.analyzeIp(_videoSettings.rtspUrl.value);
-                //gimbalController.activeGimbal = gimbalController.gimbals.get(0)            
+            onEnabledChanged: {
+                if (enabled && !_initialStreamSelected && _activeVehicle) {
+                    _initialStreamSelected = true
+                    _selectStream(_streams[0])      // FPV
                 }
             }
 
-            QGCRadioButton {
-                font.pointSize: ScreenTools.smallFontPointSize
-                text:           qsTr("FPV\nStream")
-                font.bold:      _videoSettings.rtspUrl.value == _videoSettings.rtspUrlFPV.value ? true : false
-                checked:        _videoSettings.rtspUrl.value == _videoSettings.rtspUrlFPV.value ? true : false
-                onClicked:      {_videoSettings.rtspUrl.value = _videoSettings.rtspUrlFPV.value
-                                _activeVehicle.sendSetMountFPVAction()
-                                SiYi.camera.analyzeIp(_videoSettings.rtspUrl.value)
-                                }
+            Column {
+                id:                 chipColumn
+                x:                  2
+                y:                  2
+                width:              parent.width - 4
+                spacing:            2
+                Repeater {
+                    model: _shownStreams
+                    Rectangle {
+                        readonly property bool selected: _videoSettings.rtspUrl.value == modelData.url.value
+                        width:      chipColumn.width
+                        height:     ScreenTools.defaultFontPixelHeight * 1.9
+                        radius:     streamChips.radius - 1
+                        color:      selected ? Qt.rgba(_accent.r, _accent.g, _accent.b, 0.92)
+                                             : (chipMouse.pressed ? Qt.rgba(1, 1, 1, 0.15) : "transparent")
+                        Row {
+                            anchors.left:           parent.left
+                            anchors.leftMargin:     ScreenTools.defaultFontPixelWidth * 1.2
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing:                ScreenTools.defaultFontPixelWidth * 0.6
+                            Rectangle {         // status of the stream on screen (keeps its space so names line up)
+                                opacity:                parent.parent.selected && _selectorReady ? 1 : 0
+                                width:                  _chipDot
+                                height:                 width
+                                radius:                 width / 2
+                                color:                  _statusDot
+                                border.color:           "white"
+                                border.width:           1.5
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                            QGCLabel {
+                                text:                   modelData.name
+                                color:                  parent.parent.selected ? "black" : "white"
+                                font.bold:              parent.parent.selected
+                                anchors.verticalCenter: parent.verticalCenter
+                            }
+                        }
+                        MouseArea {
+                            id:             chipMouse
+                            anchors.fill:   parent
+                            onClicked:      _selectStream(modelData)
+                        }
+                    }
+                }
             }
+            // Invisible copies of the names (bold, the widest case), to size the panel; opacity 0,
+            // a hidden Column would not lay out
+            Column {
+                id:         chipSizer
+                opacity:    0
+                enabled:    false
+                Repeater {
+                    model: _shownStreams
+                    QGCLabel { text: modelData.name; font.bold: true }
+                }
+            }
+        }
 
-            QGCRadioButton {
-                font.pointSize: ScreenTools.smallFontPointSize
-                text:           qsTr("A8\nStream")
-                font.bold:      _videoSettings.rtspUrl.value == _videoSettings.rtspUrlA8.value ? true : false
-                checked:        _videoSettings.rtspUrl.value == _videoSettings.rtspUrlA8.value ? true : false
-                onClicked:      {_videoSettings.rtspUrl.value = _videoSettings.rtspUrlA8.value
-                                _activeVehicle.sendSetMountA8Action()
-                                SiYi.camera.analyzeIp(_videoSettings.rtspUrl.value)
-                                gimbalController.activeGimbal = gimbalController.gimbals.get(0)
-                                }
-                // GIMBAL_A8_HIDDEN: only shown if the (hidden) A8 payload option is still selected
-                visible:        QGroundControl.settingsManager.appSettings.gimbalCameraA8.value
-            }
+        // The stream just selected is starting (or still has no picture)
+        QGCLabel {
+            visible:                _startingStream !== "" && _selectorReady
+            Layout.fillWidth:       true
+            horizontalAlignment:    Text.AlignHCenter
+            wrapMode:               Text.WordWrap
+            font.pointSize:         ScreenTools.smallFontPointSize
+            color:                  _startingSlow ? _warning : "white"
+            text:                   _startingSlow ? qsTr("No video from %1 yet").arg(_startingStream)
+                                                  : qsTr("Starting %1…").arg(_startingStream)
+        }
 
-            QGCRadioButton {
-                font.pointSize: ScreenTools.smallFontPointSize
-                text:           qsTr("ZT6\nStream")
-                font.bold:      _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Main.value ? true : false
-                checked:        _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Main.value ? true : false
-                onClicked:      {_videoSettings.rtspUrl.value = _videoSettings.rtspUrlZT6Main.value
-                                _activeVehicle.sendSetMountZT6Action()
-                                SiYi.camera.analyzeIp(_videoSettings.rtspUrl.value)
-                                gimbalController.activeGimbal = gimbalController.gimbals.get(0)
-                                }
-                visible:        QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value
-            }
-
-            QGCRadioButton {
-                font.pointSize: ScreenTools.smallFontPointSize
-                text:           qsTr("ZT6 Sub\nStream")
-                font.bold:      _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Sub.value ? true : false
-                checked:        _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Sub.value ? true : false
-                onClicked:      {_videoSettings.rtspUrl.value = _videoSettings.rtspUrlZT6Sub.value
-                                _activeVehicle.sendSetMountZT6Action()
-                                SiYi.camera.analyzeIp(_videoSettings.rtspUrl.value)
-                                gimbalController.activeGimbal = gimbalController.gimbals.get(0)
-                                }
-                visible:        false //QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value
-            }
-
-            QGCRadioButton {
-                font.pointSize: ScreenTools.smallFontPointSize
-                text:           qsTr("ZIO\nStream")
-                font.bold:      _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZIO.value ? true : false
-                checked:        _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZIO.value ? true : false
-                // No SiYi.camera.analyzeIp() here: the Gremsy ZIO is not a SiYi camera. With the
-                // ZIO stream on screen the camera rail drives the ZIO over MAVLink instead
-                // (FlyViewWidgetLayer: _zioOnScreen, Vehicle.zioCamera).
-                // The ZIO is on the front mount (mount 1), like the A8 / ZT6.
-                onClicked:      {_videoSettings.rtspUrl.value = _videoSettings.rtspUrlZIO.value
-                                _activeVehicle.sendSetMountZIOAction()
-                                }
-                visible:        QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
-            }
+        // Why it is greyed out
+        QGCLabel {
+            visible:                _anyFrontPayload && !_selectorReady && _notReadyReason !== ""
+            Layout.fillWidth:       true
+            horizontalAlignment:    Text.AlignHCenter
+            wrapMode:               Text.WordWrap
+            font.pointSize:         ScreenTools.smallFontPointSize
+            color:                  _warning
+            text:                   _notReadyReason
         }
     }
 
     QGCPalette { id: qgcPal; colorGroupEnabled: enabled }
 
-        QGCColoredImage {
-            anchors.margins:    _margins
-            anchors.bottom:        parent.bottom
-            anchors.right:      parent.right
-            source:             "/res/gear-black.svg"
-            mipmap:             true
-            height:             ScreenTools.defaultFontPixelHeight
-            width:              height
-            sourceSize.height:  height
-            color:              qgcPal.text
-            fillMode:           Image.PreserveAspectFit
-            enabled: _selectorReady
-            opacity:  enabled ? 1 : 0.5
-
-
-            QGCMouseArea {
-                fillItem:   parent
-                onClicked:  {
-                            if(_videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Main.value){
-                                console.log("Requesting pseudoColor...")
-                                camera.requestPalette()
-                                console.log("Requesting irGain...")
-                                camera.requestThermalGain()
-                                console.log("Requesting mainStreamSplitMode...")
-                                camera.getSplitMode()  
-                            } 
-
-                            settingsDialogComponent.createObject(mainWindow).open()
-                }
+    Connections {
+        target: QGroundControl.videoManager
+        onDecodingChanged: {
+            if (_startingStream === "") {
+                return
             }
-
-            Connections {
-                target: camera
-                onPseudoColorChanged: {
-                    console.log("pseudoColor updated:", camera.pseudoColor)
-                    console.log("_videoStreamSettings.colorPalette.value (before):", _videoStreamSettings.colorPalette.value)
-                    _videoStreamSettings.colorPalette.rawValue = camera.pseudoColor
-                    console.log("_videoStreamSettings.colorPalette.value (after):", _videoStreamSettings.colorPalette.value)  
-                }
-            }
-
-            Connections {
-                target: camera
-                onIrGainChanged: {
-                    console.log("irGain updated:", camera.irGain)
-                    console.log("_videoStreamSettings.thermalGain.value (before):", _videoStreamSettings.thermalGain.value)
-                    _videoStreamSettings.thermalGain.rawValue = camera.irGain
-                    console.log("_videoStreamSettings.thermalGain.value (after):", _videoStreamSettings.thermalGain.value)  
-                }
-            }
-
-            Connections {
-                target: camera
-                onMainStreamSplitModeChanged: {
-                    console.log("MainStreamSplit updated:", camera.mainStreamSplitMode)
-                    console.log("_videoStreamSettings.zt6ImageMode.rawValue (before):", _videoStreamSettings.zt6ImageMode.rawValue)
-                    if(camera.mainStreamSplitMode == 3){_videoStreamSettings.zt6ImageMode.rawValue = 0}
-                    if(camera.mainStreamSplitMode == 0){_videoStreamSettings.zt6ImageMode.rawValue = 1}
-                    if(camera.mainStreamSplitMode == 2){_videoStreamSettings.zt6ImageMode.rawValue = 2}
-                    console.log("_videoStreamSettings.zt6ImageMode.rawValue (after):", _videoStreamSettings.zt6ImageMode.rawValue)  
-                }
-            }       
-        }      
-
-    Component {
-        id: settingsDialogComponent
-
-        QGCPopupDialog {
-            id:         settingsDialog
-            title:      qsTr("Settings")
-            buttons:    StandardButton.Close
-
-            ColumnLayout {
-                spacing: _margins
-
-                GridLayout {
-                    id:     gridLayout
-                    flow:   GridLayout.TopToBottom
-                    // GridLayout fills column by column here (flow: TopToBottom),
-                    // so `rows` MUST equal the number of *visible* items in the
-                    // first column. One too many and the whole second column
-                    // slides up a row against its labels.
-                    //
-                    // This was an accumulator that every label adjusted from
-                    // onVisibleChanged. That only works if each label emits
-                    // exactly one change signal at exactly the right moment,
-                    // which is not true: Item.visible also reflects ancestor
-                    // visibility, and QGCPopupDialog reparents its content after
-                    // construction, so labels can report a change that is really
-                    // the dialog appearing. A label whose visibility is a
-                    // constant (Reset Camera Defaults) never fires at all.
-                    // Counting the conditions directly is order-independent.
-                    rows:   dynamicRows + _dialogCameraSettings.length
-
-                    property int dynamicRows:
-                          (_multipleMavlinkCameras ? 1 : 0)                                                                             // Camera
-                        + (_multipleMavlinkCameraStreams ? 1 : 0)                                                                       // Video Stream
-                        + (_mavlinkCameraHasThermalVideoStream ? 1 : 0)                                                                 // Thermal View Mode
-                        + (_mavlinkCameraHasThermalVideoStream && _mavlinkCamera.thermalMode === QGCCameraControl.THERMAL_BLEND ? 1 : 0) // Blend Opacity
-                        + (_dialogCameraModes ? 1 : 0)                                                                                  // Photo Mode
-                        + (_dialogPhotoInterval ? 1 : 0)   // Photo Interval
-                        + (_anyVideoStreamAvailable ? 1 : 0)                                                                            // Video Grid Lines
-                        + (_anyVideoStreamAvailable ? 1 : 0)                                                                            // Video Flip
-                        + (_siyiLegacyRows ? 1 : 0)                                                                                    // Image Mode
-                        + (_siyiLegacyRows ? 4 : 0)                                                                                   // Thermal Palette, Thermal Gain, Max/Min Temperature Points, Point Temperature
-                        + (_dialogCameraStorage ? 1 : 0)                                                                      // Storage
-                        // "Reset Camera Defaults" is hard-coded invisible, so it is not counted.
-
-                    // First column
-                    QGCLabel {
-                        text:               qsTr("Camera")
-                        visible:            _multipleMavlinkCameras
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Video Stream")
-                        visible:            _multipleMavlinkCameraStreams
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Thermal View Mode")
-                        visible:            _mavlinkCameraHasThermalVideoStream
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Blend Opacity")
-                        visible:            _mavlinkCameraHasThermalVideoStream && _mavlinkCamera.thermalMode === QGCCameraControl.THERMAL_BLEND
-                    }
-
-                    // Mavlink Camera Protocol active settings
-                    Repeater {
-                        model: _dialogCameraSettings
-
-                        QGCLabel {
-                            text: _mavlinkCamera.getFact(modelData).shortDescription
-                        }
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Photo Mode")
-                        visible:            _dialogCameraModes
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Photo Interval (seconds)")
-                        visible:            _dialogPhotoInterval
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Video Grid Lines")
-                        visible:            _anyVideoStreamAvailable
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Video Flip")
-                        visible:            _anyVideoStreamAvailable
-                    }
-
-                    //QGCLabel {
-                    //    text:               qsTr("Video Screen Fit")
-                    //    visible:            _anyVideoStreamAvailable
-                    //    onVisibleChanged:   gridLayout.dynamicRows += visible ? 1 : -1
-                    //}
-
-                    QGCLabel {
-                        text:               qsTr("Image Mode")
-                        visible:            _siyiLegacyRows
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Thermal Palette")
-                        visible:            _siyiLegacyRows
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Thermal Gain")
-                        visible:            _siyiLegacyRows
-                    }
-
-                    //QGCLabel {
-                    //    text:               qsTr("Gimbal Mode")
-                    //    visible:            _zt6ThermalActive
-                    //    onVisibleChanged:   gridLayout.dynamicRows += visible ? 1 : -1
-                    //}
-
-                    QGCLabel {
-                        text:               qsTr("Max/Min Temperature Points")
-                        visible:            _siyiLegacyRows
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Point Temperature")
-                        visible:            _siyiLegacyRows
-                    }
-
-
-                    QGCLabel {
-                        text:               qsTr("Reset Camera Defaults")
-                        visible:            false //_mavlinkCamera
-                    }
-
-                    QGCLabel {
-                        text:               qsTr("Storage")
-                        visible:            _dialogCameraStorage
-                    }
-
-                    // Second column
-                    QGCComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        model:              _mavlinkCameraManager ? _mavlinkCameraManager.cameraLabels : []
-                        currentIndex:       _mavlinkCameraManagerCurCameraIndex
-                        visible:            _multipleMavlinkCameras
-                        onActivated:        _mavlinkCameraManager.currentCamera = index
-                    }
-
-                    QGCComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        model:              _mavlinkCamera ? _mavlinkCamera.streamLabels : []
-                        currentIndex:       _mavlinCameraCurStreamIndex
-                        visible:            _multipleMavlinkCameraStreams
-                        onActivated:        _mavlinkCamera.currentStream = index
-                    }
-
-                    QGCComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        model:              [ qsTr("Off"), qsTr("Blend"), qsTr("Full"), qsTr("Picture In Picture") ]
-                        currentIndex:       _mavlinkCamera ? _mavlinkCamera.thermalMode : -1
-                        visible:            _mavlinkCameraHasThermalVideoStream
-                        onActivated:        _mavlinkCamera.thermalMode = index
-                    }
-
-                    QGCSlider {
-                        Layout.fillWidth:           true
-                        maximumValue:               100
-                        minimumValue:               0
-                        value:                      _mavlinkCamera ? _mavlinkCamera.thermalOpacity : 0
-                        updateValueWhileDragging:   true
-                        visible:                    _mavlinkCameraHasThermalVideoStream && _mavlinkCamera.thermalMode === QGCCameraControl.THERMAL_BLEND
-                        onValueChanged:             _mavlinkCamera.thermalOpacity = value
-                    }
-
-                    // Mavlink Camera Protocol active settings
-                    Repeater {
-                        model: _dialogCameraSettings
-
-                        RowLayout {
-                            Layout.fillWidth:   true
-                            spacing:            ScreenTools.defaultFontPixelWidth
-
-                            property var    _fact:      _mavlinkCamera.getFact(modelData)
-                            property bool   _isBool:    _fact.typeIsBool
-                            property bool   _isCombo:   !_isBool && _fact.enumStrings.length > 0
-                            property bool   _isSlider:  _fact && !isNaN(_fact.increment)
-                            property bool   _isEdit:    !_isBool && !_isSlider && _fact.enumStrings.length < 1
-
-                            FactComboBox {
-                                Layout.fillWidth:   true
-                                sizeToContents:     true
-                                fact:               parent._fact
-                                indexModel:         false
-                                visible:            parent._isCombo
-                            }
-                            FactTextField {
-                                Layout.fillWidth:   true
-                                fact:               parent._fact
-                                visible:            parent._isEdit
-                            }
-                            QGCSlider {
-                                Layout.fillWidth:           true
-                                maximumValue:               parent._fact.max
-                                minimumValue:               parent._fact.min
-                                stepSize:                   parent._fact.increment
-                                visible:                    parent._isSlider
-                                updateValueWhileDragging:   false
-                                property bool initialized:  false
-
-                                onValueChanged: {
-                                    if (!initialized) {
-                                        return
-                                    }
-                                    parent._fact.value = value
-                                }
-
-                                Component.onCompleted: {
-                                    value = parent._fact.value
-                                    initialized = true
-                                }
-                            }
-                            QGCSwitch {
-                                checked:        parent._fact ? parent._fact.value : false
-                                visible:        parent._isBool
-                                onClicked:      parent._fact.value = checked ? 1 : 0
-                            }
-                        }
-                    }
-
-                    QGCComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        model:              [ qsTr("Single"), qsTr("Time Lapse") ]
-                        currentIndex:       _mavlinkCamera ? _mavlinkCamera.photoMode : 0
-                        visible:            _dialogCameraModes
-                        onActivated:        _mavlinkCamera.photoMode = index
-                    }
-
-                    QGCSlider {
-                        Layout.fillWidth:           true
-                        maximumValue:               60
-                        minimumValue:               1
-                        stepSize:                   1
-                        value:                      _mavlinkCamera ? _mavlinkCamera.photoLapse : 5
-                        displayValue:               true
-                        updateValueWhileDragging:   true
-                        visible:                    _dialogPhotoInterval
-                        onValueChanged: {
-                            if (_mavlinkCamera) {
-                                _mavlinkCamera.photoLapse = value
-                            }
-                        }
-                    }
-
-                    QGCSwitch {
-                        checked:            _videoStreamSettings.gridLines.rawValue
-                        visible:            _anyVideoStreamAvailable
-                        onClicked:          _videoStreamSettings.gridLines.rawValue = checked ? 1 : 0
-                    }
-
-                    QGCSwitch {
-                        checked:            _videoStreamSettings.videoFlip_FPV.rawValue
-                        visible:            _anyVideoStreamAvailable && _videoSettings.rtspUrl.value == _videoSettings.rtspUrlFPV.value
-                        onClicked:          _videoStreamSettings.videoFlip_FPV.rawValue = checked ? true : false
-                    }
-
-                    QGCSwitch {
-                        checked:            _videoStreamSettings.videoFlip_GimbalA8.rawValue
-                        visible:            _anyVideoStreamAvailable && _videoSettings.rtspUrl.value == _videoSettings.rtspUrlA8.value
-                        onClicked:          _videoStreamSettings.videoFlip_GimbalA8.rawValue = checked ? true : false
-                    }
-
-                    QGCSwitch {
-                        checked:            _videoStreamSettings.videoFlip_GimbalZT6Main.rawValue
-                        visible:            _zt6MainSelected
-                        onClicked:          _videoStreamSettings.videoFlip_GimbalZT6Main.rawValue = checked ? true : false
-                    }
-
-                    QGCSwitch {
-                        checked:            _videoStreamSettings.videoFlip_GimbalZT6Sub.rawValue
-                        visible:            _anyVideoStreamAvailable && _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZT6Sub.value
-                        onClicked:          _videoStreamSettings.videoFlip_GimbalZT6Sub.rawValue = checked ? true : false
-                    }
-
-                    QGCSwitch {
-                        checked:            _videoStreamSettings.videoFlip_GimbalZIO.rawValue
-                        visible:            _anyVideoStreamAvailable && _videoSettings.rtspUrl.value == _videoSettings.rtspUrlZIO.value
-                        onClicked:          _videoStreamSettings.videoFlip_GimbalZIO.rawValue = checked ? true : false
-                    }
-
-                    //FactComboBox {
-                    //    Layout.fillWidth:   true
-                    //    sizeToContents:     true
-                    //    fact:               _videoStreamSettings.videoFit
-                    //    indexModel:         false
-                    //    visible:            _anyVideoStreamAvailable
-                    //}
-
-                    FactComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        fact:               _videoStreamSettings.zt6ImageMode
-                        indexModel:         false
-                        visible:            _siyiLegacyRows
-                        onActivated: {
-                                      camera.setZT6ImageMode(_videoStreamSettings.zt6ImageMode.rawValue)
-                                                    }
-                    }
-
-                    FactComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        fact:               _videoStreamSettings.colorPalette
-                        indexModel:         false
-                        visible:            _siyiLegacyRows
-                        onActivated: {
-                                      camera.setPalette(_videoStreamSettings.colorPalette.rawValue)
-                                                    }
-                    }
-
-                    FactComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        fact:               _videoStreamSettings.thermalGain
-                        indexModel:         false
-                        visible:            _siyiLegacyRows
-                        onActivated: {
-                                      camera.setThermalGain(_videoStreamSettings.thermalGain.rawValue)
-                                                    }
-                    }
-
-                    //FactComboBox {
-                    //    Layout.fillWidth:   true
-                    //    sizeToContents:     true
-                    //    fact:               _videoStreamSettings.gimbalMode
-                    //    indexModel:         false
-                    //    visible:            _zt6ThermalActive
-                    //    onActivated: {
-                    //                  camera.setGimbalMode(_videoStreamSettings.gimbalMode.rawValue)
-                    //                                }
-                    //}
-
-                    FactComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        fact:               _videoStreamSettings.tempFullImage
-                        indexModel:         false
-                        visible:            _siyiLegacyRows
-                        onActivated: {
-                                      camera.requestTempFullImage(_videoStreamSettings.tempFullImage.rawValue)
-                                                    }
-                    }
-
-                    FactComboBox {
-                        Layout.fillWidth:   true
-                        sizeToContents:     true
-                        fact:               _videoStreamSettings.pointTemp
-                        indexModel:         false
-                        visible:            _siyiLegacyRows
-                        onActivated: {
-                                      //camera.requestPointTemp( 1920*(3/4), 1080/2, _videoStreamSettings.pointTemp.rawValue)
-                                                    }
-                    }
-
-
-                    QGCButton {
-                        Layout.fillWidth:   true
-                        text:               qsTr("Reset")
-                        visible:            false //_mavlinkCamera
-                        onClicked:          resetPrompt.open()
-                        MessageDialog {
-                            id:                 resetPrompt
-                            title:              qsTr("Reset Camera to Factory Settings")
-                            text:               qsTr("Confirm resetting all settings?")
-                            standardButtons:    StandardButton.Yes | StandardButton.No
-                            onNo: resetPrompt.close()
-                            onYes: {
-                                _mavlinkCamera.resetSettings()
-                                resetPrompt.close()
-                            }
-                        }
-                    }
-
-                    QGCButton {
-                        Layout.fillWidth:   true
-                        text:               qsTr("Format")
-                        visible:            _dialogCameraStorage
-                        onClicked:          formatPrompt.open()
-                        MessageDialog {
-                            id:                 formatPrompt
-                            title:              qsTr("Format Camera Storage")
-                            text:               qsTr("Confirm erasing all files?")
-                            standardButtons:    StandardButton.Yes | StandardButton.No
-                            onNo: formatPrompt.close()
-                            onYes: {
-                                _mavlinkCamera.formatCard()
-                                formatPrompt.close()
-                            }
-                        }
-                    }
-                }
+            if (!QGroundControl.videoManager.decoding) {
+                _startingSawStop = true                 // the old stream has stopped
+            } else if (_startingSawStop) {
+                _startingStream = ""                    // first frame of the new stream
+                _startingSlow   = false
+                startingTimer.stop()
             }
         }
+    }
+    Timer {
+        id:             startingTimer
+        interval:       15000                           // then "No video from … yet" until a frame comes
+        onTriggered:    _startingSlow = true
     }
 }

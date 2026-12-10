@@ -11,7 +11,7 @@ Rectangle {
     property string text:       ""
     property bool   confirm:    false
     property bool   danger:     false
-    property color  accent:     "#ffcf3d"
+    property color  accent:     "#c2e76b"
     signal triggered()
 
     readonly property real _unit: ScreenTools.defaultFontPixelHeight

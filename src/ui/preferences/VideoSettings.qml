@@ -344,6 +344,22 @@ Rectangle {
                             fact:       _videoSettings.enableCameraMenu
                             visible:    _showSaveVideoSettings && fact.visible
                         }
+
+                         // Same setting as "Flip video on screen" in the camera settings drawer (FPV stream), usable without the camera connected
+                         Item { width: 1; height: 1}
+                        FactCheckBox {
+                            text:       qsTr("Flip FPV video")
+                            fact:       _videoSettings.videoFlip_FPV
+                            visible:    fact.visible
+                        }
+
+                         // Was in the video selector's settings (removed from the fly view)
+                         Item { width: 1; height: 1}
+                        FactCheckBox {
+                            text:       qsTr("Video Grid Lines")
+                            fact:       _videoSettings.gridLines
+                            visible:    fact.visible
+                        }
                     }
                 }
             }

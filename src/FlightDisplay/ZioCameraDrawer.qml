@@ -12,6 +12,8 @@
 import QtQuick 2.12
 import QtQuick.Controls 2.12
 
+import QGroundControl 1.0
+
 import QGroundControl.ScreenTools 1.0
 import QGroundControl.Controls 1.0
 
@@ -26,7 +28,7 @@ Rectangle {
     readonly property real  _unit:      ScreenTools.defaultFontPixelHeight
     readonly property bool  _ok:        camera !== null && camera !== undefined && camera.connected
     readonly property bool  _apGimbal:  overlay !== null && overlay !== undefined && overlay._mavlinkGimbal
-    readonly property color _accent:    "#ffcf3d"
+    readonly property color _accent:    "#c2e76b"
     readonly property color _muted:     Qt.rgba(1, 1, 1, 0.55)
     readonly property var   _s:         _ok ? camera.settings : ({})     // re-evaluates on settingsChanged
     property bool _open: false
@@ -94,6 +96,13 @@ Rectangle {
         anchors.left: parent.left
         anchors.right: parent.right
         height:     _unit * 3.6
+        // Brand header: Pantone 309 C (#003b4a), square bottom corners
+        Rectangle {
+            anchors.fill:   parent
+            radius:         drawer.radius
+            color:          "#003b4a"
+            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
+        }
         Column {
             anchors.left:           parent.left
             anchors.leftMargin:     _unit * 0.8
@@ -512,6 +521,15 @@ Rectangle {
                 known:      drawer._v("C_V_FLIP") >= 0
                 accent:     drawer._accent
                 onToggled:  drawer.camera.setSetting("C_V_FLIP", on ? 2 : 3)
+            }
+            // QGC's own flip of the ZIO stream on screen (was in the video selector's settings)
+            SiYiSwitchRow {
+                visible:    drawer._ok
+                text:       qsTr("Flip video on screen")
+                hint:       qsTr("In QGC only, not in the recording. \"Flip image\" above flips the camera itself")
+                checked:    QGroundControl.settingsManager.videoSettings.videoFlip_GimbalZIO.rawValue === true
+                accent:     drawer._accent
+                onToggled:  QGroundControl.settingsManager.videoSettings.videoFlip_GimbalZIO.rawValue = on
             }
             SiYiSwitchRow {
                 visible:    drawer._ok

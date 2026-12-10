@@ -2,9 +2,10 @@
  *
  * SiYi camera controls over the video (official SIYI SDK, see SiYiSdkCamera).
  *
- *  - status pill (top centre): camera, REC timer, zoom, gimbal angles, warnings
- *  - right rail: settings, zoom (+ / presets / -), centre, point down, photo, record,
- *    thermal measurement tools
+ *  - status pill (top centre): camera, REC timer, zoom, warnings, with photo and record
+ *    always at hand on its left; tapping the status opens the camera controls
+ *  - camera controls row under the pill: zoom (- / presets / +), centre, point down, object
+ *    detection (ZIO) or thermal measurement tools, settings. Folds back after a while unused
  *  - thermal temperature overlay (global min/max, tap point, drag box)
  *  - settings drawer (SiYiCameraDrawer)
  *
@@ -28,19 +29,21 @@ Item {
     property real   topInset:           ScreenTools.defaultFontPixelHeight / 2
     property real   bottomInset:        ScreenTools.defaultFontPixelHeight / 2   // keep the drawer above bottom panels
     property real   videoAspectRatio:   QGroundControl.videoManager ? QGroundControl.videoManager.aspectRatio : 16 / 9
+    property real   videoTopExtra:      0       // the video extends this far above this overlay (under the toolbar)
     property bool   subStream:          false                       // ZT6 sub stream on screen (not the main one)
     // Unavailable (greyed, no taps) until the vehicle is ready, like the video stream selector
     property bool   ready:              true
-    onReadyChanged: if (!ready) { siyiDrawer.close(); zioDrawer.close() }
+    onReadyChanged: if (!ready) { siyiDrawer.close(); zioDrawer.close(); controlsOpen = false }
 
     readonly property bool  _hasCamera:     camera !== null && camera !== undefined
     readonly property bool  _connected:     _hasCamera && camera.connected
-    // Gremsy ZIO (Vehicle.zioCamera, MAVLink): same rail, its own settings drawer, no thermal tools
+    // Gremsy ZIO (Vehicle.zioCamera, MAVLink): same pill and controls, its own settings drawer, no thermal tools
     readonly property bool  _isZio:         _hasCamera && camera.isZio === true
     readonly property var   _siyiCamera:    _isZio ? null : camera
     readonly property real  _unit:          ScreenTools.defaultFontPixelHeight
     readonly property color _surface:       Qt.rgba(0.05, 0.06, 0.07, 0.62)
-    readonly property color _accent:        "#ffcf3d"
+    readonly property color _accent:        "#c2e76b"
+    readonly property color _warnYellow:    "#ffcf3d"   // warnings (SD card), not the selection colour
     readonly property color _recRed:        "#ff3b30"
     readonly property bool  _mavlinkGimbal: gimbalController !== null && gimbalController !== undefined
                                             && gimbalController.activeGimbal !== null && gimbalController.activeGimbal !== undefined
@@ -56,7 +59,7 @@ Item {
         thermalMenu.visible = false
     }
 
-    // Thermal measurement tool picked on the rail: "", "global", "point", "box"
+    // Thermal measurement tool picked from the controls row: "", "global", "point", "box"
     property string thermalTool: ""
 
     visible: _hasCamera
@@ -65,25 +68,24 @@ Item {
         siyiDrawer.close()
         zioDrawer.close()
         thermalTool = ""
-        railCollapsed = false
-        collapseTimer.restart()
+        controlsOpen = false
     }
 
     // ------------------------------------------------------------------
-    // Auto-collapse: after a while without touching the rail it shrinks to a small
-    // tab at the screen edge; tapping the tab brings it back. Never while the
-    // settings drawer or the thermal menu is open.
-    property bool railCollapsed: false
+    // Camera controls row under the status pill: opened by tapping the pill, folds back after a
+    // while without touching it. Never while the settings drawer or the thermal menu is open.
+    property bool controlsOpen: false
     readonly property int _collapseAfterMs: 10000
-    function _railTouched() {
-        railCollapsed = false
+    function _controlsTouched() { collapseTimer.restart() }
+    function _toggleControls() {
+        controlsOpen = !controlsOpen
         collapseTimer.restart()
     }
     Timer {
         id:         collapseTimer
         interval:   root._collapseAfterMs
-        running:    root.visible && !root.railCollapsed && !drawer.opened && !thermalMenu.visible
-        onTriggered: root.railCollapsed = true
+        running:    root.visible && root.controlsOpen && !drawer.opened && !thermalMenu.visible
+        onTriggered: root.controlsOpen = false
     }
 
     function _fmtTime(seconds) {
@@ -91,7 +93,6 @@ Item {
         var h = Math.floor(m / 60); m = m % 60
         return (h > 0 ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (s < 10 ? "0" : "") + s
     }
-    function _signed(v) { return (v > 0 ? "+" : (v < 0 ? "−" : "")) + Math.abs(v).toFixed(0) }
 
     // ZIO without an ArduPilot gimbal: its own modes (GB_MODE 4 return home, 3 mapping = straight down)
     function centerGimbal() {
@@ -120,97 +121,374 @@ Item {
         camera:             root._siyiCamera
         tool:               root.thermalTool
         videoAspectRatio:   root.videoAspectRatio
+        videoTopExtra:      root.videoTopExtra
         topReserve:         statusPill.y + statusPill.height + _unit * 3
         visible:            root._connected && !root._isZio && camera.hasThermal
     }
 
     // ------------------------------------------------------------------
-    // Status pill
+    // Status pill: photo and record on the left, always at hand; tap the camera status (the rest
+    // of the pill) to open / close the camera controls underneath
+    readonly property real  _btnD:  _unit * 2.1         // pill / controls buttons
+
     Rectangle {
         id:                         statusPill
         anchors.top:                parent.top
         anchors.topMargin:          root.topInset
         anchors.horizontalCenter:   parent.horizontalCenter
-        height:                     _unit * 1.9
-        width:                      statusRow.width + _unit * 1.2
+        height:                     root._btnD + _unit * 0.5
+        width:                      pillRow.width + _unit * 0.5
         radius:                     height / 2
         color:                      root._surface
 
         Row {
-            id:                 statusRow
+            id:                 pillRow
             anchors.centerIn:   parent
-            spacing:            _unit * 0.7
+            spacing:            _unit * 0.3
 
-            Rectangle {     // link dot
-                width: _unit * 0.55; height: width; radius: width / 2
+            SiYiRailButton {       // photo, to the left of record
                 anchors.verticalCenter: parent.verticalCenter
-                color: root._connected ? "#34c759" : "#8e8e93"
+                visible:    root._showPhoto
+                enabled:    root.ready
+                diameter:   root._btnD
+                iconSource: "/InstrumentValueIcons/camera.svg"
+                checked:    root._connected && camera.timelapseRunning === true     // ZIO time lapse running
+                onClicked:  camera.takePhoto()
             }
-            QGCLabel {
+
+            Item {      // Record: white ring, red dot (square while recording)
+                id:         recordButton
+                visible:    root._connected
+                width:      root._btnD
+                height:     width
                 anchors.verticalCenter: parent.verticalCenter
-                text:   root._hasCamera ? (root._connected ? camera.model : camera.role + qsTr(" not responding")) : ""
-                color:  "white"
-                font.bold: true
-            }
-            Rectangle {     // REC badge
-                visible:    root._connected && camera.recording
-                anchors.verticalCenter: parent.verticalCenter
-                height:     _unit * 1.3
-                width:      recRow.width + _unit * 0.8
-                radius:     height / 2
-                color:      root._recRed
-                Row {
-                    id: recRow
+                enabled:    root._connected && root.ready
+                opacity:    enabled ? 1 : 0.35
+                readonly property bool rec: root._connected && camera.recording
+
+                Rectangle {     // pressed feedback, like SiYiRailButton
+                    anchors.fill:   parent
+                    radius:         width / 2
+                    color:          recMouse.pressed ? Qt.rgba(1, 1, 1, 0.28) : "transparent"
+                }
+                Rectangle {
+                    id:             recRing
                     anchors.centerIn: parent
-                    spacing: _unit * 0.3
-                    Rectangle {
-                        width: _unit * 0.45; height: width; radius: width / 2; color: "white"
-                        anchors.verticalCenter: parent.verticalCenter
-                        SequentialAnimation on opacity {
-                            running: root._connected && camera.recording
-                            loops: Animation.Infinite
-                            NumberAnimation { to: 0.2; duration: 600 }
-                            NumberAnimation { to: 1.0; duration: 600 }
-                        }
-                    }
-                    QGCLabel {
-                        text: "REC " + root._fmtTime(root._connected ? camera.recordingSeconds : 0)
-                        color: "white"; font.bold: true
-                        font.family: ScreenTools.fixedFontFamily
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
+                    width:          parent.width * 0.62
+                    height:         width
+                    radius:         width / 2
+                    color:          "transparent"
+                    border.color:   "white"
+                    border.width:   Math.max(1.5, width * 0.09)
+                }
+                Rectangle {
+                    anchors.centerIn: parent
+                    width:  recordButton.rec ? recRing.width * 0.42 : recRing.width * 0.66
+                    height: width
+                    radius: recordButton.rec ? width * 0.18 : width / 2
+                    color:  root._recRed
+                    Behavior on width  { NumberAnimation { duration: 120 } }
+                    Behavior on radius { NumberAnimation { duration: 120 } }
+                }
+                MouseArea {
+                    id:             recMouse
+                    anchors.fill:   parent
+                    anchors.margins: -ScreenTools.defaultFontPixelHeight * 0.15
+                    onClicked:      camera.toggleRecording()
                 }
             }
-            QGCLabel {
-                visible:    root._connected && camera.hasZoom
+
+            Item {      // camera status; a tap opens / closes the controls row
+                id:         statusArea
+                width:      statusRow.width + _unit * 0.6
+                height:     statusPill.height
                 anchors.verticalCenter: parent.verticalCenter
-                text:       root._connected ? (camera.zoomAvailable ? root._zoomText(camera.zoom) : qsTr("4K · no zoom")) : ""
-                color:      "white"
-                font.family: ScreenTools.fixedFontFamily
-            }
-            QGCLabel {
-                visible:    root._connected && camera.hasGimbal && camera.attitudeValid
-                anchors.verticalCenter: parent.verticalCenter
-                text:       root._connected ? qsTr("P %1°  Y %2°").arg(root._signed(camera.pitch)).arg(root._signed(camera.yaw)) : ""
-                color:      "white"
-                font.family: ScreenTools.fixedFontFamily
-            }
-            Row {
-                visible:    root._connected && (camera.sdCardMissing || camera.recordState === SiYiSdkCamera.RecordDataLoss)
-                spacing:    _unit * 0.25
-                anchors.verticalCenter: parent.verticalCenter
-                QGCColoredImage {
+
+                Row {
+                    id:                 statusRow
+                    anchors.centerIn:   parent
+                    spacing:            _unit * 0.7
+
+                Rectangle {     // link dot
+                    width: _unit * 0.55; height: width; radius: width / 2
                     anchors.verticalCenter: parent.verticalCenter
-                    width:      _unit * 0.9
-                    height:     width
-                    source:     "/InstrumentValueIcons/exclamation-solid.svg"
-                    color:      root._accent
+                    color: root._connected ? "#34c759" : "#8e8e93"
                 }
                 QGCLabel {
                     anchors.verticalCenter: parent.verticalCenter
-                    text:       root._connected && camera.sdCardMissing ? qsTr("No SD card") : qsTr("SD data loss")
-                    color:      root._accent
-                    font.bold:  true
+                    text:   root._hasCamera ? (root._connected ? camera.model : camera.role + qsTr(" not responding")) : ""
+                    color:  "white"
+                    font.bold: true
+                }
+                Rectangle {     // REC badge
+                    visible:    root._connected && camera.recording
+                    anchors.verticalCenter: parent.verticalCenter
+                    height:     _unit * 1.3
+                    width:      recRow.width + _unit * 0.8
+                    radius:     height / 2
+                    color:      root._recRed
+                    Row {
+                        id: recRow
+                        anchors.centerIn: parent
+                        spacing: _unit * 0.3
+                        Rectangle {
+                            width: _unit * 0.45; height: width; radius: width / 2; color: "white"
+                            anchors.verticalCenter: parent.verticalCenter
+                            SequentialAnimation on opacity {
+                                running: root._connected && camera.recording
+                                loops: Animation.Infinite
+                                NumberAnimation { to: 0.2; duration: 600 }
+                                NumberAnimation { to: 1.0; duration: 600 }
+                            }
+                        }
+                        QGCLabel {
+                            text: "REC " + root._fmtTime(root._connected ? camera.recordingSeconds : 0)
+                            color: "white"; font.bold: true
+                            font.family: ScreenTools.fixedFontFamily
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                    }
+                }
+                QGCLabel {
+                    visible:    root._connected && camera.hasZoom
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:       root._connected ? (camera.zoomAvailable ? root._zoomText(camera.zoom) : qsTr("4K · no zoom")) : ""
+                    color:      "white"
+                    font.family: ScreenTools.fixedFontFamily
+                }
+                Row {
+                    visible:    root._connected && (camera.sdCardMissing || camera.recordState === SiYiSdkCamera.RecordDataLoss)
+                    spacing:    _unit * 0.25
+                    anchors.verticalCenter: parent.verticalCenter
+                    QGCColoredImage {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width:      _unit * 0.9
+                        height:     width
+                        source:     "/InstrumentValueIcons/exclamation-solid.svg"
+                        color:      root._warnYellow
+                    }
+                    QGCLabel {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text:       root._connected && camera.sdCardMissing ? qsTr("No SD card") : qsTr("SD data loss")
+                        color:      root._warnYellow
+                        font.bold:  true
+                    }
+                }
+
+                    Canvas {        // chevron: down = controls closed, up = open
+                        visible:    root._connected
+                        width:      Math.round(_unit * 0.55)
+                        height:     Math.round(width * 0.6)
+                        anchors.verticalCenter: parent.verticalCenter
+                        property bool up: root.controlsOpen
+                        onUpChanged: requestPaint()
+                        onPaint: {
+                            var c = getContext("2d")
+                            var lw = Math.max(1.5, height * 0.3)
+                            c.reset()
+                            c.strokeStyle = Qt.rgba(1, 1, 1, 0.6)
+                            c.lineWidth = lw
+                            c.lineCap = "round"
+                            c.lineJoin = "round"
+                            c.beginPath()
+                            if (up) {
+                                c.moveTo(lw / 2, height - lw / 2); c.lineTo(width / 2, lw / 2); c.lineTo(width - lw / 2, height - lw / 2)
+                            } else {
+                                c.moveTo(lw / 2, lw / 2); c.lineTo(width / 2, height - lw / 2); c.lineTo(width - lw / 2, lw / 2)
+                            }
+                            c.stroke()
+                        }
+                    }
+                }
+                MouseArea {
+                    anchors.fill:   parent
+                    enabled:        root._connected && root.ready
+                    onClicked:      root._toggleControls()
+                }
+            }
+
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Camera controls row, under the pill: zoom (- / presets / +) | Center, Down | object detection
+    // or thermal tools | settings. When too wide for the space between the side panels it wraps into
+    // two rows (zoom on top), and only then shrinks a little (not below 80 %) to fit.
+    readonly property real  _controlsAvail:     root.width - 2 * root.rightInset - _unit
+    readonly property bool  _controlsTwoRows:   root._showZoom &&
+                                                zoomGroup.width + actionsRow.width + _unit * 0.35 * 2 + 1 + _unit * 0.7 > _controlsAvail
+    Rectangle {
+        id:                         controlsBar
+        anchors.top:                statusPill.bottom
+        anchors.topMargin:          _unit * 0.35
+        anchors.horizontalCenter:   parent.horizontalCenter
+        width:                      controlsRow.width + _unit * 0.7
+        height:                     controlsRow.height + _unit * 0.5
+        radius:                     Math.min(height / 2, _unit * 1.3)     // softer corners when it wraps into two rows
+        color:                      root._surface
+        visible:                    root.controlsOpen && root._connected
+        enabled:                    root.ready
+        transformOrigin:            Item.Top
+        scale:                      Math.max(0.8, Math.min(1, root._controlsAvail / Math.max(1, width)))
+
+        // Sees every press on the row (keeps it open) and lets it through to the buttons
+        MouseArea {
+            anchors.fill:   parent
+            z:              10
+            onPressed:      { root._controlsTouched(); mouse.accepted = false }
+        }
+
+        Grid {
+            id:                     controlsRow
+            anchors.centerIn:       parent
+            columns:                root._controlsTwoRows ? 1 : 3
+            rowSpacing:             _unit * 0.3
+            columnSpacing:          _unit * 0.35
+            horizontalItemAlignment: Grid.AlignHCenter
+            verticalItemAlignment:  Grid.AlignVCenter
+
+            Item {      // zoom; a tap while disabled explains why
+                id:         zoomGroup
+                visible:    root._showZoom
+                width:      zoomRow.width
+                height:     zoomRow.height
+
+                Row {
+                    id:         zoomRow
+                    enabled:    root._connected && camera.zoomAvailable
+                    opacity:    enabled ? 1 : 0.35
+                    spacing:    _unit * 0.25
+
+                    SiYiRailButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        diameter:   root._btnD
+                        iconSource: "/InstrumentValueIcons/zoom-out.svg"
+                        accent:     root._accent
+                        onPressedChanged: { root._presetTarget = -1; pressed ? camera.zoomOut() : camera.zoomStop() }
+                    }
+                    // Zoom presets, 1x first: a tap zooms straight to that factor (SiYi: absolute zoom;
+                    // ZIO: its exact zoom levels). The one the camera is at is filled; the one pressed is
+                    // outlined until the camera arrives.
+                    Repeater {
+                        model: root._zoomPresets
+
+                        Rectangle {
+                            readonly property real  preset:  modelData
+                            readonly property bool  current: root._connected && Math.abs(camera.zoom - preset) <= preset * 0.08
+                            readonly property bool  pending: root._presetTarget === preset && !current
+                            anchors.verticalCenter: parent.verticalCenter
+                            width:          Math.max(_unit * 2.0, presetLabel.implicitWidth + _unit * 0.7)
+                            height:         _unit * 1.5
+                            radius:         height / 2
+                            color:          current ? root._accent : (presetMouse.pressed ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(1, 1, 1, 0.12))
+                            border.color:   root._accent
+                            border.width:   pending ? 2 : 0
+                            onCurrentChanged: if (current && root._presetTarget === preset) root._presetTarget = -1
+
+                            QGCLabel {
+                                id:                 presetLabel
+                                anchors.centerIn:   parent
+                                text:               (parent.preset >= 10 ? parent.preset.toFixed(0) : parent.preset.toString()) + "\u00d7"
+                                color:              parent.current ? "black" : "white"
+                                font.bold:          true
+                                font.pointSize:     ScreenTools.smallFontPointSize
+                            }
+                            MouseArea {
+                                id:             presetMouse
+                                anchors.fill:   parent
+                                onClicked: {
+                                    root._presetTarget = parent.preset
+                                    presetTimeout.restart()
+                                    camera.setZoom(parent.preset)
+                                }
+                            }
+                        }
+                    }
+                    SiYiRailButton {
+                        anchors.verticalCenter: parent.verticalCenter
+                        diameter:   root._btnD
+                        iconSource: "/InstrumentValueIcons/zoom-in.svg"
+                        accent:     root._accent
+                        onPressedChanged: { root._presetTarget = -1; pressed ? camera.zoomIn() : camera.zoomStop() }
+                    }
+                }
+                MouseArea {
+                    anchors.fill:   parent
+                    visible:        !zoomRow.enabled
+                    onClicked:      toast.show(qsTr("No digital zoom while recording in 4K. Choose 2K or lower in camera settings."), SiYiSdkCamera.NoticeWarning)
+                }
+                // Stop outlining a preset the camera never reaches (e.g. limited zoom)
+                Timer {
+                    id:         presetTimeout
+                    interval:   8000
+                    onTriggered: root._presetTarget = -1
+                }
+            }
+
+            Rectangle { visible: root._showZoom && !root._controlsTwoRows; width: 1; height: _unit * 1.6; color: Qt.rgba(1, 1, 1, 0.2) }
+
+            Row {       // gimbal, detection / thermal, settings
+                id:         actionsRow
+                spacing:    _unit * 0.35
+
+                SiYiRailButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible:    root._showGimbal
+                    diameter:   root._btnD
+                    iconSource: "/InstrumentValueIcons/target.svg"
+                    onClicked:  root.centerGimbal()
+                }
+                SiYiRailButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible:    root._showGimbal
+                    diameter:   root._btnD
+                    iconSource: "/InstrumentValueIcons/arrow-thick-down.svg"
+                    onClicked:  root.pointDown()
+                }
+
+                Rectangle { visible: root._showGimbal && (root._showDetect || root._showThermal); width: 1; height: _unit * 1.6; color: Qt.rgba(1, 1, 1, 0.2); anchors.verticalCenter: parent.verticalCenter }
+
+                // ZIO object detection on / off (highlighted while on)
+                SiYiRailButton {
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible:    root._showDetect
+                    diameter:   root._btnD
+                    iconSource: "/InstrumentValueIcons/view-show.svg"
+                    checked:    root._detectOn
+                    accent:     root._accent
+                    onClicked: {
+                        var on = !root._detectOn
+                        camera.setSetting("TRACK_MODE", on ? 1 : 0)
+                        toast.show(on ? qsTr("Object detection on") : qsTr("Object detection off"), SiYiSdkCamera.NoticeSuccess)
+                    }
+                }
+                // SiYi thermal measurement tools (opens the menu under it)
+                SiYiRailButton {
+                    id:         thermalButton
+                    anchors.verticalCenter: parent.verticalCenter
+                    visible:    root._showThermal
+                    diameter:   root._btnD
+                    iconSource: "/InstrumentValueIcons/thermometer.svg"
+                    checked:    thermalMenu.visible || root.thermalTool !== ""
+                    accent:     root._accent
+                    onClicked: {
+                        if (!thermalMenu.visible) {
+                            var p = thermalButton.mapToItem(root, thermalButton.width / 2, 0)
+                            thermalMenu.x = Math.max(_unit * 0.5, Math.min(root.width - thermalMenu.width - _unit * 0.5, p.x - thermalMenu.width / 2))
+                        }
+                        thermalMenu.visible = !thermalMenu.visible
+                    }
+                }
+
+                Rectangle { width: 1; height: _unit * 1.6; color: Qt.rgba(1, 1, 1, 0.2); anchors.verticalCenter: parent.verticalCenter }
+
+                SiYiRailButton {        // settings drawer
+                    anchors.verticalCenter: parent.verticalCenter
+                    diameter:   root._btnD
+                    iconSource: "/InstrumentValueIcons/cog.svg"
+                    checked:    drawer.opened
+                    accent:     root._accent
+                    onClicked:  drawer.opened ? drawer.close() : drawer.open()
                 }
             }
         }
@@ -220,7 +498,7 @@ Item {
     // Toast
     Rectangle {
         id:                         toast
-        anchors.top:                statusPill.bottom
+        anchors.top:                controlsBar.visible ? controlsBar.bottom : statusPill.bottom
         anchors.topMargin:          _unit * 0.5
         anchors.horizontalCenter:   parent.horizontalCenter
         width:                      toastLabel.width + _unit * 1.6
@@ -265,22 +543,7 @@ Item {
     }
 
     // ------------------------------------------------------------------
-    // Right rail
-    //
-    // Fits the height available (Herelink screens are short): one column if it
-    // fits, otherwise two columns side by side (zoom | gimbal + capture), then
-    // without captions, then scaled down (>= 70%).
-    // Heights are computed from the layout constants below, not measured, so the
-    // choice never feeds back into itself.
-    readonly property real  _railTop:       statusPill.y + statusPill.height + _unit * 0.5
-    // bottomInset keeps the rail above QGC's telemetry bar, which is wide on small screens
-    readonly property real  _railBottom:    height - Math.max(_unit * 0.5, bottomInset)
-    readonly property real  _railAvail:     _railBottom - _railTop - _unit * 0.8               // minus rail padding
-    readonly property real  _btnU:          ScreenTools.isMobile ? 2.2 : 2.0     // button size in text heights
-    readonly property real  _recU:          _btnU          // record button: same size as the others
-    readonly property real  _spU:           0.35
-    readonly property real  _zoomSpU:       0.2
-    readonly property real  _capH:          captionProbe.implicitHeight
+    // Which camera controls the pill and its controls row show
     readonly property bool  _showZoom:      _connected && camera.hasZoom
     // Center / Down: the ZIO reports no gimbal of its own but is aimed through ArduPilot (or its own modes)
     readonly property bool  _showGimbal:    _connected && (camera.hasGimbal || _isZio)
@@ -299,7 +562,7 @@ Item {
 
     // Zoom presets between zoom in / zoom out, like a phone camera: the steps up to the camera's
     // maximum, plus the maximum itself when it is well past the last step (e.g. a 6x camera: 1 2 5 6).
-    // Laid out two per row to keep the rail short. Six at most: above 30x a wider set replaces the fine
+    // Six at most: above 30x a wider set replaces the fine
     // steps. The ZIO gives its own (camera.zoomPresets: its exact zoom levels, 1 2 6 10 20 30 / 1 10 40 80 120 240).
     readonly property var   _zoomSteps:     [ 1, 2, 5, 10, 20, 30 ]
     readonly property var   _zoomStepsWide: [ 1, 10, 30, 60, 120, 240 ]
@@ -325,380 +588,14 @@ Item {
         }
         return Math.round(zoom) + "×"
     }
-    readonly property int   _presetCols:    Math.min(2, _zoomPresets.length)
-    readonly property int   _presetRows:    Math.ceil(_zoomPresets.length / _presetCols)
-    readonly property real  _presetSpU:     0.15
     property real           _presetTarget:  -1      // preset pressed, until the camera gets there
 
-    // Height in pixels of the zoom side (A) and the action side (B) for a layout
-    // In two columns the settings cog moves to the top of side B, so the zoom side gets shorter, and
-    // Center / Down go below the zoom when that balances the columns (the ZIO has many action buttons)
-    function _colA(s, presetU, withCog, gimbal, captions) {
-        var u = _unit * s, h = withCog ? _btnU * u : 0                      // cog
-        if (_showZoom) h += (withCog ? _spU * u : 0) + 2 * _btnU * u + _zoomSpU * u   // zoom in, zoom out
-        if (_showZoom && _presetRows > 0) h += _zoomSpU * u + _presetRows * presetU * u + (_presetRows - 1) * _presetSpU * u
-        if (gimbal && _showGimbal) h += 1 + 2 * (_btnU * u + (captions ? _capH : 0)) + 3 * _spU * u   // separator, Center, Down
-        return h
-    }
-    function _colB(captions, s, twoCol, gimbal) {
-        var u = _unit * s, cap = captions ? _capH : 0, n = 0, h = 0
-        if (twoCol) { h += _btnU * u; n += 1 }                                // cog
-        if (gimbal && _showGimbal) { h += 2 * (_btnU * u + cap); n += 2 }     // Center, Down
-        if (gimbal && _showGimbal && !twoCol) { h += 1; n += 1 }              // separator above them
-        h += 1; n += 1                                                        // separator
-        if (_showPhoto) { h += _btnU * u; n += 1 }
-        h += _recU * u; n += 1                                                // record
-        if (_showDetect) { h += _btnU * u; n += 1 }                           // object detection
-        if (_showThermal) { h += 1 + _btnU * u; n += 2 }                      // separator, thermometer
-        return h + (n - 1) * _spU * u
-    }
-    // Two columns: Center / Down on the side that gives the shorter rail
-    function _twoCol(captions, presetU) {
-        var inB = Math.max(_colA(1, presetU, false, false, captions), _colB(captions, 1, true, true))
-        var inA = Math.max(_colA(1, presetU, false, true, captions),  _colB(captions, 1, true, false))
-        return inA < inB ? { h: inA, gimbalA: true } : { h: inB, gimbalA: false }
-    }
-    readonly property bool  _gimbalOnA:     _showGimbal && _railLayout.twoCol && _railLayout.gimbalA
-    readonly property var _railLayout: {
-        var avail = _railAvail
-        var gap = _spU * _unit
-        // presetU: height of one zoom preset button, in text heights
-        if (_colA(1, 1.1, true, false, true) + gap + _colB(true, 1, false, true) <= avail)
-            return { twoCol: false, captions: true, presetU: 1.1, scale: 1, gimbalA: false }
-        var t = _twoCol(true, 1.1)
-        if (t.h <= avail) return { twoCol: true, captions: true,  presetU: 1.1, scale: 1, gimbalA: t.gimbalA }
-        t = _twoCol(false, 0.9)
-        if (t.h <= avail) return { twoCol: true, captions: false, presetU: 0.9, scale: 1, gimbalA: t.gimbalA }
-        t = _twoCol(false, 0.8)
-        return { twoCol: true, captions: false, presetU: 0.8, scale: Math.max(0.7, Math.min(1, avail / t.h)), gimbalA: t.gimbalA }
-    }
-    readonly property real  _railScale: _railLayout.scale
-    readonly property real  _railU:     _unit * _railScale
-
-    QGCLabel {      // measures the caption height used under Center / Down
-        id:             captionProbe
-        visible:        false
-        text:           "Ag"
-        font.pointSize: ScreenTools.smallFontPointSize * 0.9
-    }
-
-    Rectangle {
-        id:                     rail
-        anchors.right:          parent.right
-        anchors.rightMargin:    root.rightInset
-        // centred in the space below the status pill
-        y:                      root._railTop + Math.max(0, (root._railBottom - root._railTop - height) / 2)
-        width:                  railGrid.width + _railU * 0.6
-        height:                 railGrid.height + _railU * 0.8
-        // Rounded like a single-column pill: a full half-width radius on the wider two-column rail
-        // cut into its corners and the cog at the top of the right column sat half outside
-        radius:                 Math.min(width / 2, height / 2, (root._btnU * 0.5 + 0.3) * _railU)
-        color:                  root._surface
-        opacity:                root.railCollapsed ? 0 : (root.ready ? 1 : 0.5)
-        visible:                opacity > 0
-        enabled:                root.ready
-        Behavior on opacity { NumberAnimation { duration: 180 } }
-
-        // Sees every press on the rail (keeps it open) and lets it through to the buttons
-        MouseArea {
-            anchors.fill:   parent
-            z:              10
-            onPressed:      { root._railTouched(); mouse.accepted = false }
-        }
-
-        Grid {
-            id:                     railGrid
-            anchors.centerIn:       parent
-            columns:                root._railLayout.twoCol ? 2 : 1
-            rowSpacing:             _railU * root._spU
-            columnSpacing:          _railU * root._spU
-            horizontalItemAlignment: Grid.AlignHCenter
-            verticalItemAlignment:  Grid.AlignVCenter
-
-            // ---- Side A: settings + zoom -------------------------------------
-            Column {
-                id:         railColumnA
-                spacing:    _railU * root._spU
-
-                SiYiRailButton {        // settings: here in one column, at the top of side B in two
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible:    !root._railLayout.twoCol
-                    diameter:   root._btnU * _railU
-                    iconSource: "/InstrumentValueIcons/cog.svg"
-                    checked:    drawer.opened
-                    accent:     root._accent
-                    onClicked:  drawer.opened ? drawer.close() : drawer.open()
-                }
-
-                Item {      // zoom controls; a tap while disabled explains why
-                    visible:    root._showZoom
-                    width:      zoomColumn.width
-                    height:     zoomColumn.height
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    Column {
-                        id:         zoomColumn
-                        enabled:    root._connected && camera.zoomAvailable
-                        opacity:    enabled ? 1 : 0.35
-                        spacing:    _railU * root._zoomSpU
-                        anchors.horizontalCenter: parent.horizontalCenter
-
-                        SiYiRailButton {
-                            id:         zoomInButton
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            diameter:   root._btnU * _railU
-                            iconSource: "/InstrumentValueIcons/zoom-in.svg"
-                            accent:     root._accent
-                            onPressedChanged: { root._presetTarget = -1; pressed ? camera.zoomIn() : camera.zoomStop() }
-                        }
-                        // Zoom presets: a tap zooms straight to that factor (SiYi: absolute zoom;
-                        // ZIO: zoom range, corrected until it gets there). The one the camera is at
-                        // is filled; the one pressed is outlined until the camera arrives.
-                        Grid {
-                            id:             zoomPresets
-                            visible:        root._zoomPresets.length > 0
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            columns:        root._presetCols
-                            rowSpacing:     _railU * root._presetSpU
-                            columnSpacing:  _railU * root._presetSpU
-
-                            Repeater {
-                                // Highest at the top, next to zoom in; 1x at the bottom, next to zoom out
-                                model: root._zoomPresets.slice().reverse()
-
-                                Rectangle {
-                                    readonly property real  preset:  modelData
-                                    readonly property bool  current: root._connected && Math.abs(camera.zoom - preset) <= preset * 0.08
-                                    readonly property bool  pending: root._presetTarget === preset && !current
-                                    width:          _railU * (root._presetCols > 1 ? 1.85 : 2.0)     // room for "240x"
-                                    height:         Math.max(_railU * root._railLayout.presetU, presetLabel.implicitHeight + _railU * 0.12)
-                                    radius:         height / 2
-                                    color:          current ? root._accent : (presetMouse.pressed ? Qt.rgba(1, 1, 1, 0.3) : Qt.rgba(1, 1, 1, 0.12))
-                                    border.color:   root._accent
-                                    border.width:   pending ? 2 : 0
-                                    onCurrentChanged: if (current && root._presetTarget === preset) root._presetTarget = -1
-
-                                    QGCLabel {
-                                        id:                 presetLabel
-                                        anchors.centerIn:   parent
-                                        text:               (parent.preset >= 10 ? parent.preset.toFixed(0) : parent.preset.toString()) + "\u00d7"
-                                        color:              parent.current ? "black" : "white"
-                                        font.bold:          parent.current
-                                        // scales with the rail when it is shrunk to fit a short screen
-                                        font.pointSize:     ScreenTools.smallFontPointSize * root._railScale
-                                    }
-                                    MouseArea {
-                                        id:             presetMouse
-                                        anchors.fill:   parent
-                                        onClicked: {
-                                            root._presetTarget = parent.preset
-                                            presetTimeout.restart()
-                                            camera.setZoom(parent.preset)
-                                        }
-                                    }
-                                }
-                            }
-                            // Stop outlining a preset the camera never reaches (e.g. limited zoom)
-                            Timer {
-                                id:         presetTimeout
-                                interval:   8000
-                                onTriggered: root._presetTarget = -1
-                            }
-                        }
-                        SiYiRailButton {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            diameter:   root._btnU * _railU
-                            iconSource: "/InstrumentValueIcons/zoom-out.svg"
-                            accent:     root._accent
-                            onPressedChanged: { root._presetTarget = -1; pressed ? camera.zoomOut() : camera.zoomStop() }
-                        }
-                    }
-                    MouseArea {
-                        anchors.fill:   parent
-                        visible:        !zoomColumn.enabled
-                        onClicked:      toast.show(qsTr("No digital zoom while recording in 4K. Choose 2K or lower in camera settings."), SiYiSdkCamera.NoticeWarning)
-                    }
-                }
-
-                // Center / Down here in two columns when that balances them (see _twoCol)
-                Rectangle { visible: root._gimbalOnA; width: _railU * 1.6; height: 1; color: Qt.rgba(1,1,1,0.2); anchors.horizontalCenter: parent.horizontalCenter }
-                SiYiRailButton {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible:    root._gimbalOnA
-                    diameter:   root._btnU * _railU
-                    iconSource: "/InstrumentValueIcons/target.svg"
-                    text:       root._railLayout.captions ? qsTr("Center") : ""
-                    onClicked:  root.centerGimbal()
-                }
-                SiYiRailButton {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible:    root._gimbalOnA
-                    diameter:   root._btnU * _railU
-                    iconSource: "/InstrumentValueIcons/arrow-thick-down.svg"
-                    text:       root._railLayout.captions ? qsTr("Down") : ""
-                    onClicked:  root.pointDown()
-                }
-            }
-
-            // ---- Side B: gimbal, capture, thermal ----------------------------
-            Column {
-                id:         railColumnB
-                spacing:    _railU * root._spU
-
-                SiYiRailButton {        // settings, in two columns (keeps the zoom side short)
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible:    root._railLayout.twoCol
-                    diameter:   root._btnU * _railU
-                    iconSource: "/InstrumentValueIcons/cog.svg"
-                    checked:    drawer.opened
-                    accent:     root._accent
-                    onClicked:  drawer.opened ? drawer.close() : drawer.open()
-                }
-
-                Rectangle { visible: root._showGimbal && !root._railLayout.twoCol; width: _railU * 1.6; height: 1; color: Qt.rgba(1,1,1,0.2); anchors.horizontalCenter: parent.horizontalCenter }
-                SiYiRailButton {
-                    id:         centerButton
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible:    root._showGimbal && !root._gimbalOnA
-                    diameter:   root._btnU * _railU
-                    iconSource: "/InstrumentValueIcons/target.svg"
-                    text:       root._railLayout.captions ? qsTr("Center") : ""
-                    onClicked:  root.centerGimbal()
-                }
-                SiYiRailButton {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible:    root._showGimbal && !root._gimbalOnA
-                    diameter:   root._btnU * _railU
-                    iconSource: "/InstrumentValueIcons/arrow-thick-down.svg"
-                    text:       root._railLayout.captions ? qsTr("Down") : ""
-                    onClicked:  root.pointDown()
-                }
-
-                Rectangle { width: _railU * 1.6; height: 1; color: Qt.rgba(1,1,1,0.2); anchors.horizontalCenter: parent.horizontalCenter }
-                SiYiRailButton {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible:    root._showPhoto
-                    diameter:   root._btnU * _railU
-                    iconSource: "/InstrumentValueIcons/camera.svg"
-                    checked:    root._connected && camera.timelapseRunning === true     // ZIO time lapse running
-                    onClicked:  camera.takePhoto()
-                }
-                Item {      // Record: same footprint as the other buttons, symbol sized like their icons
-                    id:         recordButton
-                    width:      _railU * root._recU
-                    height:     width
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    enabled:    root._connected
-                    opacity:    enabled ? 1 : 0.35
-                    readonly property bool rec: root._connected && camera.recording
-
-                    Rectangle {     // pressed feedback, like SiYiRailButton
-                        anchors.fill:   parent
-                        radius:         width / 2
-                        color:          recMouse.pressed ? Qt.rgba(1, 1, 1, 0.28) : "transparent"
-                    }
-                    Rectangle {     // ring: same size as the other icons (half the button)
-                        id:             recRing
-                        anchors.centerIn: parent
-                        width:          parent.width * 0.5
-                        height:         width
-                        radius:         width / 2
-                        color:          "transparent"
-                        border.color:   "white"
-                        border.width:   Math.max(1.5, width * 0.09)
-                    }
-                    Rectangle {     // red dot, square while recording
-                        anchors.centerIn: parent
-                        width:  recordButton.rec ? recRing.width * 0.42 : recRing.width * 0.66
-                        height: width
-                        radius: recordButton.rec ? width * 0.18 : width / 2
-                        color:  root._recRed
-                        Behavior on width  { NumberAnimation { duration: 120 } }
-                        Behavior on radius { NumberAnimation { duration: 120 } }
-                    }
-                    MouseArea {
-                        id:             recMouse
-                        anchors.fill:   parent
-                        anchors.margins: -ScreenTools.defaultFontPixelHeight * 0.15
-                        onClicked:      camera.toggleRecording()
-                    }
-                }
-                // ZIO object detection on / off (highlighted while on)
-                SiYiRailButton {
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible:    root._showDetect
-                    diameter:   root._btnU * _railU
-                    iconSource: "/InstrumentValueIcons/view-show.svg"
-                    checked:    root._detectOn
-                    accent:     root._accent
-                    onClicked: {
-                        var on = !root._detectOn
-                        camera.setSetting("TRACK_MODE", on ? 1 : 0)
-                        toast.show(on ? qsTr("Object detection on") : qsTr("Object detection off"), SiYiSdkCamera.NoticeSuccess)
-                    }
-                }
-
-                Rectangle { visible: root._showThermal; width: _railU * 1.6; height: 1; color: Qt.rgba(1,1,1,0.2); anchors.horizontalCenter: parent.horizontalCenter }
-                SiYiRailButton {
-                    id:         thermalButton
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    visible:    root._showThermal
-                    diameter:   root._btnU * _railU
-                    iconSource: "/InstrumentValueIcons/thermometer.svg"
-                    checked:    thermalMenu.visible || root.thermalTool !== ""
-                    accent:     root._accent
-                    onClicked:  thermalMenu.visible = !thermalMenu.visible
-                }
-            }
-        }
-    }
-
-    // Collapsed rail: a small tab at the screen edge (red dot while recording)
-    Rectangle {
-        id:                     railTab
-        anchors.right:          parent.right
-        anchors.rightMargin:    root.rightInset
-        y:                      rail.y + (rail.height - height) / 2
-        width:                  _unit * 1.5
-        height:                 _unit * 3.4
-        radius:                 width / 2
-        color:                  root._surface
-        opacity:                root.railCollapsed ? (root.ready ? 1 : 0.5) : 0
-        visible:                opacity > 0
-        enabled:                root.ready
-        Behavior on opacity { NumberAnimation { duration: 180 } }
-
-        Rectangle {
-            visible:            root._connected && camera.recording
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.top:        parent.top
-            anchors.topMargin:  _unit * 0.4
-            width:              _unit * 0.5
-            height:             width
-            radius:             width / 2
-            color:              root._recRed
-        }
-        QGCColoredImage {
-            anchors.centerIn:   parent
-            width:              parent.width * 0.75
-            height:             width
-            sourceSize.height:  height
-            source:             "/InstrumentValueIcons/cheveron-left.svg"
-            color:              "white"
-        }
-        MouseArea {
-            anchors.fill:       parent
-            anchors.margins:    -_unit * 0.5        // easy to hit on a small screen
-            onClicked:          root._railTouched()
-        }
-    }
-
-    // Thermal tool flyout, to the left of the rail
+    // Thermal tool flyout, under the thermometer button of the controls row (x set when opened)
     Rectangle {
         id:             thermalMenu
         visible:        false
-        anchors.right:  rail.left
-        anchors.rightMargin: _unit * 0.5
-        y:              Math.min(rail.y + rail.height - height, parent.height - height - _unit)
+        anchors.top:    controlsBar.bottom
+        anchors.topMargin: _unit * 0.4
         width:          thermalMenuColumn.width + _unit
         height:         thermalMenuColumn.height + _unit
         radius:         _unit * 0.6
@@ -719,7 +616,7 @@ Item {
                     width:  _unit * 9
                     height: _unit * 2
                     radius: _unit * 0.4
-                    color:  root.thermalTool === modelData.tool ? Qt.rgba(1, 0.81, 0.24, 0.25)
+                    color:  root.thermalTool === modelData.tool ? Qt.rgba(0.76, 0.91, 0.42, 0.25)
                                                                : (toolMouse.pressed ? Qt.rgba(1,1,1,0.15) : "transparent")
                     border.width: root.thermalTool === modelData.tool ? 1 : 0
                     border.color: root._accent
@@ -764,22 +661,28 @@ Item {
     // ------------------------------------------------------------------
     SiYiCameraDrawer {
         id:             siyiDrawer
+        // Opening the settings folds the controls row, so the drawer gets the space under the pill
+        onOpenedChanged: if (opened) root.controlsOpen = false
         camera:         root._siyiCamera
         overlay:        root
-        anchors.top:    statusPill.bottom
+        // Below the pill (and the controls row, which stays open while a drawer is), centred on the screen like the pill
+        anchors.top:    root.controlsOpen ? controlsBar.bottom : statusPill.bottom
         anchors.bottom: parent.bottom
         anchors.topMargin:      _unit * 0.5
         anchors.bottomMargin:   Math.max(_unit * 0.5, root.bottomInset)
-        rightEdge:      rail.x - _unit * 0.5
+        rightEdge:      (root.width + width) / 2
     }
     ZioCameraDrawer {
         id:             zioDrawer
+        // Opening the settings folds the controls row, so the drawer gets the space under the pill
+        onOpenedChanged: if (opened) root.controlsOpen = false
         camera:         root._isZio ? root.camera : null
         overlay:        root
-        anchors.top:    statusPill.bottom
+        // Below the pill (and the controls row, which stays open while a drawer is), centred on the screen like the pill
+        anchors.top:    root.controlsOpen ? controlsBar.bottom : statusPill.bottom
         anchors.bottom: parent.bottom
         anchors.topMargin:      _unit * 0.5
         anchors.bottomMargin:   Math.max(_unit * 0.5, root.bottomInset)
-        rightEdge:      rail.x - _unit * 0.5
+        rightEdge:      (root.width + width) / 2
     }
 }
