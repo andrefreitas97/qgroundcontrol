@@ -59,7 +59,7 @@ Rectangle {
 
                 // --- NTRIP / Network RTK section ---
                 Item { width: 1; height: _margins; visible: ntripSectionLabel.visible }
-                QGCLabel {
+                SettingsSectionHeader {
                     id:         ntripSectionLabel
                     text:       qsTr("RTK (NTRIP Server)")
                     visible:    QGroundControl.settingsManager.ntripSettings.visible

@@ -92,7 +92,7 @@ Rectangle {
                 anchors.horizontalCenter:   parent.horizontalCenter
 
                 Item { width: 1; height: _margins; visible: videoSectionLabel.visible }
-                QGCLabel {
+                SettingsSectionHeader {
                     id:         videoSectionLabel
                     text:       qsTr("Video Settings")
                     visible:    _videoSettings.visible

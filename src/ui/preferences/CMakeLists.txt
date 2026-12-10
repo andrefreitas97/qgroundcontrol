@@ -10,6 +10,7 @@ add_custom_target(UiPreferencesQml
 		MockLink.qml
 		MockLinkSettings.qml
 		SerialSettings.qml
+		SettingsSectionHeader.qml
 		TcpSettings.qml
 		UdpSettings.qml
 )

@@ -56,7 +56,7 @@ Rectangle {
                 anchors.horizontalCenter:   parent.horizontalCenter
 
                 Item { width: 1; height: _margins; visible: rtkSectionLabel.visible }
-                QGCLabel {
+                SettingsSectionHeader {
                     id:         rtkSectionLabel
                     text:       qsTr("RTK (Fixed Base)")
                     visible:    QGroundControl.settingsManager.rtkSettings.visible

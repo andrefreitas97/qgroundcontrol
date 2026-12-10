@@ -87,7 +87,7 @@ Rectangle {
                     anchors.horizontalCenter:   parent.horizontalCenter
 
                     Item { width: 1; height: _margins; visible: flyViewSectionLabel.visible }
-                    QGCLabel {
+                    SettingsSectionHeader {
                         id:         flyViewSectionLabel
                         text:       qsTr("Fly View")
                         visible:    QGroundControl.settingsManager.flyViewSettings.visible
@@ -426,7 +426,7 @@ Rectangle {
                     }
 
                     Item { width: 1; height: _margins; visible: planViewSectionLabel.visible }
-                    QGCLabel {
+                    SettingsSectionHeader {
                         id:         planViewSectionLabel
                         text:       qsTr("Plan View")
                         visible:    _planViewSettings.visible
@@ -477,7 +477,7 @@ Rectangle {
                     }
 
                     Item { width: 1; height: _margins; visible: unitsSectionLabel.visible }
-                    QGCLabel {
+                    SettingsSectionHeader {
                         id:         unitsSectionLabel
                         text:       qsTr("Units")
                         visible:    QGroundControl.settingsManager.unitsSettings.visible
@@ -514,7 +514,7 @@ Rectangle {
                     }
 
                     Item { width: 1; height: _margins; visible: miscSectionLabel.visible }
-                    QGCLabel {
+                    SettingsSectionHeader {
                         id:         miscSectionLabel
                         text:       qsTr("Miscellaneous")
                         visible:    QGroundControl.settingsManager.appSettings.visible
@@ -768,7 +768,7 @@ Rectangle {
                     }
 
                     Item { width: 1; height: _margins; visible: telemetryLogSectionLabel.visible }
-                    QGCLabel {
+                    SettingsSectionHeader {
                         id:         telemetryLogSectionLabel
                         text:       qsTr("Telemetry Logs from Vehicle")
                         visible:    telemetryRect.visible
@@ -814,7 +814,7 @@ Rectangle {
                     }
 
                     Item { width: 1; height: _margins; visible: autoConnectSectionLabel.visible }
-                    QGCLabel {
+                    SettingsSectionHeader {
                         id:         autoConnectSectionLabel
                         text:       qsTr("AutoConnect to the following devices")
                         visible:    QGroundControl.settingsManager.autoConnectSettings.visible
@@ -931,7 +931,7 @@ Rectangle {
 
 
                     Item { width: 1; height: _margins; visible: brandImageSectionLabel.visible }
-                    QGCLabel {
+                    SettingsSectionHeader {
                         id:         brandImageSectionLabel
                         text:       qsTr("Brand Image")
                         visible:    QGroundControl.settingsManager.brandImageSettings.visible && !ScreenTools.isMobile

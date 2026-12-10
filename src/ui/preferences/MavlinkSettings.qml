@@ -106,10 +106,11 @@ Rectangle {
                 height:             gcsLabel.height
                 anchors.margins:    ScreenTools.defaultFontPixelWidth
                 anchors.horizontalCenter: parent.horizontalCenter
-                QGCLabel {
+                SettingsSectionHeader {
                     id:             gcsLabel
                     text:           qsTr("Ground Station")
-                    font.family:    ScreenTools.demiboldFontFamily
+                    width:          parent.width
+                    joinGap:        settingsColumn.spacing
                 }
             }
             Rectangle {
@@ -197,10 +198,11 @@ Rectangle {
                 anchors.margins:            ScreenTools.defaultFontPixelWidth
                 anchors.horizontalCenter:   parent.horizontalCenter
                 visible:                    _showAPMStreamRates
-                QGCLabel {
+                SettingsSectionHeader {
                     id:             streamRatesLabel
                     text:           qsTr("Telemetry Stream Rates (ArduPilot Only)")
-                    font.family:    ScreenTools.demiboldFontFamily
+                    width:          parent.width
+                    joinGap:        settingsColumn.spacing
                 }
             }
             Rectangle {
@@ -286,10 +288,11 @@ Rectangle {
                 height:             mavStatusLabel.height
                 anchors.margins:    ScreenTools.defaultFontPixelWidth
                 anchors.horizontalCenter: parent.horizontalCenter
-                QGCLabel {
+                SettingsSectionHeader {
                     id:             mavStatusLabel
                     text:           qsTr("MAVLink Link Status (Current Vehicle)")
-                    font.family:    ScreenTools.demiboldFontFamily
+                    width:          parent.width
+                    joinGap:        settingsColumn.spacing
                 }
             }
             Rectangle {
@@ -373,10 +376,11 @@ Rectangle {
                 anchors.margins:    ScreenTools.defaultFontPixelWidth
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible:            _showMavlinkLog && _isPX4
-                QGCLabel {
+                SettingsSectionHeader {
                     id:             mavlogLabel
                     text:           qsTr("MAVLink 2.0 Logging (PX4 Pro Only)")
-                    font.family:    ScreenTools.demiboldFontFamily
+                    width:          parent.width
+                    joinGap:        settingsColumn.spacing
                 }
             }
             Rectangle {
@@ -436,10 +440,11 @@ Rectangle {
                 anchors.margins:    ScreenTools.defaultFontPixelWidth
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible:            _showMavlinkLog && _isPX4
-                QGCLabel {
+                SettingsSectionHeader {
                     id:             logLabel
                     text:           qsTr("MAVLink 2.0 Log Uploads (PX4 Pro Only)")
-                    font.family:    ScreenTools.demiboldFontFamily
+                    width:          parent.width
+                    joinGap:        settingsColumn.spacing
                 }
             }
             Rectangle {
@@ -675,10 +680,11 @@ Rectangle {
                 anchors.margins:    ScreenTools.defaultFontPixelWidth
                 anchors.horizontalCenter: parent.horizontalCenter
                 visible:            _showMavlinkLog
-                QGCLabel {
+                SettingsSectionHeader {
                     id:             logFilesLabel
                     text:           qsTr("Saved Log Files")
-                    font.family:    ScreenTools.demiboldFontFamily
+                    width:          parent.width
+                    joinGap:        settingsColumn.spacing
                 }
             }
             Rectangle {

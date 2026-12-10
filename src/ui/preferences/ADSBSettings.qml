@@ -56,7 +56,7 @@ Rectangle {
                 anchors.horizontalCenter:   parent.horizontalCenter
 
                 Item { width: 1; height: _margins; visible: adsbSectionLabel.visible }
-                QGCLabel {
+                SettingsSectionHeader {
                     id:         adsbSectionLabel
                     text:       qsTr("ADSB Server")
                     visible:    QGroundControl.settingsManager.adsbVehicleManagerSettings.visible

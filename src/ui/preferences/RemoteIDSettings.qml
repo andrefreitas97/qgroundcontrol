@@ -300,11 +300,9 @@ Rectangle {
                 // -----------------------------------------------------------------------------------------
                 // ---------------------------------------- ARM STATUS -----------------------------------------
                 // Arm status error
-                QGCLabel {
+                SettingsSectionHeader {
                     id:                 armStatusLabel
                     text:               qsTr("ARM STATUS")
-                    Layout.alignment:   Qt.AlignHCenter
-                    font.pointSize:     ScreenTools.mediumFontPointSize
                     visible:            _activeVehicle && !_activeVehicle.remoteIDManager.armStatusGood
                 }
 
@@ -342,11 +340,9 @@ Rectangle {
 
                 // ---------------------------------------- REGION -----------------------------------------
                 // Region of operation to accomodate for different requirements
-                QGCLabel {
+                SettingsSectionHeader {
                     id:                 regionLabel
                     text:               qsTr("Region")
-                    Layout.alignment:   Qt.AlignHCenter
-                    font.pointSize:     ScreenTools.mediumFontPointSize
                 }
 
                 Rectangle {
@@ -425,11 +421,9 @@ Rectangle {
 
                 // ----------------------------------------- GPS -------------------------------------------
                 // Data representation and connection options for GCS GPS.
-                QGCLabel {
+                SettingsSectionHeader {
                     id:                 gpsLabel
                     text:               qsTr("GPS GCS")
-                    Layout.alignment:   Qt.AlignHCenter
-                    font.pointSize:     ScreenTools.mediumFontPointSize
                 }
 
                 Rectangle {
@@ -664,11 +658,9 @@ Rectangle {
                 // -----------------------------------------------------------------------------------------
 
                 // -------------------------------------- BASIC ID -------------------------------------------
-                QGCLabel {
+                SettingsSectionHeader {
                     id:                 basicIDLabel
                     text:               qsTr("BASIC ID")
-                    Layout.alignment:   Qt.AlignHCenter
-                    font.pointSize:     ScreenTools.mediumFontPointSize
                 }
 
                 Rectangle {
@@ -756,11 +748,9 @@ Rectangle {
                 // ------------------------------------------------------------------------------------------
 
                 // ------------------------------------ OPERATOR ID ----------------------------------------
-                QGCLabel {
+                SettingsSectionHeader {
                     id:                 operatorIDLabel
                     text:               qsTr("Operator ID")
-                    Layout.alignment:   Qt.AlignHCenter
-                    font.pointSize:     ScreenTools.mediumFontPointSize
                 }
 
                 Rectangle {
@@ -867,11 +857,9 @@ Rectangle {
                 // -----------------------------------------------------------------------------------------
 
                 // -------------------------------------- SELF ID ------------------------------------------
-                QGCLabel {
+                SettingsSectionHeader {
                     id:                 selfIDLabel
                     text:               qsTr("Self ID")
-                    Layout.alignment:   Qt.AlignHCenter
-                    font.pointSize:     ScreenTools.mediumFontPointSize
                 }
 
                 Rectangle {

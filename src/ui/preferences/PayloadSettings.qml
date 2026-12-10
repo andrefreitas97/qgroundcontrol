@@ -78,7 +78,7 @@ Rectangle {
                 anchors.horizontalCenter:   parent.horizontalCenter
 
                 Item { width: 1; height: _margins; visible: payloadSectionLabel.visible }
-                QGCLabel {
+                SettingsSectionHeader {
                     id:         payloadSectionLabel
                     text:       qsTr("Payload")
                     visible:    QGroundControl.settingsManager.flyViewSettings.visible
