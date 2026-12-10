@@ -24,7 +24,11 @@ import SiYi.Object 1.0
 
 Rectangle {
     id:     _root
-    color:  qgcPal.toolbarBackground
+    // Near-black (#15171a, QGCPalette's toolbarBackground), the same on every page. Over the fly
+    // view it is semi-transparent: the video / map extend up under it (MainRootWindow). A little
+    // more opaque than the panels (0.62) so the indicators stay readable over bright video.
+    color:  currentToolbar === flyViewToolbar ? Qt.rgba(qgcPal.toolbarBackground.r, qgcPal.toolbarBackground.g, qgcPal.toolbarBackground.b, 0.75)
+                                              : qgcPal.toolbarBackground
 
     property int currentToolbar: flyViewToolbar
 
@@ -47,27 +51,17 @@ Rectangle {
 
     QGCPalette { id: qgcPal }
 
-    /// Bottom single pixel divider
+    /// Bottom brand line: 2 px of Pantone 309 C (#003b4a), on every page
     Rectangle {
         anchors.left:   parent.left
         anchors.right:  parent.right
         anchors.bottom: parent.bottom
-        height:         1
-        color:          "black"
-        visible:        qgcPal.globalTheme === QGCPalette.Light
+        height:         2
+        color:          "#003b4a"
+        z:              1
     }
 
-    Rectangle {
-        anchors.fill:   viewButtonRow
-        visible:        currentToolbar === flyViewToolbar
-
-        gradient: Gradient {
-            orientation: Gradient.Horizontal
-            GradientStop { position: 0;                                     color: _mainStatusBGColor }
-            GradientStop { position: currentButton.x + currentButton.width; color: _mainStatusBGColor }
-            GradientStop { position: 1;                                     color: _root.color }
-        }
-    }
+    // (The status colour wash behind the logo was replaced by the status block in MainStatusIndicator)
 
     RowLayout {
         id:                     viewButtonRow
@@ -89,12 +83,7 @@ Rectangle {
             visible:                currentToolbar === flyViewToolbar
         }
 
-        QGCButton {
-            id:                 disconnectButton
-            text:               qsTr("Disconnect")
-            onClicked:          _activeVehicle.closeVehicle()
-            visible:            _activeVehicle && _communicationLost && currentToolbar === flyViewToolbar
-        }
+        // Disconnect (link lost) is in the status popup now, behind a second tap
     }
 
     QGCFlickable {
@@ -107,6 +96,8 @@ Rectangle {
         anchors.right:          parent.right
         contentWidth:           indicatorLoader.x + indicatorLoader.width
         flickableDirection:     Flickable.HorizontalFlick
+        // Link lost: the readings are the last ones received, so they fade (still tappable)
+        opacity:                currentToolbar === flyViewToolbar && _communicationLost ? 0.4 : 1
 
         Loader {
             id:                 indicatorLoader
@@ -229,49 +220,8 @@ Rectangle {
             onClicked:      largeProgressBar._userHide = true
         }
     }
-    
-    Row {
-        spacing: 10
-        anchors.right: parent.right
-        anchors.rightMargin: 32
-        anchors.verticalCenter: parent.verticalCenter
-        visible: false
-        Image {
-            id: emiterImage
-            source: "qrc:/resources/SiYi/Emiter.svg"
-            width: SiYi.isAndroid ? transmitterStateText.font.pixelSize : 32
-            height: width
-            anchors.verticalCenter: parent.verticalCenter
-            ColorOverlay {
-                anchors.fill: emiterImage
-                source: emiterImage
-                color: SiYi.isAndroid ? "green" : "white"
-            }
-        }
-        QGCLabel {
-            id: transmitterStateText
-            text: transmitter.isConnected ? qsTr("已连接") :  qsTr("未连接")
-            color: SiYi.isAndroid ? "green" : "white"
-            anchors.verticalCenter: parent.verticalCenter
-        }
-        Image {
-            id: photoImage
-            source: "qrc:/resources/SiYi/Photo.svg"
-            width: SiYi.isAndroid ? transmitterStateText.font.pixelSize : 32
-            height: width
-            anchors.verticalCenter: parent.verticalCenter
-            ColorOverlay {
-                anchors.fill: photoImage
-                source: photoImage
-                color: SiYi.isAndroid ? "green" : "white"
-            }
-        }
-        QGCLabel {
-            text: camera.isConnected ? qsTr("已连接") :  qsTr("未连接")
-            color: SiYi.isAndroid ? "green" : "white"
-            anchors.verticalCenter: parent.verticalCenter
-        }
-    }
+
+    // SiYi transmitter signal / data rate, shown while a SiYi transmitter is connected
     Column {
         anchors.right: brandingLogo.source ? brandingLogo.left : parent.right
         anchors.rightMargin: 32
@@ -282,7 +232,7 @@ Rectangle {
             Image {
                 id: emiterImage2
                 source: "qrc:/resources/SiYi/Emiter.svg"
-                sourceSize.width: SiYi.isAndroid ? transmitterStateText.font.pixelSize : 32
+                sourceSize.width: SiYi.isAndroid ? ScreenTools.defaultFontPixelHeight : 32
                 sourceSize.height: width
                 anchors.verticalCenter: parent.verticalCenter
                 ColorOverlay {
@@ -302,7 +252,7 @@ Rectangle {
             Image {
                 id: photoImage2
                 source: "qrc:/resources/SiYi/data.svg"
-                sourceSize.width: SiYi.isAndroid ? transmitterStateText.font.pixelSize : 32
+                sourceSize.width: SiYi.isAndroid ? ScreenTools.defaultFontPixelHeight : 32
                 sourceSize.height: width
                 anchors.verticalCenter: parent.verticalCenter
                 ColorOverlay {

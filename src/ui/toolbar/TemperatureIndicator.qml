@@ -18,8 +18,8 @@ import QGroundControl.Palette               1.0
 
 //-------------------------------------------------------------------------
 //-- Temperature Indicator
-// Toolbar: thermometer coloured by the worst temperature, hottest ESC on top ("E 72°") and
-// underneath the barometer ("B 58°", usually the hottest board sensor) or the IMU ("I 52°"),
+// Toolbar: thermometer coloured by the worst temperature, hottest ESC on top ("ESC 72°") and
+// underneath the barometer ("Baro 58°", usually the hottest board sensor) or the IMU ("IMU 52°"),
 // whichever is closer to its limit. Popup: every ESC, IMU and barometer temperature.
 // Only shown while the vehicle reports ESC telemetry or board temperatures.
 Item {
@@ -100,6 +100,15 @@ Item {
         if (value >= limits[0]) return 1
         return 0
     }
+    // Toolbar line colours: bright, the fly view toolbar is dark in both colour schemes
+    function barLevelColor(lvl) {
+        switch (lvl) {
+        case 3:  return "#ff6b5e"
+        case 2:  return "#ff9f43"
+        case 1:  return "#f5c800"
+        default: return "white"
+        }
+    }
     function levelColor(lvl) {
         switch (lvl) {
         case 3:  return qgcPal.colorRed
@@ -134,27 +143,46 @@ Item {
             sourceSize.width:   width
             source:             "/qmlimages/Thermometer.svg"
             fillMode:           Image.PreserveAspectFit
-            color:              levelColor(_worstLevel)
+            color:              barLevelColor(_worstLevel)
         }
 
-        // Two lines like the battery: hottest ESC on top, barometer or IMU underneath.
-        // Either line is left out when the vehicle does not report it.
+        // Each value next to its name: "ESC 38°" (value bold) on top, "IMU 41°" / "Baro 58°" dimmed
+        // underneath. Without ESC telemetry, the board sensor alone on one line. A value turns to
+        // its warning colour when hot.
         Column {
             anchors.verticalCenter: parent.verticalCenter
 
-            QGCLabel {
-                text:           qsTr("E ") + tempText(_maxEsc)
-                visible:        _escCount > 0
-                color:          levelColor(_escLevel)
-                font.bold:      true
-                font.pointSize: boardLine.visible ? ScreenTools.defaultFontPointSize : ScreenTools.mediumFontPointSize
+            readonly property real  _boardValue:    _boardIsBaro ? _maxBaro : _maxImu
+            readonly property int   _boardLevel:    _boardIsBaro ? _baroLevel : _imuLevel
+            readonly property bool  _hasBoard:      !isNaN(_maxImu) || !isNaN(_maxBaro)
+            readonly property string _boardName:    _boardIsBaro ? qsTr("Baro") : qsTr("IMU")
+            readonly property color _dim:           Qt.rgba(1, 1, 1, 0.6)
+            readonly property bool  _hasEsc:        _escCount > 0
+
+            // Top: ESC (or the board sensor when there is no ESC telemetry)
+            Row {
+                spacing: ScreenTools.defaultFontPixelWidth * 0.4
+                QGCLabel {
+                    anchors.baseline:   topValue.baseline
+                    text:               parent.parent._hasEsc ? qsTr("ESC") : parent.parent._boardName
+                    color:              parent.parent._dim
+                    font.pointSize:     ScreenTools.smallFontPointSize
+                    font.bold:          true
+                }
+                QGCLabel {
+                    id:             topValue
+                    text:           tempText(parent.parent._hasEsc ? _maxEsc : parent.parent._boardValue)
+                    color:          barLevelColor(parent.parent._hasEsc ? _escLevel : parent.parent._boardLevel)
+                    font.bold:      true
+                }
             }
+            // Bottom: the board sensor, when the top line is the ESC
             QGCLabel {
                 id:             boardLine
-                text:           _boardIsBaro ? qsTr("B ") + tempText(_maxBaro) : qsTr("I ") + tempText(_maxImu)
-                visible:        !isNaN(_maxImu) || !isNaN(_maxBaro)
-                color:          levelColor(_boardIsBaro ? _baroLevel : _imuLevel)
-                font.pointSize: _escCount > 0 ? ScreenTools.smallFontPointSize : ScreenTools.mediumFontPointSize
+                visible:        parent._hasEsc && parent._hasBoard
+                text:           parent._boardName + " " + tempText(parent._boardValue)
+                color:          parent._boardLevel > 0 ? barLevelColor(parent._boardLevel) : parent._dim
+                font.pointSize: ScreenTools.smallFontPointSize
             }
         }
     }

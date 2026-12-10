@@ -26,6 +26,7 @@ Item {
 
     property real size:     50
     property real percent:  0
+    property color color:   "white"     // the fly view toolbar is dark in both colour schemes
 
     QGCPalette { id: qgcPal }
 
@@ -47,7 +48,7 @@ Item {
         source:             getIcon()
         fillMode:           Image.PreserveAspectFit
         anchors.fill:       parent
-        color:              qgcPal.buttonText
+        color:              signalRoot.color
         sourceSize.height:  size
     }
 }

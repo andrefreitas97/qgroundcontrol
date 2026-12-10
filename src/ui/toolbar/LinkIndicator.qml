@@ -56,7 +56,7 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         text:                   _activeVehicle ? _activeVehicle.vehicleLinkManager.primaryLinkName : ""
         font.pointSize:         ScreenTools.mediumFontPointSize
-        color:                  qgcPal.buttonText
+        color:                  "white"  // the fly view toolbar is dark in both colour schemes
 
         MouseArea {
             anchors.fill:   parent

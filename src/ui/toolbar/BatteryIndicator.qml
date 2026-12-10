@@ -71,17 +71,18 @@ Item {
 
             function getBatteryColor() {
                 switch (battery.chargeState.rawValue) {
+                // Bright colours: the fly view toolbar is dark in both colour schemes
                 case MAVLink.MAV_BATTERY_CHARGE_STATE_OK:
-                    return qgcPal.colorGreen
+                    return "#40c463"
                 case MAVLink.MAV_BATTERY_CHARGE_STATE_LOW:
-                    return qgcPal.colorOrange
+                    return "#ff9f43"
                 case MAVLink.MAV_BATTERY_CHARGE_STATE_CRITICAL:
                 case MAVLink.MAV_BATTERY_CHARGE_STATE_EMERGENCY:
                 case MAVLink.MAV_BATTERY_CHARGE_STATE_FAILED:
                 case MAVLink.MAV_BATTERY_CHARGE_STATE_UNHEALTHY:
-                    return qgcPal.colorRed
+                    return "#ff6b5e"
                 default:
-                    return qgcPal.text
+                    return "white"
                 }
             }
 
@@ -161,7 +162,7 @@ Item {
                         id:             currentDetail
                         text:           getCurrentText()
                         visible:        text !== ""
-                        color:          qgcPal.buttonText
+                        color:          "white"
                         font.pointSize: ScreenTools.smallFontPointSize
                     }
                 }

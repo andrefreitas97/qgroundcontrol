@@ -40,10 +40,11 @@ Item {
     readonly property var _shortFix: ["", "No fix", "2D", "3D", "DGPS", "Float", "RTK", "Static", "PPP"]
 
     function _fixColor(lock) {
-        if (lock === 6) return qgcPal.colorGreen
-        if (lock === 5 || lock === 2) return qgcPal.colorOrange
-        if (lock <= 1) return qgcPal.colorRed
-        return qgcPal.buttonText
+        // Bright colours: the fly view toolbar is dark in both colour schemes
+        if (lock === 6) return "#40c463"
+        if (lock === 5 || lock === 2) return "#ff9f43"
+        if (lock <= 1) return "#ff6b5e"
+        return "white"
     }
 
     // Centimetres matter with RTK, so more decimals for small values
@@ -123,7 +124,7 @@ Item {
         fillMode:           Image.PreserveAspectFit
         sourceSize.height:  height
         opacity:            (_gps && _gps.count.value >= 0) ? 1 : 0.5
-        color:              qgcPal.buttonText
+        color:              "white"  // the fly view toolbar is dark in both colour schemes
     }
 
     Column {
@@ -138,20 +139,21 @@ Item {
             spacing: ScreenTools.defaultFontPixelWidth / 2
 
             QGCLabel {
-                color:  qgcPal.buttonText
-                text:   _gps ? _gps.count.valueString : ""
+                color:      "white"
+                font.bold:  true
+                text:       _gps ? _gps.count.valueString : ""
             }
             QGCLabel {
                 visible:    text !== ""
                 color:      _fixColor(_lock)
-                font.bold:  _lock >= 5 && _lock <= 6
-                text:       (_lock >= 0 && _lock < _shortFix.length) ? _shortFix[_lock] : ""
+                font.bold:  true
+                text:       (_lock >= 0 && _lock < _shortFix.length) ? "· " + _shortFix[_lock] : ""
             }
         }
 
         // Accuracy in metres, e.g. "H0.02 V0.03"; HDOP when the GPS does not report accuracy
         QGCLabel {
-            color:          qgcPal.buttonText
+            color:          Qt.rgba(1, 1, 1, 0.6)
             font.pointSize: ScreenTools.smallFontPointSize
             visible:        _hasAccuracy || (_gps && !isNaN(_gps.hdop.value))
             text: {

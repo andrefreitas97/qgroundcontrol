@@ -20,6 +20,8 @@ Item {
     id:                     _root
     Layout.preferredWidth:  rowLayout.width
 
+    QGCPalette { id: qgcPal }    // own palette (it used the toolbar's)
+
     property real fontPointSize: ScreenTools.largeFontPointSize
     property var activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
 
@@ -79,31 +81,54 @@ Item {
         }
     }
 
+    // Small "MODE" caption over the mode name; one size on the ground and in flight
     RowLayout {
         id:         rowLayout
         spacing:    0
         height:     parent.height
 
-        QGCColoredImage {
-            id:         flightModeIcon
-            width:      ScreenTools.defaultFontPixelWidth * 2
-            height:     ScreenTools.defaultFontPixelHeight * 0.75
-            fillMode:   Image.PreserveAspectFit
-            mipmap:     true
-            color:      qgcPal.text
-            source:     "/qmlimages/FlightModesComponentIcon.png"
+        Column {
             Layout.alignment:   Qt.AlignVCenter
-        }
 
-        Item {
-            Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth / 2
-            height:                 1
-        }
-
-        QGCLabel {
-            text:               activeVehicle ? activeVehicle.flightMode : qsTr("N/A", "No data to display")
-            font.pointSize:     fontPointSize
-            Layout.alignment:   Qt.AlignVCenter
+            QGCLabel {
+                text:               qsTr("MODE")
+                color:              Qt.rgba(1, 1, 1, 0.6)  // the fly view toolbar is dark in both colour schemes
+                font.pointSize:     ScreenTools.smallFontPointSize
+                font.bold:          true
+                font.letterSpacing: 1
+            }
+            Row {
+                spacing: ScreenTools.defaultFontPixelWidth * 0.6
+                QGCLabel {
+                    id:                 modeName
+                    text:               activeVehicle ? activeVehicle.flightMode : qsTr("N/A", "No data to display")
+                    color:              "white"
+                    font.pointSize:     fontPointSize
+                    font.bold:          true
+                }
+                Canvas {
+                    // Down chevron, drawn: the "▾" character is missing from the Android font
+                    width:          Math.round(ScreenTools.defaultFontPixelHeight * 0.55)
+                    height:         Math.round(width * 0.6)
+                    property color color: Qt.rgba(1, 1, 1, 0.6)
+                    onColorChanged: requestPaint()
+                    onPaint: {
+                        var c = getContext("2d")
+                        var lw = Math.max(1.5, height * 0.3)
+                        c.reset()
+                        c.strokeStyle = color
+                        c.lineWidth = lw
+                        c.lineCap = "round"
+                        c.lineJoin = "round"
+                        c.beginPath()
+                        c.moveTo(lw / 2, lw / 2)
+                        c.lineTo(width / 2, height - lw / 2)
+                        c.lineTo(width - lw / 2, lw / 2)
+                        c.stroke()
+                    }
+                    anchors.verticalCenter: modeName.verticalCenter
+                }
+            }
         }
     }
 

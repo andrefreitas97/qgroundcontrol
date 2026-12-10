@@ -82,7 +82,7 @@ Item {
             source:             "/qmlimages/RC.svg"
             fillMode:           Image.PreserveAspectFit
             opacity:            _rcRSSIAvailable ? 1 : 0.5
-            color:              qgcPal.buttonText
+            color:              "white"  // the fly view toolbar is dark in both colour schemes
         }
 
         SignalStrength {

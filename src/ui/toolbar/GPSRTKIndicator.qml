@@ -90,7 +90,7 @@ Item {
         fillMode:           Image.PreserveAspectFit
         sourceSize.height:  height
         opacity:            1
-        color:              QGroundControl.gpsRtk && QGroundControl.gpsRtk.active.value ? qgcPal.colorRed : qgcPal.buttonText
+        color:              QGroundControl.gpsRtk && QGroundControl.gpsRtk.active.value ? "#ff6b5e" : "white"
     }
 
     Column {
@@ -101,7 +101,7 @@ Item {
 
         QGCLabel {
             anchors.horizontalCenter:   parent.horizontalCenter
-            color:                      qgcPal.buttonText
+            color:                      "white"  // the fly view toolbar is dark in both colour schemes
             text:                       QGroundControl.gpsRtk ? QGroundControl.gpsRtk.numSatellites.value : ""
         }
     }
