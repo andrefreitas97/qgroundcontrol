@@ -9,10 +9,13 @@
 
 import QGroundControl.FlightDisplay 1.0
 
+// Highlighted ("Returning…") while the vehicle is in RTL / Smart RTL
 GuidedToolStripAction {
-    text:       _guidedController.rtlTitle
+    text:       active ? qsTr("Returning…") : _guidedController.rtlTitle
     iconSource: "/res/rtl.svg"
     visible:    true
     enabled:    _guidedController.showRTL
     actionID:   _guidedController.actionRTL
+
+    property bool active: _guidedController._vehicleArmed && _guidedController._vehicleInRTLMode
 }

@@ -9,10 +9,11 @@
 
 import QGroundControl.FlightDisplay 1.0
 
+// Always in its slot (dimmed when there is nothing to do), so the buttons below don't move
 GuidedToolStripAction {
     text:               _guidedController.actionListTitle
     iconSource:         "/res/action.svg"
-    visible:            _guidedController.showActionList
-    enabled:            true
+    visible:            true
+    enabled:            _guidedController.showActionList
     actionID:           _guidedController.actionActionList
 }

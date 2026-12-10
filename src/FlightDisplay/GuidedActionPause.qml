@@ -9,10 +9,13 @@
 
 import QGroundControl.FlightDisplay 1.0
 
+// Always in its slot (dimmed when it can't be used), highlighted ("Paused") while paused
 GuidedToolStripAction {
-    text:       _guidedController.pauseTitle
+    text:       active ? qsTr("Paused") : _guidedController.pauseTitle
     iconSource: "/res/pause-mission.svg"
-    visible:    _guidedController.showPause
+    visible:    true
     enabled:    _guidedController.showPause
     actionID:   _guidedController.actionPause
+
+    property bool active: _guidedController._vehicleArmed && _guidedController._vehiclePaused
 }
