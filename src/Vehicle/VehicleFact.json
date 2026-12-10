@@ -68,7 +68,7 @@
 },
 {
     "name":             "altitudeRelative",
-    "shortDesc": "Alt (Baro)",
+    "shortDesc": "Alt (Rel)",
     "type":             "double",
     "decimalPlaces":    1,
     "units":            "m"

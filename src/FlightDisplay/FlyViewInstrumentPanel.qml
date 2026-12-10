@@ -20,6 +20,9 @@ Column {
     z:          QGroundControl.zOrderWidgets
 
     property real availableHeight
+    // Width the instrument asks for (the combined instrument: dial plus readouts), 0 if it does not say
+    readonly property real preferredWidth: flightDisplayViewWidgets.item && flightDisplayViewWidgets.item.preferredPanelWidth !== undefined
+                                           ? flightDisplayViewWidgets.item.preferredPanelWidth : 0
 
     FlightDisplayViewWidgets {
         id:                 flightDisplayViewWidgets

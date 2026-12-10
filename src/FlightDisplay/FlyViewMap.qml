@@ -42,6 +42,7 @@ FlightMap {
     property var    planMasterController
     property bool   pipMode:                    false   // true: map is shown in a small pip mode
     property var    toolInsets                          // Insets for the center viewport area
+    property real   topOverlap:     0                   // Map top under the toolbar (insets are relative to the widget layer below it)
 
     property var    _activeVehicle:             QGroundControl.multiVehicleManager.activeVehicle
     property var    _planMasterController:      planMasterController
@@ -130,9 +131,9 @@ FlightMap {
     // used for checking if vehicle is under ui, and as a target for recentering the view
     function _insetCenterRect() {
         return Qt.rect(toolInsets.leftEdgeCenterInset,
-                       toolInsets.topEdgeCenterInset,
+                       topOverlap + toolInsets.topEdgeCenterInset,
                        _root.width - toolInsets.leftEdgeCenterInset - toolInsets.rightEdgeCenterInset,
-                       _root.height - toolInsets.topEdgeCenterInset - toolInsets.bottomEdgeCenterInset)
+                       _root.height - topOverlap - toolInsets.topEdgeCenterInset - toolInsets.bottomEdgeCenterInset)
     }
 
     // returns the four rectangles formed by the 8 corner insets
@@ -141,10 +142,10 @@ FlightMap {
         var rects = {
         "topleft":      Qt.rect(0,0,
                                toolInsets.leftEdgeTopInset,
-                               toolInsets.topEdgeLeftInset),
+                               topOverlap + toolInsets.topEdgeLeftInset),
         "topright":     Qt.rect(_root.width-toolInsets.rightEdgeTopInset,0,
                                toolInsets.rightEdgeTopInset,
-                               toolInsets.topEdgeRightInset),
+                               topOverlap + toolInsets.topEdgeRightInset),
         "bottomleft":   Qt.rect(0,_root.height-toolInsets.bottomEdgeLeftInset,
                                toolInsets.leftEdgeBottomInset,
                                toolInsets.bottomEdgeLeftInset),

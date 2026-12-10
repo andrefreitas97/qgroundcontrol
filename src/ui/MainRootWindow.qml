@@ -430,9 +430,14 @@ ApplicationWindow {
     }
 
 
+    // The fly view (video / map) extends up under the toolbar, which is semi-transparent there:
+    // the window below the bar is not 16:9, so the video (Fit Width) lost a strip top and bottom;
+    // with the full window it shows whole. The toolbar (window header) draws above it.
     FlyView {
-        id:             flightView
-        anchors.fill:   parent
+        id:                 flightView
+        anchors.fill:       parent
+        anchors.topMargin:  -topOverlap
+        topOverlap:         toolbar.visible ? toolbar.height : 0
     }
 
     PlanView {

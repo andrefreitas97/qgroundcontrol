@@ -32,6 +32,13 @@ T.HorizontalFactValueGrid {
     property real   _rowButtonWidth:        ScreenTools.minTouchPixels
     property real   _rowButtonHeight:       ScreenTools.minTouchPixels / 2
     property real   _editButtonSpacing:     2
+    // Cells: small dimmed label above a big value and a smaller unit, on the dark telemetry panel.
+    // Each column keeps its width (it only grows, and shrinks back at most every 30 s), so the bar does
+    // not shift sideways when a value gets a digit longer.
+    property real   _cellPadding:           ScreenTools.defaultFontPixelWidth * 1.4
+    property real   _minColumnWidth:        ScreenTools.defaultFontPixelWidth * 10
+    property var    _rgFontSizes:           [ ScreenTools.defaultFontPointSize, ScreenTools.smallFontPointSize, ScreenTools.mediumFontPointSize, ScreenTools.largeFontPointSize ]
+    property real   _valueFontSize:         _rgFontSizes[_root.fontSize]
 
     QGCPalette { id: qgcPal; colorGroupEnabled: enabled }
 
@@ -42,65 +49,116 @@ T.HorizontalFactValueGrid {
         RowLayout {
             RowLayout {
                 id:         labelValueColumnLayout
-                spacing:    ScreenTools.defaultFontPixelWidth * 1.25
+                spacing:    0
 
                 Repeater {
                     model: _root.columns
 
-                    GridLayout {
-                        rows:           object.count
-                        columns:        2
-                        rowSpacing:     0
-                        columnSpacing:  ScreenTools.defaultFontPixelWidth / 4
-                        flow:           GridLayout.TopToBottom
+                    Row {
+                        id:         columnRow
+                        property real colWidth:     _minColumnWidth
+                        property var  lastShrink:   new Date().getTime()
 
-                        Repeater {
-                            id:     labelRepeater
-                            model:  object
-
-                            InstrumentValueLabel {
-                                Layout.fillHeight:      true
-                                Layout.alignment:       Qt.AlignRight
-                                instrumentValueData:    object
+                        function noteWidth(w) {
+                            colWidth = Math.max(colWidth, w)
+                            var now = new Date().getTime()
+                            if (now - lastShrink > 30 * 1000) {
+                                lastShrink = now
+                                var widest = _minColumnWidth
+                                for (var i = 0; i < cellRepeater.count; i++) {
+                                    var cellItem = cellRepeater.itemAt(i)
+                                    if (cellItem) widest = Math.max(widest, cellItem.naturalWidth)
+                                }
+                                colWidth = widest
                             }
                         }
 
-                        Repeater {
-                            id:     valueRepeater
-                            model:  object
+                        Rectangle {     // divider between columns
+                            visible:                index > 0
+                            width:                  1
+                            height:                 cellColumn.height * 0.85
+                            anchors.verticalCenter: parent.verticalCenter
+                            color:                  Qt.rgba(1, 1, 1, 0.15)
+                        }
 
-                            property real   _index:     index
-                            property real   maxWidth:   0
-                            property var    lastCheck:  new Date().getTime()
+                        Column {
+                            id:         cellColumn
+                            spacing:    ScreenTools.defaultFontPixelHeight * 0.4
 
-                            function recalcWidth() {
-                                var newMaxWidth = 0
-                                for (var i=0; i<valueRepeater.count; i++) {
-                                    newMaxWidth = Math.max(newMaxWidth, valueRepeater.itemAt(i).contentWidth)
-                                }
-                                maxWidth = Math.min(maxWidth, newMaxWidth)
-                            }
+                            Repeater {
+                                id:     cellRepeater
+                                model:  object
 
-                            InstrumentValueValue {
-                                Layout.fillHeight:      true
-                                Layout.alignment:       Qt.AlignLeft
-                                Layout.preferredWidth:  valueRepeater.maxWidth
-                                instrumentValueData:    object
+                                Item {
+                                    id:     cell
+                                    property var instrumentValueData: object      // found by the edit click below
 
-                                property real lastContentWidth
+                                    readonly property var    _fact:         instrumentValueData.fact
+                                    readonly property bool   _noValue:      !_fact || (typeof _fact.rawValue === "number" && isNaN(_fact.rawValue))
+                                    readonly property bool   _hasRangeColor: instrumentValueData.isValidColor(instrumentValueData.currentColor)
+                                    readonly property bool   _iconVisible:  instrumentValueData.rangeType === InstrumentValueData.IconSelectRange || instrumentValueData.icon
+                                    readonly property real   naturalWidth:  Math.max(labelRow.implicitWidth, valueRow.implicitWidth) + _cellPadding * 2
 
-                                Component.onCompleted:  {
-                                    valueRepeater.maxWidth = Math.max(valueRepeater.maxWidth, contentWidth)
-                                    lastContentWidth = contentWidth
-                                }
+                                    width:      columnRow.colWidth
+                                    height:     labelRow.height + valueRow.height
+                                    opacity:    instrumentValueData.currentOpacity
 
-                                onContentWidthChanged: {
-                                    valueRepeater.maxWidth = Math.max(valueRepeater.maxWidth, contentWidth)
-                                    lastContentWidth = contentWidth
-                                    var currentTime = new Date().getTime()
-                                    if (currentTime - valueRepeater.lastCheck > 30 * 1000) {
-                                        valueRepeater.lastCheck = currentTime
-                                        valueRepeater.recalcWidth()
+                                    onNaturalWidthChanged:  columnRow.noteWidth(naturalWidth)
+                                    Component.onCompleted:  columnRow.noteWidth(naturalWidth)
+
+                                    Row {       // label (or the cell's icon)
+                                        id:         labelRow
+                                        x:          _cellPadding
+                                        spacing:    ScreenTools.defaultFontPixelWidth * 0.4
+
+                                        QGCColoredImage {
+                                            id:                 valueIcon
+                                            height:             labelText.visible ? labelText.height : ScreenTools.defaultFontPixelHeight * 0.8
+                                            width:              height
+                                            sourceSize.height:  height
+                                            fillMode:           Image.PreserveAspectFit
+                                            mipmap:             true
+                                            color:              cell._hasRangeColor ? instrumentValueData.currentColor : Qt.rgba(1, 1, 1, 0.6)
+                                            visible:            cell._iconVisible
+                                            source: {
+                                                if (instrumentValueData.rangeType === InstrumentValueData.IconSelectRange) {
+                                                    return instrumentValueData.currentIcon !== "" ? "/InstrumentValueIcons/" + instrumentValueData.currentIcon : ""
+                                                }
+                                                return instrumentValueData.icon ? "/InstrumentValueIcons/" + instrumentValueData.icon : ""
+                                            }
+                                        }
+                                        QGCLabel {
+                                            id:                 labelText
+                                            visible:            !cell._iconVisible
+                                            text:               instrumentValueData.text.toUpperCase()
+                                            color:              cell._hasRangeColor ? instrumentValueData.currentColor : Qt.rgba(1, 1, 1, 0.6)
+                                            font.pointSize:     ScreenTools.smallFontPointSize
+                                            font.bold:          true
+                                            font.letterSpacing: 0.8
+                                        }
+                                    }
+
+                                    Row {       // value and unit
+                                        id:             valueRow
+                                        x:              _cellPadding
+                                        anchors.top:    labelRow.bottom
+                                        spacing:        ScreenTools.defaultFontPixelWidth * 0.4
+
+                                        QGCLabel {
+                                            id:             valueText
+                                            // "—" when there is no value (e.g. a rangefinder without a reading)
+                                            text:           cell._noValue ? "\u2014" : cell._fact.enumOrValueString
+                                            color:          cell._hasRangeColor ? instrumentValueData.currentColor : "white"
+                                            font.pointSize: _valueFontSize
+                                            font.bold:      true
+                                        }
+                                        QGCLabel {
+                                            visible:        !cell._noValue && instrumentValueData.showUnits && text !== ""
+                                            text:           cell._fact ? cell._fact.units : ""
+                                            color:          Qt.rgba(1, 1, 1, 0.7)
+                                            font.pointSize: ScreenTools.smallFontPointSize
+                                            anchors.baseline: valueText.baseline
+                                        }
                                     }
                                 }
                             }
@@ -173,13 +231,14 @@ T.HorizontalFactValueGrid {
         property var mappedLabelValueColumnLayoutPosition: _root.mapFromItem(labelValueColumnLayout, labelValueColumnLayout.x, labelValueColumnLayout.y)
 
         onClicked: {
-            var columnGridLayoutItem = labelValueColumnLayout.childAt(mouse.x, mouse.y)
-            //console.log(mouse.x, mouse.y, columnGridLayoutItem)
-            var mappedMouse = labelValueColumnLayout.mapToItem(columnGridLayoutItem, mouse.x, mouse.y)
-            var labelOrDataItem = columnGridLayoutItem.childAt(mappedMouse.x, mappedMouse.y)
-            //console.log(mappedMouse.x, mappedMouse.y, labelOrDataItem, labelOrDataItem ? labelOrDataItem.instrumentValueData : "null", labelOrDataItem && labelOrDataItem.parent ? labelOrDataItem.parent.instrumentValueData : "null")
-            if (labelOrDataItem && labelOrDataItem.instrumentValueData !== undefined) {
-                valueEditDialog.createObject(mainWindow, { instrumentValueData: labelOrDataItem.instrumentValueData }).open()
+            // Down through column, cell list and cell to the item carrying instrumentValueData
+            var item = labelValueColumnLayout.childAt(mouse.x, mouse.y)
+            while (item && item.instrumentValueData === undefined) {
+                var mapped = labelValueColumnLayout.mapToItem(item, mouse.x, mouse.y)
+                item = item.childAt(mapped.x, mapped.y)
+            }
+            if (item) {
+                valueEditDialog.createObject(mainWindow, { instrumentValueData: item.instrumentValueData }).open()
             }
         }
     }

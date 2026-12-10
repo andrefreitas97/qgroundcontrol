@@ -37,6 +37,7 @@ Item {
     property var    parentToolInsets
     property var    totalToolInsets:        _totalToolInsets
     property var    mapControl
+    property real   videoTopExtra:          0       // the video extends this far above this layer (under the toolbar)
 
     property var    _activeVehicle:         QGroundControl.multiVehicleManager.activeVehicle
     property var    _planMasterController:  globals.planMasterControllerFlyView
@@ -51,6 +52,7 @@ Item {
     property alias  _gripperMenu:           gripperOptions
     property alias  _payloadMenu:     payloadOptions
     property alias  _configMenu:     configOptions
+    property alias  _eelTagPanel:    eelTagPanel        // the tool strip's Payloads button opens its list
 
     property var siyi: SiYi
     property SiYiCamera camera: siyi.camera
@@ -59,6 +61,8 @@ Item {
     property bool   _mainWindowIsMap:       mapControl.pipState.state === mapControl.pipState.fullState
 
     // Space taken by the battery / RTH bar at the top; widgets anchored to the top move down by this
+    // Top of the free space under the instrument panel (right-hand column)
+    property real   _belowInstrumentPanel:  instrumentPanel.visible ? instrumentPanel.y + instrumentPanel.height + _toolsMargin : 0
     property real   _rthBarInset:           rthBatteryBar.visible ? rthBatteryBar.height + _toolsMargin : 0
 
     // SiYi cameras (ZT6 / A8 mini gimbal, R1M FPV) over the video, official SIYI SDK.
@@ -66,6 +70,7 @@ Item {
     SiYiCameraOverlay {
         id:                 siyiOverlay
         anchors.fill:       parent
+        videoTopExtra:      _root.videoTopExtra
         // Only with a drone connected: without one there is no camera to reach, and the rail would
         // just show "not responding" (like the stream selector, which also needs a vehicle)
         visible:            !_mainWindowIsMap && camera !== null && !!_activeVehicle
@@ -83,7 +88,8 @@ Item {
                                      photoVideoControl.visible ? parent.width - photoVideoControl.x : 0) + _toolsMargin
     }
 
-    property bool   _zioOnScreen:   !!_activeVehicle && QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
+    // ZIO: Bravo front payload (the setting is kept by QGC, so ignore it on other models)
+    property bool   _zioOnScreen:   !!_activeVehicle && _activeVehicle.droneFamily === "bravo" && QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
                                     && QGroundControl.settingsManager.videoSettings.rtspUrl.value === QGroundControl.settingsManager.videoSettings.rtspUrlZIO.value
 
     // Tell the SiYi SDK which camera is on screen whenever the stream settings change
@@ -174,7 +180,11 @@ Item {
         anchors.topMargin:          multiVehiclePanelSelector.visible ? _toolsMargin : _toolsMargin + _rthBarInset
         anchors.top:                multiVehiclePanelSelector.visible ? multiVehiclePanelSelector.bottom : parent.top
         anchors.right:              parent.right
-        width:                      _rightPanelWidth
+        // The combined attitude / heading instrument is narrower than the old pair of dials: the
+        // panel shrinks to it, giving the space back to the map / video (the alternate panel keeps
+        // the full width)
+        width:                      QGroundControl.settingsManager.flyViewSettings.alternateInstrumentPanel.rawValue ? _rightPanelWidth
+                                    : (instrumentPanel.preferredWidth > 0 ? instrumentPanel.preferredWidth : ScreenTools.defaultFontPixelWidth * 16)
         spacing:                    _toolsMargin
         visible:                    QGroundControl.corePlugin.options.flyView.showInstrumentPanel && multiVehiclePanelSelector.showSingleVehiclePanel
         availableHeight:            parent.height - y - _toolsMargin
@@ -188,28 +198,12 @@ Item {
         anchors.margins:        _toolsMargin
         anchors.right:          parent.right
         width:                  _rightPanelWidth
+        // Vertically centred, but never up into the instrument panel; right under it with the
+        // alternate instrument panel
+        y:                      _verticalCenter ? Math.max((parent.height - height) / 2, _belowInstrumentPanel)
+                                                : instrumentPanel.y + instrumentPanel.height + _toolsMargin
 
         property real rightEdgeCenterInset: visible ? parent.width - x : 0
-
-        state:                  _verticalCenter ? "verticalCenter" : "topAnchor"
-        states: [
-            State {
-                name: "verticalCenter"
-                AnchorChanges {
-                    target:                 photoVideoControl
-                    anchors.top:            undefined
-                    anchors.verticalCenter: _root.verticalCenter
-                }
-            },
-            State {
-                name: "topAnchor"
-                AnchorChanges {
-                    target:                 photoVideoControl
-                    anchors.verticalCenter: undefined
-                    anchors.top:            instrumentPanel.bottom
-                }
-            }
-        ]
 
         property bool _verticalCenter: !QGroundControl.settingsManager.flyViewSettings.alternateInstrumentPanel.rawValue
     }
@@ -218,89 +212,20 @@ Item {
         id:                     videoStreamSource
         anchors.margins:        _toolsMargin
         anchors.right:          parent.right
-        width:                  _rightPanelWidth - (_margins * 2)
+        // Width: its own (streams stacked vertically, as wide as the longest name)
+        // Vertically centred, but never up into the instrument panel (the combined instrument is
+        // taller than the old dials); under the photo / video control when the camera menu is on
+        y:                      _verticalCenter ? Math.max((parent.height - height) / 2, _belowInstrumentPanel)
+                                                : photoVideoControl.y + photoVideoControl.height + _toolsMargin
 
         property real rightEdgeCenterInset: visible ? parent.width - x : 0
-
-        state:                  _verticalCenter ? "verticalCenter" : "topAnchor"
-        states: [
-            State {
-                name: "verticalCenter"
-                AnchorChanges {
-                    target:                 videoStreamSource
-                    anchors.top:            undefined
-                    anchors.verticalCenter: _root.verticalCenter
-                }
-            },
-            State {
-                name: "topAnchor"
-                AnchorChanges {
-                    target:                 videoStreamSource
-                    anchors.verticalCenter: undefined
-                    anchors.top:            photoVideoControl.bottom
-                }
-            }
-        ]
 
         property bool _verticalCenter: !QGroundControl.settingsManager.videoSettings.enableCameraMenu.value
     }
 
     // The old SiYi client's zoom popup (big "0.1" etc. over the telemetry bar) was removed: it showed
-    // a bogus value when the app opened, and the SiYi camera rail already shows the zoom.
-
-    Rectangle {
-        id: resultRectangle
-        anchors.bottom: telemetryPanel.top
-        width: resultLabel.width + resultLabel.width * 0.4
-        height: resultLabel.height + resultLabel.height * 0.4
-        anchors.bottomMargin: 10
-        anchors.horizontalCenter: telemetryPanel.horizontalCenter
-        color: "white"
-        visible: false
-        radius: 5
-        QGCLabel {
-            id: resultLabel
-            anchors.centerIn: parent
-            color: "black"
-            font.pixelSize: 48
-
-            Timer {
-                id: resultTimer
-                interval: 5000
-                running: false
-                repeat: false
-                onTriggered: resultRectangle.visible = false
-            }
-
-            Connections {
-                target: siYiCamera
-                onOperationResultChanged: {
-                    if (result === 0) {
-                        resultLabel.text = qsTr("Take Photo Success")
-                    } else if (result === 1) {
-                        resultLabel.text = qsTr("Take Photo Failed")
-                    } else if (result === 4) {
-                        resultLabel.text = qsTr("Video Record Failed")
-                    } else if (result === -1) {
-                        resultLabel.text = qsTr("Not supported") //4K视频不支持变倍
-                    } else if (result === SiYiCamera.TipOptionLaserNotInRange) {
-                        resultLabel.text = qsTr("Not in the range of laser")
-                    } else if (result === SiYiCamera.TipOptionSettingOK) {
-                        resultLabel.text = qsTr("Setting OK")
-                    } else if (result === SiYiCamera.TipOptionSettingFailed) {
-                        resultLabel.text = qsTr("Setting Failed")
-                    } else if (result === SiYiCamera.TipOptionIsNotAiTrackingMode) {
-                        resultLabel.text = qsTr("Not in AI tracking mode") // 不支持AI跟踪模式
-                    } else if (result === SiYiCamera.TipOptionStreamNotSupportedAiTracking) {
-                        resultLabel.text = qsTr("AI tracking not supported") //AI跟踪不支持
-                    }
-
-                    resultTimer.restart()
-                    resultRectangle.visible = true
-                }
-            }
-        }
-    }
+    // a bogus value when the app opened, and the SiYi camera rail already shows the zoom. Its result
+    // box ("Take Photo Success", "Setting OK"...) was removed too: the camera rail shows those results.
 
     TelemetryValuesBar {
         id:                 telemetryPanel
@@ -480,12 +405,7 @@ Item {
         }
     }
 
-    // Pre-arm / no-GPS warning: behind the other fly view widgets and menus (camera rail and
-    // settings drawer, tool strip panels) so it never covers them; still above the map/video.
-    VehicleWarnings {
-        anchors.centerIn:   parent
-        z:                  -1
-    }
+    // Pre-arm / no-GPS warnings are in the toolbar's status block and its popup (MainStatusIndicator)
 
     MapScale {
         id:                 mapScale
@@ -502,6 +422,7 @@ Item {
 
     // Eel tag detections (Bravo SDR payload). Shown when "Eel Tag SDR" is the rear payload.
     EelTagPanel {
+        id:                 eelTagPanel
         anchors.margins:    _toolsMargin
         anchors.topMargin:  mapScale.visible ? _toolsMargin : _toolsMargin + _rthBarInset
         anchors.left:       toolStrip.right

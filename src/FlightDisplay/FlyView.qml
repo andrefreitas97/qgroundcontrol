@@ -34,6 +34,10 @@ Item {
     property var planController:    _planController
     property var guidedController:  _guidedController
 
+    // How far the view extends up under the (semi-transparent) toolbar: the video and map use the
+    // whole height, the widgets / panels start below the toolbar
+    property real topOverlap:       0
+
     PlanMasterController {
         id:                     _planController
         flyView:                true
@@ -70,12 +74,16 @@ Item {
     QGCToolInsets {
         id:                     _toolInsets
         leftEdgeBottomInset:    _pipOverlay.visible ? _pipOverlay.x + _pipOverlay.width : 0
-        bottomEdgeLeftInset:    _pipOverlay.visible ? parent.height - _pipOverlay.y : 0
+        // The fly view's own height (_root): this is a QtObject, so "parent" was the window area
+        // below the toolbar, which is shorter than the fly view now that it extends under it
+        bottomEdgeLeftInset:    _pipOverlay.visible ? _root.height - _pipOverlay.y : 0
     }
 
     FlyViewWidgetLayer {
         id:                     widgetLayer
         anchors.top:            parent.top
+        anchors.topMargin:      topOverlap
+        videoTopExtra:          topOverlap
         anchors.bottom:         parent.bottom
         anchors.left:           parent.left
         anchors.right:          guidedValueSlider.visible ? guidedValueSlider.left : parent.right
@@ -139,6 +147,7 @@ Item {
     GuidedValueSlider {
         id:                 guidedValueSlider
         anchors.margins:    _toolsMargin
+        anchors.topMargin:  _toolsMargin + topOverlap
         anchors.right:      parent.right
         anchors.top:        parent.top
         anchors.bottom:     parent.bottom
@@ -155,6 +164,7 @@ Item {
         rightPanelWidth:        ScreenTools.defaultFontPixelHeight * 9
         pipMode:                !_mainWindowIsMap
         toolInsets:             customOverlay.totalToolInsets
+        topOverlap:             _mainWindowIsMap ? topOverlap : 0     // full-window map: its top is under the toolbar
         mapName:                "FlightDisplayView"
     }
 

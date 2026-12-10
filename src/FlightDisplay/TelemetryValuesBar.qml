@@ -20,10 +20,14 @@ Rectangle {
     id:                 telemetryPanel
     height:             telemetryLayout.height + (_toolsMargin * 2)
     width:              telemetryLayout.width + (_toolsMargin * 2)
-    color:              Qt.rgba(qgcPal.window.r, qgcPal.window.g, qgcPal.window.b, 0.5) // Adjusted color with alpha for transparency
-    radius:             ScreenTools.defaultFontPixelWidth / 2
+    // Same dark surface as the camera rail and the video stream selector, light text on it
+    color:              Qt.rgba(0.05, 0.06, 0.07, 0.62)
+    radius:             ScreenTools.defaultFontPixelHeight / 2
 
     property bool       bottomMode: true
+    // Link lost: the values are the last ones received, so dim them and say so
+    property var        _activeVehicle: QGroundControl.multiVehicleManager.activeVehicle
+    property bool       _linkLost:      _activeVehicle ? _activeVehicle.vehicleLinkManager.communicationLost : false
 
     DeadMouseArea { anchors.fill: parent }
 
@@ -42,7 +46,7 @@ Rectangle {
                 width:              ScreenTools.minTouchPixels * 0.75
                 height:             width
                 sourceSize.width:   width
-                color:              qgcPal.text
+                color:              "white"
                 fillMode:           Image.PreserveAspectFit
                 visible:            !bottomMode
 
@@ -58,7 +62,7 @@ Rectangle {
                 width:              ScreenTools.minTouchPixels * 0.75
                 height:             width
                 sourceSize.width:   width
-                color:              qgcPal.text
+                color:              "white"
                 fillMode:           Image.PreserveAspectFit
                 visible:            bottomMode
 
@@ -74,7 +78,7 @@ Rectangle {
                 width:              ScreenTools.minTouchPixels * 0.75
                 height:             width
                 sourceSize.width:   width
-                color:              qgcPal.text
+                color:              "white"
                 fillMode:           Image.PreserveAspectFit
 
                 QGCMouseArea {
@@ -109,6 +113,25 @@ Rectangle {
             id:                     valueArea
             userSettingsGroup:      telemetryBarUserSettingsGroup
             defaultSettingsGroup:   telemetryBarDefaultSettingsGroup
+            opacity:                _linkLost ? 0.4 : 1
+        }
+    }
+
+    Rectangle {     // "LINK LOST · last values", across the top edge
+        visible:                    _linkLost
+        anchors.horizontalCenter:   parent.horizontalCenter
+        anchors.verticalCenter:     parent.top
+        width:                      linkLostLabel.width + ScreenTools.defaultFontPixelWidth * 2
+        height:                     linkLostLabel.height + ScreenTools.defaultFontPixelHeight * 0.3
+        radius:                     height / 2
+        color:                      "#c92a2a"
+        QGCLabel {
+            id:                 linkLostLabel
+            anchors.centerIn:   parent
+            text:               qsTr("LINK LOST · last values")
+            color:              "white"
+            font.pointSize:     ScreenTools.smallFontPointSize
+            font.bold:          true
         }
     }
 }

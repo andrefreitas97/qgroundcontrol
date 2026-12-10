@@ -419,14 +419,15 @@ void QGCCorePlugin::factValueGridCreateDefaultSettings(const QString& defaultSet
 
 void QGCCorePlugin::_factValueGridCreateMultiRotorDefaults(HorizontalFactValueGrid& factValueGrid)
 {
-    // Multirotor telemetry bar on a new install (or after "Reset to defaults"): 2 rows x 4 columns.
-    //   Alt (Baro)  | Alt (AGL)  | Flight Time | Flight Dist
-    //   Alt (AMSL)  | Gnd Speed  | Home Dist   | GCS Dist
+    // Multirotor telemetry bar on a new install (or after "Reset to defaults"): 2 rows x 3 columns.
+    //   Alt (Rel)   | Alt (AGL)  | Flight Time
+    //   Alt (AMSL)  | Gnd Speed  | Flight Dist
+    // Home distance is in the instrument under the compass (QGCInstrumentWidget).
     // Temperatures are in the toolbar's temperature indicator instead (TemperatureIndicator.qml).
     // Settings already saved on a ground station are kept; this only fills in missing ones.
     factValueGrid.setFontSize(FactValueGrid::LargeFontSize);
 
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < 3; i++) {
         factValueGrid.appendColumn();
     }
     factValueGrid.appendRow();
@@ -437,14 +438,13 @@ void QGCCorePlugin::_factValueGridCreateMultiRotorDefaults(HorizontalFactValueGr
         const char* text;           // label, same as the fact's short description
         bool        showUnits;
     };
-    static const DefaultValue layout[4][2] = {
-        { { "Vehicle",     "AltitudeRelative", "Alt (Baro)",  true  }, { "Vehicle",     "AltitudeAMSL",   "Alt (AMSL)",  true } },
+    static const DefaultValue layout[3][2] = {
+        { { "Vehicle",     "AltitudeRelative", "Alt (Rel)",   true  }, { "Vehicle",     "AltitudeAMSL",   "Alt (AMSL)",  true } },
         { { "Vehicle",     "rangeFinderDist",  "Alt (AGL)",   true  }, { "Vehicle",     "GroundSpeed",    "Gnd Speed",   true } },
-        { { "Vehicle",     "FlightTime",       "Flight Time", false }, { "Vehicle",     "DistanceToHome", "Home Dist",   true } },
-        { { "Vehicle",     "FlightDistance",   "Flight Dist", true  }, { "Vehicle",     "DistanceToGCS",  "GCS Dist",    true } },
+        { { "Vehicle",     "FlightTime",       "Flight Time", false }, { "Vehicle",     "FlightDistance", "Flight Dist", true } },
     };
 
-    for (int col = 0; col < 4; col++) {
+    for (int col = 0; col < 3; col++) {
         QmlObjectListModel* column = factValueGrid.columns()->value<QmlObjectListModel*>(col);
         for (int row = 0; row < 2; row++) {
             const DefaultValue& d = layout[col][row];
