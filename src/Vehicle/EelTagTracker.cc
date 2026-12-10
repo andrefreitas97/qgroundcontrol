@@ -82,6 +82,14 @@ EelTagTracker::EelTagTracker(QObject* parent)
     , _pendingPeak  (kNaN)
     , _pendingFreq  (kNaN)
 {
+    _noDataTimer.setSingleShot(true);
+    _noDataTimer.setInterval(kNoDataMs);
+    connect(&_noDataTimer, &QTimer::timeout, this, [this]() {
+        if (_receiving) {
+            _receiving = false;
+            emit receivingChanged();
+        }
+    });
 }
 
 void EelTagTracker::_rowChanged(int id)
@@ -145,11 +153,17 @@ void EelTagTracker::handleNamedValue(const char* rawName, double value)
     }
 }
 
+// Called for every RF_ value: available latches true, receiving stays true while values keep arriving
 void EelTagTracker::_setAvailable()
 {
     if (!_available) {
         _available = true;
         emit availableChanged();
+    }
+    _noDataTimer.start();
+    if (!_receiving) {
+        _receiving = true;
+        emit receivingChanged();
     }
 }
 

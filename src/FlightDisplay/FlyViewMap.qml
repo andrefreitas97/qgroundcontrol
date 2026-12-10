@@ -378,7 +378,8 @@ FlightMap {
     // Eel tags (Bravo SDR payload): where each tag's strongest ping was heard.
     // Switched on with "Show on map" in the EEL TAGS panel (Eel Tag SDR rear payload).
     MapItemView {
-        model: (_activeVehicle && QGroundControl.settingsManager.appSettings.payloadEelSdr.value && _activeVehicle.eelTags.showOnMap)
+        model: (_activeVehicle && (_activeVehicle.droneFamily === "bravo" || _activeVehicle.droneFamily === "petrel")
+                && QGroundControl.settingsManager.appSettings.payloadEelSdr.value && _activeVehicle.eelTags.showOnMap)
                ? _activeVehicle.eelTags.tags : []
 
         delegate: MapQuickItem {

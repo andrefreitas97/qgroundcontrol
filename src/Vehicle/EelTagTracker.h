@@ -13,6 +13,7 @@
 #include <QtCore/QElapsedTimer>
 #include <QtCore/QMap>
 #include <QtCore/QObject>
+#include <QtCore/QTimer>
 #include <QtCore/QVariantList>
 #include <QtCore/QVector>
 #include <QtPositioning/QGeoCoordinate>
@@ -77,6 +78,7 @@ class EelTagTracker : public QObject
     Q_OBJECT
 
     Q_PROPERTY(bool         available       READ available      NOTIFY availableChanged)
+    Q_PROPERTY(bool         receiving       READ receiving      NOTIFY receivingChanged)    ///< an RF_ value arrived in the last kNoDataMs
     Q_PROPERTY(double       noise           READ noise          NOTIFY noiseChanged)        ///< NaN until received
     // QObject* so QML needs no extra type registration; it is the EelTagModel (most recently heard first)
     Q_PROPERTY(QObject*     tagModel        READ tagModelObject CONSTANT)
@@ -98,6 +100,7 @@ public:
     void setPositionProvider(std::function<QGeoCoordinate()> provider) { _positionProvider = provider; }
 
     bool            available       () const { return _available; }
+    bool            receiving       () const { return _receiving; }
     double          noise           () const { return _noise; }
     QVariantList    tags            () const;
     QAbstractItemModel* tagModel    () { return _model; }
@@ -109,6 +112,8 @@ public:
     void            setShowOnMap    (bool show);
 
     static constexpr qint64 kBurstMs = 1000;
+    /// The SDR sends its noise level continuously: nothing for this long means it stopped (receiving false)
+    static constexpr int    kNoDataMs = 5000;
 
     // Position good enough to place a tag on the map (used by Vehicle's position provider)
     static constexpr int    kMinFixType = 3;        ///< GPS_FIX_TYPE_3D_FIX or better
@@ -117,6 +122,7 @@ public:
 
 signals:
     void availableChanged   ();
+    void receivingChanged   ();
     void noiseChanged       ();
     void tagsChanged        ();
     void tagDetected        (int tag);
@@ -150,6 +156,8 @@ private:
     void _rowChanged    (int id);
 
     bool                _available          = false;
+    bool                _receiving          = false;
+    QTimer              _noDataTimer;                ///< restarted by every RF_ value
     bool                _showOnMap          = false;
     std::function<QGeoCoordinate()> _positionProvider;
     double              _noise;
