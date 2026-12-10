@@ -133,7 +133,8 @@ Rectangle {
                 height: slider.height * 0.75
                 width:  height
                 radius: height / 2
-                color:  qgcPal.primaryButton
+                // Cancel (X): grey like the dialogs' Cancel buttons (primaryButton is now the lime OK colour)
+                color:  qgcPal.button
 
                 QGCColoredImage {
                     anchors.margins:    parent.height / 4

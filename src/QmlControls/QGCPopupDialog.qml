@@ -58,6 +58,8 @@ Popup {
     property var    dialogProperties
     property bool   destroyOnClose:         true
     property bool   preventClose:           false
+    property string acceptButtonText:       ""     ///< replaces the standard text of the accept button (e.g. "Reboot now")
+    property string rejectButtonText:       ""     ///< replaces the standard text of the reject button (e.g. "Later")
 
     signal accepted
     signal rejected
@@ -211,6 +213,13 @@ Popup {
             rejectButton.visible = true
         }
 
+        if (acceptButtonText !== "") {
+            acceptButton.text = acceptButtonText
+        }
+        if (rejectButtonText !== "") {
+            rejectButton.text = rejectButtonText
+        }
+
         if (rejectButton.visible) {
             closePolicy = Popup.NoAutoClose | Popup.CloseOnEscape
         } else {
@@ -222,10 +231,11 @@ Popup {
         acceptButton.enabled = false
     }
 
+    // Title bar: Pantone 309 C (#003b4a), the brand teal of the toolbar line and popup headers
     Rectangle {
         width:  titleRowLayout.width
         height: titleRowLayout.height
-        color:  qgcPal.windowShade
+        color:  "#003b4a"
     }
 
     ColumnLayout {

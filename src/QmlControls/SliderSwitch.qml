@@ -79,7 +79,7 @@ Rectangle {
             fillMode:               Image.PreserveAspectFit
             smooth:                 false
             mipmap:                 false
-            color:                  qgcPal.buttonText
+            color:                  qgcPal.primaryButtonText     // black on the lime knob
             cache:                  false
             source:                 "/res/ArrowRight.svg"
         }
