@@ -147,9 +147,6 @@ void QGCCorePlugin::setToolbox(QGCToolbox *toolbox)
 QVariantList &QGCCorePlugin::settingsPages()
 {
     if(!_p->pGeneral) {
-        _p->pPayload = new QmlComponentInfo(tr("Payload"),
-                                            QUrl::fromUserInput("qrc:/qml/PayloadSettings.qml"),
-                                            QUrl::fromUserInput("qrc:/res/payload.svg"));
         _p->pGeneral = new QmlComponentInfo(tr("General"),
                                             QUrl::fromUserInput("qrc:/qml/GeneralSettings.qml"),
                                             QUrl::fromUserInput("qrc:/res/gear-white.svg"));
@@ -207,7 +204,7 @@ QVariantList &QGCCorePlugin::settingsPages()
     _p->settingsList.clear();
 
     // Always-visible pages
-    _p->settingsList.append(QVariant::fromValue(reinterpret_cast<QmlComponentInfo*>(_p->pPayload)));
+    // Payload page removed: the payload is chosen in the Fly view's Config menu (ConfigMenu.qml)
     _p->settingsList.append(QVariant::fromValue(reinterpret_cast<QmlComponentInfo*>(_p->pGeneral)));
     _p->settingsList.append(QVariant::fromValue(reinterpret_cast<QmlComponentInfo*>(_p->pVideo)));
     _p->settingsList.append(QVariant::fromValue(reinterpret_cast<QmlComponentInfo*>(_p->pRTK)));

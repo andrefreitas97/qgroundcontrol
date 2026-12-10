@@ -192,6 +192,7 @@ public:
     // parameters are loaded, then "alfaext", "alfaint", "bravo", "charlie", "testquad",
     // "petrel" or "unknown". droneModelName is the display name, e.g. "Alfa Ext" ("" if unknown).
     Q_PROPERTY(QString              droneFamily                 READ droneFamily                                                    NOTIFY droneFamilyChanged)
+    Q_PROPERTY(int                  gripperState                READ gripperState                                                   NOTIFY gripperStateChanged)   ///< GripperState
     Q_PROPERTY(int                  droneModel                  READ droneModel                                                     NOTIFY droneFamilyChanged)
     Q_PROPERTY(QString              droneModelName              READ droneModelName                                                 NOTIFY droneFamilyChanged)
     Q_PROPERTY(bool                 soloFirmware                READ soloFirmware               WRITE setSoloFirmware               NOTIFY soloFirmwareChanged)
@@ -557,6 +558,15 @@ public:
     }; 
     Q_ENUM(GRIPPER_OPTIONS)
 
+    /// Gripper position from the drone's servo outputs (see _handleServoOutputRaw): the position the
+    /// gripper servo is commanded to by any source (QGC, an RC switch, a mission), not a sensor
+    enum GripperState {
+        GripperStateUnknown = 0,    ///< no servo report yet, gripper not enabled, or the output is at neither position
+        GripperStateClosed,         ///< output at GRIP_GRAB
+        GripperStateOpen,           ///< output at GRIP_RELEASE
+    };
+    Q_ENUM(GripperState)
+
     void setGripperAction(GRIPPER_ACTIONS gripperAction);
     Q_INVOKABLE void sendGripperAction(GRIPPER_OPTIONS gripperOption);
 
@@ -666,6 +676,7 @@ public:
     bool            px4Firmware                 () const { return _firmwareType == MAV_AUTOPILOT_PX4; }
     bool            apmFirmware                 () const { return _firmwareType == MAV_AUTOPILOT_ARDUPILOTMEGA; }
     QString         droneFamily                 () const { return _droneFamily; }
+    int             gripperState                () const { return _gripperState; }
     int             droneModel                  () const { return _droneModel; }
     QString         droneModelName              () const { return _droneModelName; }
     bool            genericFirmware             () const { return !px4Firmware() && !apmFirmware(); }
@@ -1069,6 +1080,7 @@ signals:
     void remoteControlRSSIChanged       (uint8_t rssi);
 
     void droneFamilyChanged             ();
+    void gripperStateChanged            ();
 
     void mavlinkRawImu                  (mavlink_message_t message);
     void mavlinkScaledImu1              (mavlink_message_t message);
@@ -1143,6 +1155,7 @@ private:
     void _handleCurrentMode             (mavlink_message_t& message);
     void _handleRadioStatus             (mavlink_message_t& message);
     void _handleRCChannels              (mavlink_message_t& message);
+    void _handleServoOutputRaw          (const mavlink_message_t& message);
     void _handleBatteryStatus           (mavlink_message_t& message);
     void _handleSysStatus               (mavlink_message_t& message);
     void _handleExtendedSysState        (mavlink_message_t& message);
@@ -1232,6 +1245,7 @@ private:
     int             _rcRSSI = 255;
     double          _rcRSSIstore = 255;
     QString         _droneFamily;           // see droneFamily
+    int             _gripperState = GripperStateUnknown;
     int             _droneModel = 0;        // model number from BRD_SERIAL_NUM, 0 = unknown
     QString         _droneModelName;
     void            _updateDroneFamily      ();

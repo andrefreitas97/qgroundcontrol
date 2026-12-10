@@ -19,6 +19,8 @@ import QGroundControl.Vehicle       1.0
 
 Item {
     property var model: listModel
+    // Payloads are Bravo-only (the choices are kept by QGC, so ignore them on other models)
+    property bool _bravo: QGroundControl.multiVehicleManager.activeVehicle ? QGroundControl.multiVehicleManager.activeVehicle.droneFamily === "bravo" : false
     PreFlightCheckModel {
         id:     listModel
         PreFlightCheckGroup {
@@ -169,7 +171,7 @@ Item {
         PreFlightCheckGroup {
             name: qsTr("Camera Payload")
             // Front payload gimbals
-            visible: QGroundControl.settingsManager.appSettings.gimbalCameraA8.value || QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value || QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value
+            visible: _bravo && (QGroundControl.settingsManager.appSettings.gimbalCameraA8.value || QGroundControl.settingsManager.appSettings.gimbalCameraZT6.value || QGroundControl.settingsManager.appSettings.gimbalCameraZIO.value)
 
             PreFlightCheckButton {
                 name:           qsTr("Mount")
@@ -191,7 +193,7 @@ Item {
         PreFlightCheckGroup {
             name: qsTr("Tactical Payload")
             // Rear payloads (the ZIO is a front payload, under Camera Payload)
-            visible: QGroundControl.settingsManager.appSettings.payloadgripper.value
+            visible: _bravo && QGroundControl.settingsManager.appSettings.payloadgripper.value
 
             PreFlightCheckButton {
                 name:           qsTr("Mount")

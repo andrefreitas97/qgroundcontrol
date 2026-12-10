@@ -20,7 +20,9 @@ ToolStripAction {
 
     text:       "Config"
     iconSource: "/res/config.svg"
-    visible:     activeVehicle && _vehiclebravo
+    property bool   _vehiclepetrel: activeVehicle ? activeVehicle.droneFamily === "petrel" : false
+    // Petrel too: its Eel tag SDR payload is chosen in this menu (Bravo-only rows are greyed out there)
+    visible:     activeVehicle && (_vehiclebravo || _vehiclepetrel)
     enabled:    _guidedController.showConfig
 
     onTriggered: {

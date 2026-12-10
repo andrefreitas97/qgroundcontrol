@@ -757,6 +757,9 @@ void Vehicle::_mavlinkMessageReceived(LinkInterface* link, mavlink_message_t mes
     case MAVLINK_MSG_ID_RC_CHANNELS:
         _handleRCChannels(message);
         break;
+    case MAVLINK_MSG_ID_SERVO_OUTPUT_RAW:
+        _handleServoOutputRaw(message);
+        break;
     case MAVLINK_MSG_ID_BATTERY_STATUS:
         _handleBatteryStatus(message);
         break;
@@ -1918,6 +1921,51 @@ void Vehicle::_handleRadioStatus(mavlink_message_t& message)
     if(_telemetryRNoise != rnoise) {
         _telemetryRNoise = rnoise;
         emit telemetryRNoiseChanged(_telemetryRNoise);
+    }
+}
+
+// Gripper state from the drone's servo outputs (SERVO_OUTPUT_RAW, sent with the RC channels stream): the
+// output whose SERVOn_FUNCTION is 28 (gripper) at GRIP_GRAB is closed, at GRIP_RELEASE open. This is the
+// position the servo is commanded to by any source (QGC, an RC switch, a mission), not a sensor.
+void Vehicle::_handleServoOutputRaw(const mavlink_message_t& message)
+{
+    mavlink_servo_output_raw_t servos;
+    mavlink_msg_servo_output_raw_decode(&message, &servos);
+    if (servos.port != 0) {
+        return;     // outputs 1-16 are on port 0
+    }
+
+    auto paramInt = [this](const QString& name, int defaultValue) -> int {
+        return _parameterManager->parameterExists(FactSystem::defaultComponentId, name)
+                ? _parameterManager->getParameter(FactSystem::defaultComponentId, name)->rawValue().toInt() : defaultValue;
+    };
+
+    int state = GripperStateUnknown;
+    if (_parameterManager->parametersReady() && paramInt(QStringLiteral("GRIP_ENABLE"), 0) == 1) {
+        const int grabPwm    = paramInt(QStringLiteral("GRIP_GRAB"), 0);
+        const int releasePwm = paramInt(QStringLiteral("GRIP_RELEASE"), 0);
+        const uint16_t outputs[16] = {
+            servos.servo1_raw,  servos.servo2_raw,  servos.servo3_raw,  servos.servo4_raw,
+            servos.servo5_raw,  servos.servo6_raw,  servos.servo7_raw,  servos.servo8_raw,
+            servos.servo9_raw,  servos.servo10_raw, servos.servo11_raw, servos.servo12_raw,
+            servos.servo13_raw, servos.servo14_raw, servos.servo15_raw, servos.servo16_raw,
+        };
+        const int kTolerance = 20;      // us
+        for (int i = 0; i < 16; i++) {
+            if (paramInt(QStringLiteral("SERVO%1_FUNCTION").arg(i + 1), 0) == 28) {
+                const int pwm = outputs[i];
+                if (pwm != 0 && grabPwm > 0 && qAbs(pwm - grabPwm) <= kTolerance) {
+                    state = GripperStateClosed;
+                } else if (pwm != 0 && releasePwm > 0 && qAbs(pwm - releasePwm) <= kTolerance) {
+                    state = GripperStateOpen;
+                }
+                break;
+            }
+        }
+    }
+    if (state != _gripperState) {
+        _gripperState = state;
+        emit gripperStateChanged();
     }
 }
 
@@ -4584,7 +4632,7 @@ void Vehicle::setGripperAction(GRIPPER_ACTIONS gripperAction)
     sendMavCommand(
             _defaultComponentId,
             MAV_CMD_DO_GRIPPER,
-            false,                               // Don't show errors
+            true,                                // Show errors: a refused grab / release must not go unnoticed
             0,                                   // Param1: Gripper ID (Always set to 0)
             gripperAction,                       // Param2: Gripper Action
             0, 0, 0, 0, 0);                      // Param 3 ~ 7 : unused

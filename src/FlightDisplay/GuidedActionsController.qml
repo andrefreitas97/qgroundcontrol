@@ -71,7 +71,10 @@ Item {
     readonly property string disarmMessage:                     qsTr("Disarm the vehicle")
     readonly property string emergencyStopMessage:              qsTr("WARNING: THIS WILL STOP ALL MOTORS. IF VEHICLE IS CURRENTLY IN THE AIR IT WILL CRASH.")
     readonly property string takeoffMessage:                    qsTr("Takeoff from ground and hold position.")
-    readonly property string gripperMessage:                    qsTr("Confirm cargo action.")
+    readonly property string gripperMessage:                    qsTr("Choose Grab or Release.")
+    // After the choice in the gripper menu: the confirmation bar says what it will do
+    readonly property string gripperGrabMessage:                qsTr("Grab cargo: the gripper closes.")
+    readonly property string gripperReleaseMessage:             qsTr("Release cargo: the load is dropped.")
     readonly property string heightMessage:                      qsTr("Set Height Source.")
     readonly property string positionMessage:                    qsTr("Set Position Source.")
     readonly property string landingAssistMessage:                    qsTr("Set Landing Assist option.")
@@ -163,11 +166,11 @@ Item {
     property bool   _vehiclealfa:    _vehiclealfaext || _vehiclealfaint     // either Alfa (same checks for now)
     property bool   _vehiclebravo: _activeVehicle ? _activeVehicle.droneFamily === "bravo" : false
 
-        property bool showGripper:         _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _activeVehicle.hasGripper && _payloadgripper.value
+        property bool showGripper:         _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _activeVehicle.hasGripper && _vehiclebravo && _payloadgripper.value
         property bool showHeight:          _guidedActionsEnabled && !_communicationLost && _initialConnectComplete
         property bool showPosition:        _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _vehiclebravo
         property bool showLandingAssist:   _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _vehiclebravo
-        property bool showPayload:         _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _payloadgripper.value
+        property bool showPayload:         _guidedActionsEnabled && !_communicationLost && _initialConnectComplete && _vehiclebravo && _payloadgripper.value
         property bool showSensors:         _guidedActionsEnabled && !_communicationLost && _initialConnectComplete
         property bool showConfig:          _guidedActionsEnabled && !_communicationLost && _initialConnectComplete
 
@@ -204,6 +207,30 @@ Item {
     property bool   _fixedWing:             _activeVehicle ? _activeVehicle.fixedWing || _activeVehicle.vtolInFwdFlight : false
     property bool  _speedLimitsAvailable:   _activeVehicle && ((_fixedWing && _activeVehicle.haveFWSpeedLimits) || (!_fixedWing && _activeVehicle.haveMRSpeedLimits))
     property var   _gripperFunction:        undefined
+
+    // A payload change is waiting for a vehicle reboot (set by the Config menu). Shown there until the
+    // drone has rebooted, i.e. its link dropped and came back, or another vehicle becomes active.
+    property bool  payloadRebootPending:    false
+    property bool  _payloadRebootLinkDropped: false
+    onPayloadRebootPendingChanged:          _payloadRebootLinkDropped = false
+    on_CommunicationLostChanged: {
+        if (!payloadRebootPending) {
+            return
+        }
+        if (_communicationLost) {
+            _payloadRebootLinkDropped = true
+        } else if (_payloadRebootLinkDropped) {
+            payloadRebootPending = false
+        }
+    }
+
+    // Gripper menu choice (Grab or Release); it is sent once confirmed on the slider
+    function setGripperFunction(gripperFunction) {
+        _gripperFunction = gripperFunction
+        if (confirmDialog) {
+            confirmDialog.message = gripperFunction === Vehicle.Gripper_grab ? gripperGrabMessage : gripperReleaseMessage
+        }
+    }
     property int   _heightFunction:       0
     property int   _positionFunction:       0
     property int   _landingAssistFunction:       0
@@ -249,7 +276,10 @@ Item {
         }
     }
 
-    on_ActiveVehicleChanged: _outputState()
+    on_ActiveVehicleChanged: {
+        payloadRebootPending = false     // the pending payload reboot belonged to the previous vehicle
+        _outputState()
+    }
 
     Component.onCompleted:              _outputState()
     on_VehicleArmedChanged:             _outputState()
@@ -546,7 +576,15 @@ Item {
             confirmDialog.hideTrigger = true
             confirmDialog.title = gripperTitle
             confirmDialog.message = gripperMessage
-            _widgetLayer._gripperMenu.createObject(mainWindow).open()
+            // Position known from the drone's servo output: straight to the confirmation of the only
+            // action that makes sense. Unknown: the gripper menu, to choose.
+            if (_activeVehicle && _activeVehicle.gripperState === Vehicle.GripperStateClosed) {
+                setGripperFunction(Vehicle.Gripper_release)
+            } else if (_activeVehicle && _activeVehicle.gripperState === Vehicle.GripperStateOpen) {
+                setGripperFunction(Vehicle.Gripper_grab)
+            } else {
+                _widgetLayer._gripperMenu.createObject(mainWindow).open()
+            }
             break
         case actionHeight:
             confirmDialog.hideTrigger = true
