@@ -21,6 +21,9 @@ exists($$ANDROID_PACKAGE_CUSTOM_SOURCE_DIR/AndroidManifest.xml) {
 }
 !exists($$PWD/android/assets/tak-default.zip): error("Missing local TAK default ZIP")
 android_source_dir_target.depends += $$PWD/android/assets/tak-default.zip
+# Re-copy the package files when an icon or other resource changes too, not only the manifest
+# (otherwise the build keeps the old app icon)
+android_source_dir_target.depends += $$files($$PWD/android/res/*.png, true) $$files($$PWD/android/res/*.xml, true)
 
 # Custom builds can override android package file
 

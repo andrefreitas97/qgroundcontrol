@@ -288,16 +288,11 @@ bool QGCCorePlugin::adjustSettingMetaData(const QString& settingsGroup, FactMeta
         }
 #endif
 
-        //-- Default Palette
+        //-- Palette: one colour scheme only, Indoor (dark), to match the fly view panels.
+        //   The setting is hidden; AppSettings always applies the dark theme.
         if (metaData.name() == AppSettings::indoorPaletteName) {
-            QVariant outdoorPalette;
-#if defined (__mobile__)
-            outdoorPalette = 0;
-#else
-            outdoorPalette = 1;
-#endif
-            metaData.setRawDefaultValue(outdoorPalette);
-            return true;
+            metaData.setRawDefaultValue(1);
+            return false;
         }
 
 #ifndef __android__

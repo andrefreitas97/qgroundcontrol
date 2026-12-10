@@ -60,7 +60,8 @@ void QGCPalette::_buildMap()
     DECLARE_QGC_COLOR(buttonText,           "#9d9d9d", "#000000", "#A6A6A6", "#ffffff")
     DECLARE_QGC_COLOR(buttonHighlight,      "#e4e4e4", "#c2e76b", "#3a3a3a", "#c2e76b")
     DECLARE_QGC_COLOR(buttonHighlightText,  "#2c2c2c", "#000000", "#2c2c2c", "#000000")
-    DECLARE_QGC_COLOR(primaryButton,        "#585858", "#8cb3be", "#585858", "#8cb3be")
+    // Dark enabled: lime (Pantone 374 C), the same as buttonHighlight, for the OK / main action buttons
+    DECLARE_QGC_COLOR(primaryButton,        "#585858", "#8cb3be", "#585858", "#c2e76b")
     DECLARE_QGC_COLOR(primaryButtonText,    "#2c2c2c", "#000000", "#2c2c2c", "#000000")
     DECLARE_QGC_COLOR(textField,            "#ffffff", "#ffffff", "#707070", "#ffffff")
     DECLARE_QGC_COLOR(textFieldText,        "#808080", "#000000", "#000000", "#000000")
@@ -81,7 +82,8 @@ void QGCPalette::_buildMap()
     DECLARE_QGC_COLOR(statusFailedText,     "#9d9d9d", "#000000", "#707070", "#ffffff")
     DECLARE_QGC_COLOR(statusPassedText,     "#9d9d9d", "#000000", "#707070", "#ffffff")
     DECLARE_QGC_COLOR(statusPendingText,    "#9d9d9d", "#000000", "#707070", "#ffffff")
-    DECLARE_QGC_COLOR(toolbarBackground,    "#65B2E8", "#65B2E8", "#003b4a", "#003b4a")
+    // Dark: the near-black of the fly view panels (was #003b4a, a dark teal-blue), for every top bar
+    DECLARE_QGC_COLOR(toolbarBackground,    "#65B2E8", "#65B2E8", "#15171a", "#15171a")
 
     // Colors not affecting by theming
     //                                              Disabled    Enabled
