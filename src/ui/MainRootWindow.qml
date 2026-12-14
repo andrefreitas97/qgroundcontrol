@@ -281,97 +281,86 @@ ApplicationWindow {
         }
     }
 
+    // Menu from the logo in the toolbar: a dark panel with the app's logo, name and version in a teal
+    // header, then a tile per tool (Vehicle Setup: the drone, Application Settings: sliders, Analyze
+    // Tools in Advanced Mode). Tap outside (or Back) to close. The version text keeps its hidden
+    // functions: tap to switch Advanced Mode, press and hold to show touch areas.
     Component {
         id: toolSelectDialogComponent
 
-        QGCPopupDialog {
-            id:         toolSelectDialog
-            title:      qsTr("Select Tool")
-            buttons:    StandardButton.Close
+        Popup {
+            id:             toolSelectDialog
+            parent:         Overlay.overlay
+            anchors.centerIn: parent
+            modal:          true
+            dim:            true
+            padding:        0
+            closePolicy:    Popup.CloseOnPressOutside | Popup.CloseOnEscape
+            onClosed:       destroy()
 
-            property real _toolButtonHeight:    ScreenTools.defaultFontPixelHeight * 3
-            property real _margins:             ScreenTools.defaultFontPixelWidth
+            property real _margins:     ScreenTools.defaultFontPixelWidth
+            property real _tileWidth:   ScreenTools.defaultFontPixelWidth * 22
+            property real _tileHeight:  ScreenTools.defaultFontPixelHeight * 5.5
+            property real _iconSize:    ScreenTools.defaultFontPixelHeight * 2.2
 
-            ColumnLayout {
-                width:  innerLayout.width + (toolSelectDialog._margins * 2)
-                height: innerLayout.height + (toolSelectDialog._margins * 2)
+            Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.35) }
 
-                ColumnLayout {
-                    id:             innerLayout
-                    Layout.margins: toolSelectDialog._margins
-                    spacing:        ScreenTools.defaultFontPixelWidth
+            background: Rectangle {
+                radius: ScreenTools.defaultFontPixelHeight * 0.6
+                color:  Qt.rgba(0.05, 0.06, 0.07, 0.96)
+            }
 
-                    SubMenuButton {
-                        id:                 setupButton
-                        height:             toolSelectDialog._toolButtonHeight
-                        Layout.fillWidth:   true
-                        text:               qsTr("Vehicle Setup")
-                        imageColor:         qgcPal.text
-                        imageResource:      "/qmlimages/Gears.svg"
-                        onClicked: {
-                            if (!mainWindow.preventViewSwitch()) {
-                                toolSelectDialog.close()
-                                mainWindow.showSetupTool()
-                            }
-                        }
+            contentItem: Column {
+                // ---- Header: logo, name, version ----
+                Rectangle {
+                    width:  Math.max(tilesGrid.x + tilesGrid.width, headerRow.width + toolSelectDialog._margins * 2.4)
+                    height: headerRow.height + ScreenTools.defaultFontPixelHeight * 0.8
+                    radius: ScreenTools.defaultFontPixelHeight * 0.6
+                    color:  "#003b4a"
+                    Rectangle {     // square bottom corners
+                        anchors.left:   parent.left
+                        anchors.right:  parent.right
+                        anchors.bottom: parent.bottom
+                        height:         parent.radius
+                        color:          parent.color
                     }
 
-                    SubMenuButton {
-                        id:                 analyzeButton
-                        height:             toolSelectDialog._toolButtonHeight
-                        Layout.fillWidth:   true
-                        text:               qsTr("Analyze Tools")
-                        imageResource:      "/qmlimages/Analyze.svg"
-                        imageColor:         qgcPal.text
-                        visible:            QGroundControl.corePlugin.showAdvancedUI
-                        onClicked: {
-                            if (!mainWindow.preventViewSwitch()) {
-                                toolSelectDialog.close()
-                                mainWindow.showAnalyzeTool()
+                    Row {
+                        id:                     headerRow
+                        x:                      toolSelectDialog._margins * 1.2
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing:                toolSelectDialog._margins
+
+                        // The logo already has its own white outline, so it's shown as it is
+                        Image {
+                            anchors.verticalCenter: parent.verticalCenter
+                            width:                  ScreenTools.defaultFontPixelHeight * 2
+                            height:                 width
+                            source:                 "/res/QGCLogoFull"
+                            sourceSize.width:       width
+                            fillMode:               Image.PreserveAspectFit
+                            mipmap:                 true
+                        }
+
+                        Column {
+                            anchors.verticalCenter: parent.verticalCenter
+                            QGCLabel {
+                                // The app's display name (QGroundControl.appName is still "QGroundControl" internally)
+                                text:               "SENTINELA QGC"
+                                color:              "white"
+                                font.bold:          true
+                                font.letterSpacing: 1
+                                font.pointSize:     ScreenTools.mediumFontPointSize
                             }
-                        }
-                    }
-
-                    SubMenuButton {
-                        id:                 settingsButton
-                        height:             toolSelectDialog._toolButtonHeight
-                        Layout.fillWidth:   true
-                        text:               qsTr("Application Settings")
-                        imageResource:      "/res/QGCLogoFull"
-                        imageColor:         "transparent"
-                        visible:            !QGroundControl.corePlugin.options.combineSettingsAndSetup
-                        onClicked: {
-                            if (!mainWindow.preventViewSwitch()) {
-                                toolSelectDialog.close()
-                                mainWindow.showSettingsTool()
-                            }
-                        }
-                    }
-
-                    ColumnLayout {
-                        width:                  innerLayout.width
-                        spacing:                0
-                        Layout.alignment:       Qt.AlignHCenter
-
-                        QGCLabel {
-                            id:                     versionLabel
-                            text:                   qsTr("%1 Version").arg(QGroundControl.appName)
-                            font.pointSize:         ScreenTools.smallFontPointSize
-                            wrapMode:               QGCLabel.WordWrap
-                            Layout.maximumWidth:    parent.width
-                            Layout.alignment:       Qt.AlignHCenter
-                        }
-
-                        QGCLabel {
-                            text:                   QGroundControl.qgcVersion
-                            font.pointSize:         ScreenTools.smallFontPointSize
-                            wrapMode:               QGCLabel.WrapAnywhere
-                            Layout.maximumWidth:    parent.width
-                            Layout.alignment:       Qt.AlignHCenter
+                            QGCLabel {
+                                id:                 versionLabel
+                                text:               QGroundControl.qgcVersion
+                                color:              "#7fb6c1"
+                                font.bold:          true
+                                font.pointSize:     ScreenTools.smallFontPointSize
 
                             QGCMouseArea {
                                 id:                 easterEggMouseArea
-                                anchors.topMargin:  -versionLabel.height
                                 anchors.fill:       parent
 
                                 onClicked: {
@@ -419,6 +408,79 @@ ApplicationWindow {
                                     onYes: {
                                         QGroundControl.corePlugin.showAdvancedUI = false
                                         advancedModeOffConfirmation.close()
+                                    }
+                                }
+                            }
+                            }
+                        }
+                    }
+                }
+
+                // ---- Tool tiles ----
+                Grid {
+                    id:             tilesGrid
+                    x:              toolSelectDialog._margins
+                    topPadding:     toolSelectDialog._margins
+                    bottomPadding:  toolSelectDialog._margins
+                    rightPadding:   toolSelectDialog._margins
+                    columns:        2
+                    spacing:        toolSelectDialog._margins
+
+                    Repeater {
+                        // [title, icon, tool, visible]. The tool is a name, not a function: functions don't
+                        // survive being put in a Repeater model (they arrive as undefined).
+                        model: [
+                            [ qsTr("Vehicle Setup"),        "/qmlimages/Quad.svg",      "setup",    true ],
+                            [ qsTr("Application Settings"), "/res/sliders.svg",         "settings", !QGroundControl.corePlugin.options.combineSettingsAndSetup ],
+                            [ qsTr("Analyze Tools"),        "/qmlimages/Analyze.svg",   "analyze",  QGroundControl.corePlugin.showAdvancedUI ]
+                        ]
+
+                        Rectangle {
+                            width:          toolSelectDialog._tileWidth
+                            height:         toolSelectDialog._tileHeight
+                            visible:        modelData[3]
+                            radius:         ScreenTools.defaultFontPixelHeight * 0.5
+                            color:          tileMouse.pressed ? "#c2e76b" : "#2a2c2f"
+                            border.color:   Qt.rgba(1, 1, 1, 0.06)
+                            border.width:   1
+
+                            Column {
+                                anchors.centerIn:   parent
+                                spacing:            ScreenTools.defaultFontPixelHeight * 0.4
+
+                                QGCColoredImage {
+                                    anchors.horizontalCenter:   parent.horizontalCenter
+                                    width:                      toolSelectDialog._iconSize
+                                    height:                     width
+                                    sourceSize.height:          height
+                                    source:                     modelData[1]
+                                    color:                      tileMouse.pressed ? "#111111" : "white"
+                                    fillMode:                   Image.PreserveAspectFit
+                                    mipmap:                     true
+                                }
+                                QGCLabel {
+                                    anchors.horizontalCenter:   parent.horizontalCenter
+                                    text:                       modelData[0]
+                                    color:                      tileMouse.pressed ? "#111111" : "white"
+                                    font.bold:                  true
+                                }
+                            }
+
+                            MouseArea {
+                                id:             tileMouse
+                                anchors.fill:   parent
+                                onClicked: {
+                                    if (mainWindow.preventViewSwitch()) {
+                                        return
+                                    }
+                                    var tool = modelData[2]
+                                    toolSelectDialog.close()
+                                    if (tool === "setup") {
+                                        mainWindow.showSetupTool()
+                                    } else if (tool === "settings") {
+                                        mainWindow.showSettingsTool()
+                                    } else if (tool === "analyze") {
+                                        mainWindow.showAnalyzeTool()
                                     }
                                 }
                             }
