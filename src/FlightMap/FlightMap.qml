@@ -127,18 +127,23 @@ Map {
         visible:        gcsPosition.isValid
         coordinate:     gcsPosition
 
-        sourceItem: Image {
-            id:             mapItemImage
-            source:         isNaN(gcsHeading) ? "/res/QGCLogoFull" : "/res/QGCLogoArrow"
-            mipmap:         true
-            antialiasing:   true
-            fillMode:       Image.PreserveAspectFit
-            height:         ScreenTools.defaultFontPixelHeight * (isNaN(gcsHeading) ? 1.75 : 2.5 )
-            sourceSize.height: height
-            transform: Rotation {
-                origin.x:       mapItemImage.width  / 2
-                origin.y:       mapItemImage.height / 2
-                angle:          isNaN(gcsHeading) ? 0 : gcsHeading
+        // You (the controller): blue dot with a white ring and a soft halo, as on a phone map
+        sourceItem: Item {
+            width:  ScreenTools.defaultFontPixelHeight * 2.4
+            height: width
+            Rectangle {
+                anchors.fill:   parent
+                radius:         width / 2
+                color:          Qt.rgba(0.18, 0.5, 0.93, 0.18)
+            }
+            Rectangle {
+                anchors.centerIn:   parent
+                width:              ScreenTools.defaultFontPixelHeight
+                height:             width
+                radius:             width / 2
+                color:              "#2f80ed"
+                border.color:       "white"
+                border.width:       Math.max(2, Math.round(width * 0.18))
             }
         }
     }

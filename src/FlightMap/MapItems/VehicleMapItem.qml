@@ -106,6 +106,32 @@ MapQuickItem {
             }
         }
 
+        // Heading line ahead of the drone (white dots on a dark edge): where the nose points.
+        // Not on the small map in the corner.
+        Item {
+            anchors.centerIn:   parent
+            width:              1
+            height:             1
+            visible:            !_adsbVehicle && !isNaN(heading) && _root.size > ScreenTools.defaultFontPixelHeight * 1.5
+            rotation:           isNaN(heading) ? 0 : heading
+
+            Repeater {
+                model: 6
+                Rectangle {
+                    readonly property real _d:  Math.max(3, Math.round(_root.size * 0.08))
+                    width:          _d
+                    height:         _d
+                    radius:         _d / 2
+                    x:              -_d / 2
+                    y:              -(_root.size * 0.6 + index * _d * 2.2) - _d / 2
+                    color:          "white"
+                    border.color:   Qt.rgba(0, 0, 0, 0.6)
+                    border.width:   1
+                    opacity:        1 - index * 0.13
+                }
+            }
+        }
+
         Rectangle {
             id:                 vehicleShadow
             anchors.fill:       vehicleIcon
@@ -125,7 +151,8 @@ MapQuickItem {
         }
         Image {
             id:                 vehicleIcon
-            source:             _adsbVehicle ? (alert ? "/qmlimages/AlertAircraft.svg" : "/qmlimages/AwarenessAircraft.svg") : vehicle.vehicleImageOpaque
+            // Own vehicles: white arrow with a dark outline (readable on satellite imagery), for every frame type
+            source:             _adsbVehicle ? (alert ? "/qmlimages/AlertAircraft.svg" : "/qmlimages/AwarenessAircraft.svg") : "/qmlimages/vehicleArrowSentinela.svg"
             mipmap:             true
             width:              _root.size
             sourceSize.width:   _root.size

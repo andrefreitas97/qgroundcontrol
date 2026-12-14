@@ -113,6 +113,19 @@ Item {
         }
     }
 
+    // Dark frame around the small view (map or video), like the fly view panels. Drawn just outside
+    // it, with corners rounded only on the outside, so the live video isn't clipped.
+    Rectangle {
+        readonly property real _b: Math.max(2, Math.round(ScreenTools.defaultFontPixelHeight * 0.15))
+        anchors.fill:       parent
+        anchors.margins:    -_b
+        visible:            _isExpanded
+        color:              "transparent"
+        border.color:       Qt.rgba(0.05, 0.06, 0.07, 0.9)
+        border.width:       _b
+        radius:             _b
+    }
+
     MouseArea {
         id:             pipMouseArea
         anchors.fill:   parent

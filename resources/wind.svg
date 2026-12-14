@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">
+  <!-- Wind: three gust lines, two ending in curls -->
+  <g fill="none" stroke="#ffffff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M3 8.5 H13 A3 3 0 1 0 10 5.5"/>
+    <path d="M3 12.5 H18 A3 3 0 1 1 15 15.5"/>
+    <path d="M3 16.5 H9"/>
+  </g>
+</svg>

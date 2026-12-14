@@ -13,6 +13,7 @@ import QtQuick.Controls 1.2
 import QGroundControl                   1.0
 import QGroundControl.Controls          1.0
 import QGroundControl.ScreenTools       1.0
+import QGroundControl.Palette           1.0
 import QGroundControl.SettingsManager   1.0
 
 /// Map scale control
@@ -32,7 +33,11 @@ Item {
     property var    _scaleLengthsMeters:    [5, 10, 25, 50, 100, 150, 250, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000, 1000000, 2000000]
     property var    _scaleLengthsFeet:      [10, 25, 50, 100, 250, 500, 1000, 2000, 3000, 4000, 5280, 5280*2, 5280*5, 5280*10, 5280*25, 5280*50, 5280*100, 5280*250, 5280*500, 5280*1000]
     property bool   _zoomButtonsVisible:    zoomButtonsVisible && !ScreenTools.isMobile
-    property var    _color:                 mapControl.isSatelliteMap ? "white" : "black"
+    property bool   darkPanel:              false   ///< true: drawn on a dark panel (fly view), so always white
+
+    QGCMapPalette { id: scalePal; lightColors: mapControl.isSatelliteMap }
+
+    property var    _color:                 darkPanel || mapControl.isSatelliteMap ? "white" : "black"
 
     function formatDistanceMeters(meters) {
         var dist = Math.round(meters)
@@ -148,6 +153,8 @@ Item {
         id:                 scaleText
         map:                mapControl
         font.family:        ScreenTools.demiboldFontFamily
+        color:              darkPanel ? "white" : scalePal.text
+        style:              darkPanel ? Text.Normal : Text.Outline
         anchors.left:       parent.left
         anchors.right:      rightEnd.right
         horizontalAlignment:Text.AlignRight

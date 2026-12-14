@@ -177,6 +177,8 @@ Item {
         anchors.left:           parent.left
         anchors.bottom:         parent.bottom
         anchors.margins:        _toolsMargin
+        // Beside the tool strip (not under it), so the strip keeps its full height
+        anchors.leftMargin:     widgetLayer.toolStripRightEdge > 0 ? widgetLayer.toolStripRightEdge + _toolsMargin : _toolsMargin
         item1IsFullSettingsKey: "MainFlyWindowIsMap"
         item1:                  mapControl
         item2:                  QGroundControl.videoManager.hasVideo ? videoControl : null

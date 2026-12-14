@@ -336,6 +336,9 @@ Item {
         property real rightEdgeBottomInset: visible ? bottomEdgeRightInset + width/18 - ScreenTools.defaultFontPixelHeight*2 : 0
     }
 
+    // Right edge of the tool strip, for the small corner view placed beside it (FlyView)
+    readonly property real toolStripRightEdge: toolStrip.visible ? toolStrip.x + toolStrip.width : 0
+
     FlyViewToolStrip {
         id:                     toolStrip
         anchors.leftMargin:     _toolsMargin + parentToolInsets.leftEdgeCenterInset
@@ -343,7 +346,8 @@ Item {
         anchors.left:           parent.left
         anchors.top:            parent.top
         z:                      QGroundControl.zOrderWidgets
-        maxHeight:              parent.height - y - parentToolInsets.bottomEdgeLeftInset - _toolsMargin
+        // Full height: the small corner view sits beside the strip (FlyView), not under it
+        maxHeight:              parent.height - y - _toolsMargin
         visible:                !QGroundControl.videoManager.fullScreen
 
         onDisplayPreFlightChecklist: preFlightChecklistPopup.createObject(mainWindow).open()
@@ -407,14 +411,31 @@ Item {
 
     // Pre-arm / no-GPS warnings are in the toolbar's status block and its popup (MainStatusIndicator)
 
+    // Dark panel behind the map scale, like the other fly view panels
+    Rectangle {
+        anchors.fill:           mapScale
+        anchors.leftMargin:     -_scalePadX
+        anchors.rightMargin:    -_scalePadX
+        anchors.topMargin:      -_scalePadY
+        anchors.bottomMargin:   -_scalePadY
+        visible:                mapScale.visible
+        radius:                 ScreenTools.defaultFontPixelHeight / 2
+        color:                  Qt.rgba(0.05, 0.06, 0.07, 0.62)
+        z:                      mapScale.z
+    }
+    readonly property real _scalePadX: ScreenTools.defaultFontPixelWidth * 0.8
+    readonly property real _scalePadY: ScreenTools.defaultFontPixelHeight * 0.3
+
     MapScale {
         id:                 mapScale
         anchors.margins:    _toolsMargin
-        anchors.topMargin:  _toolsMargin + _rthBarInset
+        anchors.leftMargin: _toolsMargin + _scalePadX
+        anchors.topMargin:  _toolsMargin + _rthBarInset + _scalePadY
         anchors.left:       toolStrip.right
         anchors.top:        parent.top
         mapControl:         _mapControl
         buttonsOnLeft:      true
+        darkPanel:          true
         visible:            !ScreenTools.isTinyScreen && QGroundControl.corePlugin.options.flyView.showMapScale && mapControl.pipState.state === mapControl.pipState.fullState
 
         property real topEdgeCenterInset: visible ? y + height : 0

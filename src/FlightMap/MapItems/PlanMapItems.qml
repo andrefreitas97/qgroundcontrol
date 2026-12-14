@@ -42,6 +42,8 @@ Item {
         delegate: MissionItemMapVisual {
             map:        _map
             vehicle:    _vehicle
+            // The launch / home item: drawn by FlyViewMap as an orange "H" instead
+            opacity:    object.homePosition ? 0 : 1
             onClicked:  _guidedController.confirmAction(_guidedController.actionSetWaypoint, Math.max(object.sequenceNumber, 1))
         }
     }
