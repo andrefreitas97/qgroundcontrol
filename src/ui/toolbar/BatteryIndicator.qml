@@ -9,6 +9,7 @@
 
 import QtQuick          2.11
 import QtQuick.Layouts  1.11
+import Qt.labs.settings 1.0
 
 import QGroundControl                       1.0
 import QGroundControl.Controls              1.0
@@ -36,6 +37,31 @@ Item {
     property bool _paramsReady:     _activeVehicle ? _activeVehicle.parameterManager.parametersReady : false
     property Fact _motBatVoltMax:   _paramsReady && controller.parameterExists(-1, "MOT_BAT_VOLT_MAX") ? controller.getParameterFact(-1, "MOT_BAT_VOLT_MAX", false) : null
     property int  batteryCells:     _motBatVoltMax && _motBatVoltMax.rawValue > 0 ? Math.round(_motBatVoltMax.rawValue / 4.2) : 0
+
+    // While connecting (parameters not loaded yet) the cell count above is unknown: use the last one
+    // known instead, so the toolbar shows the voltage per cell from the start rather than the pack
+    // voltage. Only when it gives a believable cell voltage (2.8 - 4.45 V), so a drone with another
+    // pack shows its total voltage until its own parameters arrive.
+    Settings {
+        id:         batterySettings
+        category:   "BatteryIndicator"
+        property int lastCells: 0
+    }
+    onBatteryCellsChanged: {
+        if (batteryCells > 0) {
+            batterySettings.lastCells = batteryCells
+        }
+    }
+    function _rememberedCells(packVoltage) {
+        var cells = batterySettings.lastCells
+        if (cells > 0 && !isNaN(packVoltage)) {
+            var cellVoltage = packVoltage / cells
+            if (cellVoltage >= 2.8 && cellVoltage <= 4.45) {
+                return cells
+            }
+        }
+        return 0
+    }
 
     FactPanelController { id: controller }
 
@@ -87,8 +113,10 @@ Item {
             }
 
             function getCellVoltageText() {
-                // Prefer the real cell count from cell monitoring, fall back to the parameter-derived count
-                var cells = battery.cellCount.rawValue > 0 ? battery.cellCount.rawValue : batteryCells
+                // Prefer the real cell count from cell monitoring, then the parameter-derived count, then
+                // (while connecting) the last count known
+                var cells = battery.cellCount.rawValue > 0 ? battery.cellCount.rawValue
+                          : (batteryCells > 0 ? batteryCells : _rememberedCells(battery.voltage.rawValue))
                 if (cells > 0) {
                     return (battery.voltage.value/cells).toFixed(2).toString() + battery.voltage.units
                 }
