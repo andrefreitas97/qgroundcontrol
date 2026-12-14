@@ -11,6 +11,7 @@ Rectangle {
     property var    model:      []
     property var    current:    undefined
     property color  accent:     "#c2e76b"
+    property var    disabledValues: []      // segments shown dimmed and not selectable
     signal activated(var value)
 
     readonly property real _unit: ScreenTools.defaultFontPixelHeight
@@ -27,6 +28,8 @@ Rectangle {
             model: control.model
             delegate: Rectangle {
                 readonly property bool selected: control.current === modelData.value
+                readonly property bool segEnabled: control.disabledValues.indexOf(modelData.value) < 0
+                opacity: segEnabled ? 1 : 0.35
                 width:  (control.width - 4) / control.model.length
                 height: parent.height
                 radius: control.radius - 1
@@ -45,6 +48,7 @@ Rectangle {
                 MouseArea {
                     id: segMouse
                     anchors.fill: parent
+                    enabled: parent.segEnabled
                     onClicked: control.activated(modelData.value)
                 }
             }
