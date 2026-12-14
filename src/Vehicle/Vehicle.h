@@ -195,6 +195,10 @@ public:
     Q_PROPERTY(int                  gripperState                READ gripperState                                                   NOTIFY gripperStateChanged)   ///< GripperState
     Q_PROPERTY(int                  droneModel                  READ droneModel                                                     NOTIFY droneFamilyChanged)
     Q_PROPERTY(QString              droneModelName              READ droneModelName                                                 NOTIFY droneFamilyChanged)
+    // BRD_SERIAL_NUM (0 if not set) and its parts: unit number CCC and year BB (A..ABBCCC)
+    Q_PROPERTY(int                  droneSerial                 READ droneSerial                                                    NOTIFY droneFamilyChanged)
+    Q_PROPERTY(int                  droneUnit                   READ droneUnit                                                      NOTIFY droneFamilyChanged)
+    Q_PROPERTY(int                  droneYear                   READ droneYear                                                      NOTIFY droneFamilyChanged)
     Q_PROPERTY(bool                 soloFirmware                READ soloFirmware               WRITE setSoloFirmware               NOTIFY soloFirmwareChanged)
     Q_PROPERTY(bool                 genericFirmware             READ genericFirmware                                                CONSTANT)
     Q_PROPERTY(uint                 messagesReceived            READ messagesReceived                                               NOTIFY messagesReceivedChanged)
@@ -681,6 +685,9 @@ public:
     int             gripperState                () const { return _gripperState; }
     int             droneModel                  () const { return _droneModel; }
     QString         droneModelName              () const { return _droneModelName; }
+    int             droneSerial                 () const { return _droneSerial; }
+    int             droneUnit                   () const { return _droneSerial >= 100000 ? _droneSerial % 1000 : 0; }
+    int             droneYear                   () const { return _droneSerial >= 100000 ? (_droneSerial / 1000) % 100 : 0; }
     bool            genericFirmware             () const { return !px4Firmware() && !apmFirmware(); }
     uint            messagesReceived            () const{ return _messagesReceived; }
     uint            messagesSent                () const{ return _messagesSent; }
@@ -1251,7 +1258,9 @@ private:
     int             _gripperState = GripperStateUnknown;
     int             _droneModel = 0;        // model number from BRD_SERIAL_NUM, 0 = unknown
     QString         _droneModelName;
+    int             _droneSerial = 0;       // BRD_SERIAL_NUM, 0 = not set
     void            _updateDroneFamily      ();
+    void            _clearPayloadsForModel  ();
     bool            _flying = false;
     bool            _landing = false;
     bool            _vtolInFwdFlight = false;

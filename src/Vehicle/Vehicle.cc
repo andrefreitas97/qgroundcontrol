@@ -2627,9 +2627,11 @@ void Vehicle::_updateDroneFamily()
     QString family = QStringLiteral("unknown");
     QString modelName;
     int     model = 0;
+    int     serialNum = 0;
     const QString paramName = QStringLiteral("BRD_SERIAL_NUM");
     if (_parameterManager->parameterExists(FactSystem::defaultComponentId, paramName)) {
         const int serial = _parameterManager->getParameter(FactSystem::defaultComponentId, paramName)->rawValue().toInt();
+        serialNum = serial;
         if (serial >= 100000) {
             model = serial / 100000;
             for (const Model& m : models) {
@@ -2647,12 +2649,35 @@ void Vehicle::_updateDroneFamily()
     if (modelName.isEmpty()) {
         model = 0;
     }
-    if (family != _droneFamily || model != _droneModel || modelName != _droneModelName) {
+    if (family != _droneFamily || model != _droneModel || modelName != _droneModelName || serialNum != _droneSerial) {
         _droneFamily    = family;
         _droneModel     = model;
         _droneModelName = modelName;
+        _droneSerial    = serialNum;
         emit droneFamilyChanged();
+        _clearPayloadsForModel();
     }
+}
+
+// An Alfa carries no front payload: once the model is known, clear the front camera choices (kept by
+// QGC) and go back to the FPV stream. Done here, with the model detection, so it doesn't depend on
+// a toolbar widget being loaded (it used to be in MultiVehicleSelector.qml).
+void Vehicle::_clearPayloadsForModel()
+{
+    if (_droneFamily != QStringLiteral("alfaext") && _droneFamily != QStringLiteral("alfaint")) {
+        return;
+    }
+    // The choices are app-wide settings: only act for the vehicle being flown
+    if (_toolbox->multiVehicleManager()->activeVehicle() && _toolbox->multiVehicleManager()->activeVehicle() != this) {
+        return;
+    }
+    AppSettings*   appSettings   = _toolbox->settingsManager()->appSettings();
+    VideoSettings* videoSettings = _toolbox->settingsManager()->videoSettings();
+    appSettings->gimbalCameraA8()->setRawValue(false);
+    appSettings->gimbalCameraZT6()->setRawValue(false);
+    appSettings->gimbalCameraZIO()->setRawValue(false);
+    videoSettings->rtspUrl()->setRawValue(videoSettings->rtspUrlFPV()->rawValue());
+    qCDebug(VehicleLog) << "Alfa: front payload choices cleared, video back to FPV";
 }
 
 void Vehicle::_sendQGCTimeToVehicle()
