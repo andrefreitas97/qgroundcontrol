@@ -31,6 +31,7 @@ Rectangle {
     readonly property real  _horizontalMargin:      _defaultTextWidth / 2
     readonly property real  _verticalMargin:        _defaultTextHeight / 2
     readonly property real  _buttonWidth:           _defaultTextWidth * 18
+    property int            _currentPage:           0       // index of the open page in the list
 
     GeoTagController {
         id: geoController
@@ -52,48 +53,42 @@ Rectangle {
         flickableDirection: Flickable.VerticalFlick
         clip:               true
 
+        // Page list in the app's style: dark rows, the open page in lime (as in Application Settings)
         Column {
             id:         buttonColumn
-            width:      _maxButtonWidth
-            spacing:    _defaultTextHeight / 2
-
-            property real _maxButtonWidth: 0
-
-            Component.onCompleted: reflowWidths()
-
-            // I don't know why this does not work
-            Connections {
-                target:         QGroundControl.settingsManager.appSettings.appFontPointSize
-                onValueChanged: buttonColumn.reflowWidths()
-            }
-
-            function reflowWidths() {
-                buttonColumn._maxButtonWidth = 0
-                for (var i = 0; i < children.length; i++) {
-                    buttonColumn._maxButtonWidth = Math.max(buttonColumn._maxButtonWidth, children[i].width)
-                }
-                for (var j = 0; j < children.length; j++) {
-                    children[j].width = buttonColumn._maxButtonWidth
-                }
-            }
+            width:      _buttonWidth
+            spacing:    ScreenTools.defaultFontPixelHeight * 0.3
 
             Repeater {
                 id:     buttonRepeater
                 model:  QGroundControl.corePlugin ? QGroundControl.corePlugin.analyzePages : []
 
-                Component.onCompleted:  itemAt(0).checked = true
+                Rectangle {
+                    readonly property bool _current: _currentPage === index
 
-                SubMenuButton {
-                    id:                 subMenu
-                    imageResource:      modelData.icon
-                    setupIndicator:     false
-                    exclusiveGroup:     setupButtonGroup
-                    text:               modelData.title
+                    width:      buttonColumn.width
+                    height:     pageLabel.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.9
+                    radius:     ScreenTools.defaultFontPixelHeight * 0.35
+                    color:      _current ? "#c2e76b" : (pageMouse.pressed ? Qt.rgba(1, 1, 1, 0.14) : "#2a2c2f")
 
-                    onClicked: {
-                        panelLoader.source  = modelData.url
-                        panelLoader.title   = modelData.title
-                        checked             = true
+                    QGCLabel {
+                        id:                     pageLabel
+                        x:                      ScreenTools.defaultFontPixelWidth
+                        width:                  parent.width - x * 2
+                        anchors.verticalCenter: parent.verticalCenter
+                        text:                   modelData.title
+                        color:                  parent._current ? "#111111" : "white"
+                        font.bold:              true
+                        elide:                  Text.ElideRight
+                    }
+                    MouseArea {
+                        id:             pageMouse
+                        anchors.fill:   parent
+                        onClicked: {
+                            _currentPage        = index
+                            panelLoader.source  = modelData.url
+                            panelLoader.title   = modelData.title
+                        }
                     }
                 }
             }

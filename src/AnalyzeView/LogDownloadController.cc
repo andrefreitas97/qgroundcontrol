@@ -112,6 +112,9 @@ LogDownloadController::LogDownloadController(void)
     , _retries(0)
     , _apmOneBased(0)
 {
+    // QGCLogModel::get() returns QGCLogEntry*: QML can only call it once the pointer type is registered
+    // (until now it only got registered as a side effect of the old TableView reading the logEntry role)
+    qRegisterMetaType<QGCLogEntry*>("QGCLogEntry*");
     MultiVehicleManager *manager = qgcApp()->toolbox()->multiVehicleManager();
     connect(manager, &MultiVehicleManager::activeVehicleChanged, this, &LogDownloadController::_setActiveVehicle);
     connect(&_timer, &QTimer::timeout, this, &LogDownloadController::_processDownload);
@@ -306,6 +309,7 @@ void LogDownloadController::_updateDataRate(void)
                                                         QGCMapEngine::bigSizeToString(_downloadData->rate_avg));
 
         _downloadData->entry->setStatus(status);
+        _downloadData->entry->setProgress(_downloadData->written, _downloadData->rate_avg);
         _downloadData->elapsed.start();
     }
 }
@@ -364,6 +368,9 @@ LogDownloadController::_logData(UASInterface* uas, uint32_t ofs, uint16_t id, ui
             //-- Do we have it all?
             if(_logComplete()) {
                 _downloadData->entry->setStatus(tr("Downloaded"));
+                _downloadData->entry->setProgress(_downloadData->entry->size(), 0);
+                _lastSavedFile = _downloadData->file.fileName();
+                emit lastSavedFileChanged();
                 //-- Check for more
                 _receivedAllData();
             } else if (_chunkComplete()) {

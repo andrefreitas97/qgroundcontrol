@@ -72,6 +72,9 @@ class QGCLogEntry : public QObject {
     Q_PROPERTY(bool         received    READ received                       NOTIFY receivedChanged)
     Q_PROPERTY(bool         selected    READ selected   WRITE setSelected   NOTIFY selectedChanged)
     Q_PROPERTY(QString      status      READ status                         NOTIFY statusChanged)
+    // While downloading: bytes written so far and the average rate (bytes/s), for the progress bar
+    Q_PROPERTY(uint         downloaded  READ downloaded                     NOTIFY progressChanged)
+    Q_PROPERTY(double       rate        READ rate                           NOTIFY progressChanged)
 
 public:
     QGCLogEntry(uint logId, const QDateTime& dateTime = QDateTime(), uint logSize = 0, bool received = false);
@@ -83,6 +86,8 @@ public:
     bool        received    () const { return _received; }
     bool        selected    () const { return _selected; }
     QString     status      () const { return _status; }
+    uint        downloaded  () const { return _downloaded; }
+    double      rate        () const { return _rate; }
 
     void        setId       (uint id_)          { _logID = id_; }
     void        setSize     (uint size_)        { _logSize = size_;     emit sizeChanged(); }
@@ -90,6 +95,7 @@ public:
     void        setReceived (bool rec_)         { _received = rec_;     emit receivedChanged(); }
     void        setSelected (bool sel_)         { _selected = sel_;     emit selectedChanged(); }
     void        setStatus   (QString stat_)     { _status = stat_;      emit statusChanged(); }
+    void        setProgress (uint bytes, double rate) { _downloaded = bytes; _rate = rate; emit progressChanged(); }
 
 signals:
     void        idChanged       ();
@@ -98,6 +104,7 @@ signals:
     void        receivedChanged ();
     void        selectedChanged ();
     void        statusChanged   ();
+    void        progressChanged ();
 
 private:
     uint        _logID;
@@ -106,6 +113,8 @@ private:
     bool        _received;
     bool        _selected;
     QString     _status;
+    uint        _downloaded = 0;
+    double      _rate = 0;
 };
 
 //-----------------------------------------------------------------------------
@@ -119,10 +128,13 @@ public:
     Q_PROPERTY(QGCLogModel* model           READ model              NOTIFY modelChanged)
     Q_PROPERTY(bool         requestingList  READ requestingList     NOTIFY requestingListChanged)
     Q_PROPERTY(bool         downloadingLogs READ downloadingLogs    NOTIFY downloadingLogsChanged)
+    /// Full path of the last log file saved, "" until one is
+    Q_PROPERTY(QString      lastSavedFile   READ lastSavedFile      NOTIFY lastSavedFileChanged)
 
     QGCLogModel*    model                   () { return &_logEntriesModel; }
     bool            requestingList          () const{ return _requestingLogEntries; }
     bool            downloadingLogs         () const{ return _downloadingLogs; }
+    QString         lastSavedFile           () const{ return _lastSavedFile; }
 
     Q_INVOKABLE void refresh                ();
     Q_INVOKABLE void download               (QString path = QString());
@@ -136,6 +148,7 @@ signals:
     void downloadingLogsChanged ();
     void modelChanged           ();
     void selectionChanged       ();
+    void lastSavedFileChanged   ();
 
 private slots:
     void _setActiveVehicle  (Vehicle* vehicle);
@@ -171,6 +184,7 @@ private:
     int                 _retries;
     int                 _apmOneBased;
     QString             _downloadPath;
+    QString             _lastSavedFile;
 };
 
 #endif

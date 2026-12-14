@@ -50,7 +50,8 @@ Item {
         anchors.rightMargin:    _margins
         anchors.right:          floatIcon.visible ? floatIcon.left : parent.right
         spacing:                _margins
-        visible:                !ScreenTools.isShortScreen && headerLoader.sourceComponent === null
+        // Hidden when the page has neither a title nor a description (pages with their own section headers)
+        visible:                !ScreenTools.isShortScreen && headerLoader.sourceComponent === null && (pageNameLabel.text !== "" || pageDescriptionLabel.text !== "")
         QGCLabel {
             id:                 pageNameLabel
             font.pointSize:     ScreenTools.largeFontPointSize
