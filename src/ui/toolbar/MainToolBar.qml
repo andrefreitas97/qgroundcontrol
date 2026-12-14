@@ -51,13 +51,13 @@ Rectangle {
 
     QGCPalette { id: qgcPal }
 
-    /// Bottom brand line: 2 px of Pantone 309 C (#003b4a), on every page
+    /// Bottom brand line: 2 px of a lighter Pantone 309 C teal (#0f6275; #003b4a hardly showed on the toolbar), on every page
     Rectangle {
         anchors.left:   parent.left
         anchors.right:  parent.right
         anchors.bottom: parent.bottom
         height:         2
-        color:          "#003b4a"
+        color:          "#0f6275"
         z:              1
     }
 

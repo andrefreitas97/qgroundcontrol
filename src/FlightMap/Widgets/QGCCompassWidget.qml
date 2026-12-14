@@ -95,7 +95,7 @@ Item {
     readonly property bool _showCompassNextWP: _flyViewSettings.compassShowNextWP.value && !usedByMultipleVehicleList
     readonly property bool _showCompassCOG:    _flyViewSettings.compassShowCOG.value    && !usedByMultipleVehicleList
     readonly property bool _showCompassWind:   _flyViewSettings.compassShowWind.value   && !usedByMultipleVehicleList
-    readonly property bool _lockNoseUpCompass:        QGroundControl.settingsManager.flyViewSettings.lockNoseUpCompass.value
+    readonly property bool _lockNoseUpCompass:        true      // always nose-up (setting removed)
 
     QGCPalette { id: qgcPal; colorGroupEnabled: enabled }
 

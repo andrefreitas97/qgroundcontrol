@@ -78,7 +78,7 @@ T.HorizontalFactValueGrid {
                             width:                  1
                             height:                 cellColumn.height * 0.85
                             anchors.verticalCenter: parent.verticalCenter
-                            color:                  Qt.rgba(1, 1, 1, 0.15)
+                            color:                  Qt.rgba(0.247, 0.561, 0.624, 0.55)     // teal divider, as in the tool strip
                         }
 
                         Column {
@@ -118,7 +118,7 @@ T.HorizontalFactValueGrid {
                                             sourceSize.height:  height
                                             fillMode:           Image.PreserveAspectFit
                                             mipmap:             true
-                                            color:              cell._hasRangeColor ? instrumentValueData.currentColor : Qt.rgba(1, 1, 1, 0.6)
+                                            color:              cell._hasRangeColor ? instrumentValueData.currentColor : "#7fb6c1"
                                             visible:            cell._iconVisible
                                             source: {
                                                 if (instrumentValueData.rangeType === InstrumentValueData.IconSelectRange) {
@@ -131,7 +131,7 @@ T.HorizontalFactValueGrid {
                                             id:                 labelText
                                             visible:            !cell._iconVisible
                                             text:               instrumentValueData.text.toUpperCase()
-                                            color:              cell._hasRangeColor ? instrumentValueData.currentColor : Qt.rgba(1, 1, 1, 0.6)
+                                            color:              cell._hasRangeColor ? instrumentValueData.currentColor : "#7fb6c1"
                                             font.pointSize:     ScreenTools.smallFontPointSize
                                             font.bold:          true
                                             font.letterSpacing: 0.8

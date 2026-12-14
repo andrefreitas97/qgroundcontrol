@@ -187,6 +187,24 @@ Rectangle {
     // (ZT6 image mode / palette / gain / temperature: in the SiYi camera menu on the camera rail)
 
 
+    // Teal header strip behind the VIDEO title (same as the dialogs' title bar), square bottom corners
+    Rectangle {
+        id:             headerStrip
+        anchors.left:   parent.left
+        anchors.right:  parent.right
+        anchors.top:    parent.top
+        height:         _margins * 1.5 + headerLabel.height
+        radius:         videoStreamSourceSelector.radius
+        color:          "#003b4a"
+        Rectangle {
+            anchors.left:   parent.left
+            anchors.right:  parent.right
+            anchors.bottom: parent.bottom
+            height:         parent.radius
+            color:          parent.color
+        }
+    }
+
     ColumnLayout {
         id:                         mainLayout
         anchors.margins:            _margins
@@ -200,7 +218,7 @@ Rectangle {
         QGCLabel {
             id:                     headerLabel
             text:                   qsTr("VIDEO")
-            color:                  Qt.rgba(1, 1, 1, 0.6)
+            color:                  "white"
             font.pointSize:         ScreenTools.smallFontPointSize
             font.bold:              true
             font.letterSpacing:     1.5

@@ -25,6 +25,10 @@ ToolStripAction {
     property bool   _gripper:   _vehiclebravo && QGroundControl.settingsManager.appSettings.payloadgripper.value === true
     property bool   _eelSdr:    (_vehiclebravo || _vehiclepetrel) && QGroundControl.settingsManager.appSettings.payloadEelSdr.value === true
     property var    _eelPanel:  _widgetLayer ? _widgetLayer._eelTagPanel : null
+    // For the tool strip's teal "open" state
+    property bool   open:       _gripper ? (!!_guidedController.confirmDialog && _guidedController.confirmDialog.visible
+                                            && _guidedController.confirmDialog.action === _guidedController.actionGripper)
+                                         : (!!_eelPanel && _eelPanel._expanded)
 
     text:       "Payloads"
     iconSource: "/res/payload.svg"

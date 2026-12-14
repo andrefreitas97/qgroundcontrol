@@ -31,6 +31,26 @@ Rectangle {
     signal displayPreFlightChecklist
 
     readonly property color _accent:        "#c2e76b"   // selection colour, as in the Application Settings (QGCPalette buttonHighlight)
+    readonly property color _openColor:     "#0a4f5f"   // teal: the button whose panel is open (confirm bar, action list, payload)
+
+    // A button is "open" while what it opened is showing: its slide-to-confirm bar, the action list,
+    // or (actions with an `open` property, e.g. Payloads) whatever that property says.
+    function _isOpen(action) {
+        if (!action) {
+            return false
+        }
+        if (action.open !== undefined) {
+            return !!action.open
+        }
+        var g = globals.guidedControllerFlyView
+        if (!g || action.actionID === undefined) {
+            return false
+        }
+        if (action.actionID === g.actionActionList) {
+            return !!g.actionList && g.actionList.visible
+        }
+        return !!g.confirmDialog && g.confirmDialog.visible && g.confirmDialog.action === action.actionID
+    }
     readonly property real  _pad:           ScreenTools.defaultFontPixelWidth * 0.25
     readonly property real  _labelPad:      ScreenTools.defaultFontPixelWidth * 0.15
     // Just wide enough for the widest label on this screen's font (labelSizer). Not held to QGC's
@@ -104,7 +124,7 @@ Rectangle {
                             anchors.centerIn:   parent
                             width:              _buttonWidth * 0.55
                             height:             1
-                            color:              Qt.rgba(1, 1, 1, 0.15)
+                            color:              Qt.rgba(0.247, 0.561, 0.624, 0.55)     // teal divider
                         }
                     }
 
@@ -112,6 +132,7 @@ Rectangle {
                         id: button
 
                         readonly property bool _active: !!modelData.active    // the drone is doing this
+                        readonly property bool _open:   !_active && _root._isOpen(modelData)
 
                         width:  _buttonWidth
                         height: _buttonHeight
@@ -122,6 +143,7 @@ Rectangle {
                             radius:             ScreenTools.defaultFontPixelHeight * 0.4
                             color:              button._active ? _accent
                                               : mouse.pressed && modelData.enabled ? Qt.rgba(1, 1, 1, 0.18)
+                                              : button._open ? _openColor
                                               : "transparent"
                         }
 

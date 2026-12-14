@@ -62,7 +62,9 @@ ColumnLayout {
     readonly property bool  _showNextWP:    _flyViewSettings.compassShowNextWP.value
     readonly property bool  _showCOG:       _flyViewSettings.compassShowCOG.value
     readonly property bool  _showWind:      _flyViewSettings.compassShowWind.value
-    readonly property bool  _northUp:       !_flyViewSettings.lockNoseUpCompass.value
+    // Always nose-up (heading at the top); the "Lock Compass Nose-Up" setting was removed, so a stored
+    // "off" from an older version is ignored
+    readonly property bool  _northUp:       false
 
     // Ring rotation: heading-up turns the card so the heading is at the top
     readonly property real  _cardRotation:  _northUp ? 0 : -_heading
@@ -75,6 +77,7 @@ ColumnLayout {
     readonly property color _north:         "#ff6b5e"
     readonly property color _surface:       Qt.rgba(0.05, 0.06, 0.07, 0.62)
     readonly property color _dim:           Qt.rgba(1, 1, 1, 0.6)
+    readonly property color _labelTeal:     "#7fb6c1"     // readout labels (HOME, WIND), as on the telemetry bar
 
     // A point on a circle of radius rad around the centre, at "angle" degrees clockwise from the top
     function _px(angle, rad) { return _R + rad * Math.sin(angle * Math.PI / 180) }
@@ -135,8 +138,8 @@ ColumnLayout {
                             width:  parent.width
                             height: parent.height / 2
                             gradient: Gradient {
-                                GradientStop { position: 0.75; color: "#2d5d93" }
-                                GradientStop { position: 1.0;  color: "#6f9fcf" }
+                                GradientStop { position: 0.75; color: "#0d5263" }     // teal sky (Pantone 309 C family)
+                                GradientStop { position: 1.0;  color: "#3f8f9f" }
                             }
                         }
                         Rectangle {     // earth
@@ -144,8 +147,8 @@ ColumnLayout {
                             width:  parent.width
                             height: parent.height / 2
                             gradient: Gradient {
-                                GradientStop { position: 0.0;  color: "#7a5a3c" }
-                                GradientStop { position: 0.25; color: "#4a3420" }
+                                GradientStop { position: 0.0;  color: "#3b3430" }     // dark ground
+                                GradientStop { position: 0.25; color: "#26211e" }
                             }
                         }
                         Rectangle {     // horizon line
@@ -485,7 +488,7 @@ ColumnLayout {
                     QGCLabel {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text:               qsTr("HOME")
-                        color:              _dim
+                        color:              _labelTeal
                         font.pointSize:     _stripSmall
                         font.bold:          true
                         font.letterSpacing: 1
@@ -519,7 +522,7 @@ ColumnLayout {
                     QGCLabel {
                         anchors.horizontalCenter: parent.horizontalCenter
                         text:               qsTr("WIND")
-                        color:              _dim
+                        color:              _labelTeal
                         font.pointSize:     _stripSmall
                         font.bold:          true
                         font.letterSpacing: 1
