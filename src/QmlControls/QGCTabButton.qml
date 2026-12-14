@@ -47,9 +47,11 @@ T.TabButton {
         color: checked ? qgcPal.buttonHighlightText : qgcPal.buttonText
     }
 
+    // SENTINELA style: segmented look, the selected tab in lime and the others on the bar's background
     background: Rectangle {
         implicitHeight: 40
-        color: checked ? qgcPal.buttonHighlight : qgcPal.button
+        radius:         ScreenTools.defaultFontPixelHeight * 0.35
+        color: checked ? qgcPal.buttonHighlight : "transparent"
         /*color: Color.blend(control.checked ? control.palette.window : control.palette.dark,
                                              control.palette.mid, control.down ? 0.5 : 0.0)*/
     }

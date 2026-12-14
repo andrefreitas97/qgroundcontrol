@@ -26,7 +26,7 @@ ColumnLayout {
     property bool   showMission:          true
     property bool   showAllItems:         true
 
-    QGCLabel { text: qsTr("Center map on:") }
+    QGCLabel { text: qsTr("Center map on"); color: "#7fb6c1"; font.bold: true; font.letterSpacing: 1; font.capitalization: Font.AllUppercase; font.pointSize: ScreenTools.smallFontPointSize }
 
     QGCButton {
         text:               qsTr("Mission")

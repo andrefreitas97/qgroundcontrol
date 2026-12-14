@@ -48,7 +48,11 @@ Item {
         }
     }
 
+    property var    _missionLineCasing
+
     Component.onCompleted: {
+        _missionLineCasing = missionLineCasingComponent.createObject(map)
+        map.addMapItem(_missionLineCasing)
         _missionLineViewComponent = missionLineViewComponent.createObject(map)
         if (_missionLineViewComponent.status === Component.Error)
             console.log(_missionLineViewComponent.errorString())
@@ -56,15 +60,28 @@ Item {
     }
 
     Component.onDestruction: {
+        _missionLineCasing.destroy()
         _missionLineViewComponent.destroy()
+    }
+
+    Component {
+        id: missionLineCasingComponent
+
+        MapPolyline {
+            line.width: 7
+            line.color: Qt.rgba(0, 0, 0, 0.45)
+            z:          QGroundControl.zOrderWaypointLines - 0.1
+            path:       _missionController.waypointPath
+        }
     }
 
     Component {
         id: missionLineViewComponent
 
+        // White mission line on a dark edge (SENTINELA style, as in the Plan view)
         MapPolyline {
             line.width: 3
-            line.color: "#be781c"                           // Hack, can't get palette to work in here
+            line.color: "white"
             z:          QGroundControl.zOrderWaypointLines
             path:       _missionController.waypointPath
         }

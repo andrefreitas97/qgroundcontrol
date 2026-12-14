@@ -31,8 +31,11 @@ MapQuickItem {
         MissionItemIndexLabel {
             id:                 _label
             checked:            _isCurrentItem
-            label:              missionItem.abbreviation
-            index:              missionItem.abbreviation.charAt(0) > 'A' && missionItem.abbreviation.charAt(0) < 'z' ? -1 : missionItem.sequenceNumber
+            small:              false     // all waypoints full size, numbers readable; the selected one is lime with a halo
+            // Home / launch: the orange "H" of the fly view, instead of "L" / "Launch"
+            homeMarker:         missionItem.homePosition
+            label:              missionItem.homePosition ? qsTr("H") : missionItem.abbreviation
+            index:              missionItem.homePosition ? -1 : (missionItem.abbreviation.charAt(0) > 'A' && missionItem.abbreviation.charAt(0) < 'z' ? -1 : missionItem.sequenceNumber)
             gimbalYaw:          missionItem.missionGimbalYaw
             vehicleYaw:         missionItem.missionVehicleYaw
             showGimbalYaw:      !isNaN(missionItem.missionGimbalYaw)

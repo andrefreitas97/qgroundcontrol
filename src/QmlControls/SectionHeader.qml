@@ -44,9 +44,15 @@ FocusScope {
                 visible:    showSpacer
             }
 
+            // SENTINELA style: light teal small caps title on a teal rule (as the fly view labels)
             QGCLabel {
                 id:                 label
                 Layout.fillWidth:   true
+                color:              "#7fb6c1"
+                font.bold:          true
+                font.letterSpacing: 1
+                font.capitalization: Font.AllUppercase
+                font.pointSize:     ScreenTools.smallFontPointSize
 
                 QGCColoredImage {
                     id:                     image
@@ -63,7 +69,7 @@ FocusScope {
             Rectangle {
                 Layout.fillWidth:   true
                 height:             1
-                color:              qgcPal.text
+                color:              Qt.rgba(0.247, 0.561, 0.624, 0.55)
             }
         }
     }

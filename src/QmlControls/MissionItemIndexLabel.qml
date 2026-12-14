@@ -18,7 +18,10 @@ Canvas {
     property bool   small:                  !checked
     property bool   child:                  false
     property bool   highlightSelected:      false
-    property var    color:                  checked ? "green" : (child ? qgcPal.mapIndicatorChild : qgcPal.mapIndicator)
+    property bool   homeMarker:             false   ///< true: home / launch, drawn as the orange "H" of the fly view
+    // SENTINELA style: dark disc with a white ring and number; selected in lime (dark number); home orange
+    property var    color:                  homeMarker ? "#ff9f43" : (checked ? "#c2e76b" : (child ? "#3a3d42" : "#15171a"))
+    readonly property color _numberColor:   homeMarker || checked ? "#111111" : "white"
     property real   anchorPointX:           _height / 2
     property real   anchorPointY:           _height / 2
     property bool   specifiesCoordinate:    true
@@ -83,7 +86,7 @@ Canvas {
         color:                  "white"
         opacity:                0.5
         radius:                 _labelRadius
-        visible:                _label.length !== 0 && !small
+        visible:                _label.length !== 0 && checked     // name beside the selected marker only (markers may be full size when not selected)
     }
 
     QGCLabel {
@@ -110,12 +113,16 @@ Canvas {
         height:                         width
         color:                          root.color
         radius:                         _indicatorRadius
+        border.color:                   homeMarker || checked ? "#111111" : "white"
+        border.width:                   Math.max(1, Math.round(_indicatorRadius * 0.16))
 
         QGCLabel {
             anchors.fill:           parent
+            anchors.margins:        parent.border.width
             horizontalAlignment:    Text.AlignHCenter
             verticalAlignment:      Text.AlignVCenter
-            color:                  "white"
+            color:                  root._numberColor
+            font.bold:              true
             font.pointSize:         ScreenTools.defaultFontPointSize
             fontSizeMode:           Text.Fit
             text:                   _index
@@ -128,7 +135,7 @@ Canvas {
         height:         width
         radius:         width * 0.5
         color:          Qt.rgba(0,0,0,0)
-        border.color:   Qt.rgba(1,1,1,0.5)
+        border.color:   Qt.rgba(0.76, 0.906, 0.42, 0.5)     // lime halo round the selected marker
         border.width:   1
         visible:        checked && highlightSelected
         anchors.centerIn: indicator

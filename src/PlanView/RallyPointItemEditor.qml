@@ -11,8 +11,10 @@ import QGroundControl.Palette       1.0
 Rectangle {
     id:     root
     height: _currentItem ? valuesRect.y + valuesRect.height + (_margin * 2) : titleBar.y - titleBar.height + _margin
-    color:  _currentItem ? qgcPal.missionItemEditor : qgcPal.windowShade
+    // SENTINELA style: dark card; teal header when selected (as the mission item editors)
+    color:  "#2a2c2f"
     radius: _radius
+    opacity: _currentItem ? 1.0 : 0.85
 
     signal clicked()
 
@@ -20,13 +22,30 @@ Rectangle {
     property var controller ///< RallyPointController
 
     property bool   _currentItem:       rallyPoint ? rallyPoint === controller.currentRallyPoint : false
-    property color  _outerTextColor:    qgcPal.text // _currentItem ? "black" : qgcPal.text
+    property color  _outerTextColor:    "white"
 
     readonly property real  _margin:            ScreenTools.defaultFontPixelWidth / 2
-    readonly property real  _radius:            ScreenTools.defaultFontPixelWidth / 2
+    readonly property real  _radius:            ScreenTools.defaultFontPixelHeight * 0.35
     readonly property real  _titleHeight:       ScreenTools.defaultFontPixelHeight * 2
 
     QGCPalette { id: qgcPal; colorGroupEnabled: true }
+
+    Rectangle {
+        anchors.left:   parent.left
+        anchors.right:  parent.right
+        anchors.top:    parent.top
+        height:         _titleHeight + _margin * 2
+        radius:         _radius
+        color:          _currentItem ? "#003b4a" : "#232527"
+        Rectangle {     // square bottom corners when the values open below
+            anchors.left:   parent.left
+            anchors.right:  parent.right
+            anchors.bottom: parent.bottom
+            height:         parent.radius
+            color:          parent.color
+            visible:        _currentItem
+        }
+    }
 
     Item {
         id:                 titleBar
@@ -41,7 +60,8 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             anchors.left:           parent.left
             label:                  "R"
-            checked:                true
+            checked:                _currentItem        // lime when selected, like the map marker
+            small:                  false
         }
 
         QGCLabel {
@@ -50,6 +70,7 @@ Rectangle {
             anchors.verticalCenter: parent.verticalCenter
             text:                   qsTr("Rally Point")
             color:                  _outerTextColor
+            font.bold:              true
         }
 
         QGCColoredImage {
@@ -85,6 +106,7 @@ Rectangle {
         anchors.left:       parent.left
         anchors.right:      parent.right
         anchors.top:        titleBar.bottom
+        anchors.topMargin:  _margin * 2
         height:             valuesGrid.height + (_margin * 2)
         color:              qgcPal.windowShadeDark
         visible:            _currentItem

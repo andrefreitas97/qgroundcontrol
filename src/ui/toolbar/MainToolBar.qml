@@ -102,6 +102,8 @@ Rectangle {
         Loader {
             id:                 indicatorLoader
             anchors.left:       parent.left
+            // Room the indicators have on screen: the Plan view's fill it and keep Upload at the right end
+            property real availableWidth: toolsFlickable.width
             anchors.top:        parent.top
             anchors.bottom:     parent.bottom
             source:             currentToolbar === flyViewToolbar ?

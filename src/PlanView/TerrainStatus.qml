@@ -17,9 +17,8 @@ import QGroundControl.Palette       1.0
 
 Rectangle {
     id:         root
-    radius:     ScreenTools.defaultFontPixelWidth * 0.5
-    color:      qgcPal.window
-    opacity:    0.80
+    radius:     ScreenTools.defaultFontPixelHeight / 2
+    color:      Qt.rgba(0.05, 0.06, 0.07, 0.8)     // fly view panel colour (a little more solid behind the chart)
     clip:       true
 
     property var missionController

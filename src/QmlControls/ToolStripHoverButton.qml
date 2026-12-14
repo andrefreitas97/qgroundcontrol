@@ -126,9 +126,10 @@ Button {
 
     background: Rectangle {
         id:             buttonBkRect
+        // Lime when checked / pressed, a light wash on hover, otherwise the strip shows through (SENTINELA style)
         color:          (control.checked || control.pressed) ?
                             qgcPal.buttonHighlight :
-                            (control.hovered ? qgcPal.toolStripHoverColor : qgcPal.window)
+                            (control.hovered ? Qt.rgba(1, 1, 1, 0.12) : "transparent")
         anchors.fill:   parent
     }
 }

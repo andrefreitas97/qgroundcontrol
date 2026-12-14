@@ -117,26 +117,32 @@ Item {
             property point arrowBase2: Qt.point(0, 0)
 
             onPaint: {
+                // SENTINELA style: dark fly view panel colour (a little more solid, it holds text and
+                // buttons over the map), rounded corners, and the arrow pointing at the strip button
                 var panelX = _arrowPointWidth
                 var panelY = 0
                 var panelWidth = parent.width - _arrowPointWidth
                 var panelHeight = parent.height
-
+                var r = Math.min(ScreenTools.defaultFontPixelHeight / 2, panelWidth / 2, panelHeight / 2)
                 var context = getContext("2d")
                 context.reset()
                 context.beginPath()
-
-                context.moveTo(panelX, panelY)                              // top left
-                context.lineTo(panelX + panelWidth, panelY)                 // top right
-                context.lineTo(panelX + panelWidth, panelX + panelHeight)   // bottom right
-                context.lineTo(panelX, panelY + panelHeight)                // bottom left
+                context.moveTo(panelX + r, panelY)
+                context.lineTo(panelX + panelWidth - r, panelY)
+                context.arcTo(panelX + panelWidth, panelY, panelX + panelWidth, panelY + r, r)                               // top right
+                context.lineTo(panelX + panelWidth, panelY + panelHeight - r)
+                context.arcTo(panelX + panelWidth, panelY + panelHeight, panelX + panelWidth - r, panelY + panelHeight, r)   // bottom right
+                context.lineTo(panelX + r, panelY + panelHeight)
+                context.arcTo(panelX, panelY + panelHeight, panelX, panelY + panelHeight - r, r)                             // bottom left
+                context.lineTo(panelX, Math.min(arrowBase2.y, panelY + panelHeight - r))
                 context.lineTo(arrowBase2.x, arrowBase2.y)
                 context.lineTo(arrowPoint.x, arrowPoint.y)
                 context.lineTo(arrowBase1.x, arrowBase1.y)
-                context.lineTo(panelX, panelY)                              // top left
-
+                context.lineTo(panelX, Math.max(arrowBase1.y, panelY + r))
+                context.lineTo(panelX, panelY + r)
+                context.arcTo(panelX, panelY, panelX + r, panelY, r)                                                         // top left
                 context.closePath()
-                context.fillStyle = qgcPal.windowShade
+                context.fillStyle = "rgba(13, 15, 18, 0.92)"
                 context.fill()
             }
         } // Canvas - arrowCanvas

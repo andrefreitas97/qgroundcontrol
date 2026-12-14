@@ -17,10 +17,10 @@ import QGroundControl.Controls      1.0
 
 Rectangle {
     id:         _root
-    color:      Qt.rgba(qgcPal.window.r, qgcPal.window.g, qgcPal.window.b, 0.5)
+    color:      Qt.rgba(0.05, 0.06, 0.07, 0.62)     // fly view panel colour (as FlyViewToolStrip)
     width:      _idealWidth < repeater.contentWidth ? repeater.contentWidth : _idealWidth
     height:     Math.min(maxHeight, toolStripColumn.height + (flickable.anchors.margins * 2))
-    radius:     ScreenTools.defaultFontPixelWidth / 2
+    radius:     ScreenTools.defaultFontPixelHeight / 2
 
     property alias  model:              repeater.model
     property real   maxHeight           ///< Maximum height for control, determines whether text is hidden to make control shorter
@@ -30,8 +30,7 @@ Rectangle {
     property var _dropPanel: dropPanel
 
     function simulateClick(buttonIndex) {
-        buttonIndex = buttonIndex + 1 // skip over title label
-        var button = toolStripColumn.children[buttonIndex]
+        var button = repeater.itemAt(buttonIndex).button
         if (button.checkable) {
             button.checked = !button.checked
         }
@@ -76,25 +75,45 @@ Rectangle {
             Repeater {
                 id: repeater
 
-                ToolStripHoverButton {
-                    id:                 buttonTemplate
+                // A teal divider above the button when its action has `groupStart: true` (as in FlyViewToolStrip)
+                Column {
                     anchors.left:       toolStripColumn.left
                     anchors.right:      toolStripColumn.right
-                    height:             width
-                    radius:             ScreenTools.defaultFontPixelWidth / 2
-                    fontPointSize:      _root.fontSize
-                    toolStripAction:    modelData
-                    dropPanel:          _dropPanel
-                    onDropped:          _root.dropped(index)
+                    visible:            modelData.visible
 
-                    onCheckedChanged: {
-                        // We deal with exclusive check state manually since usinug autoExclusive caused all sorts of crazt problems
-                        if (checked) {
-                            for (var i=0; i<repeater.count; i++) {
-                                if (i != index) {
-                                    var button = repeater.itemAt(i)
-                                    if (button.checked) {
-                                        button.checked = false
+                    property alias button: buttonTemplate
+
+                    Item {
+                        width:      parent.width
+                        height:     ScreenTools.defaultFontPixelHeight * 0.6
+                        visible:    !!modelData.groupStart && index > 0
+                        Rectangle {
+                            anchors.centerIn:   parent
+                            width:              parent.width * 0.55
+                            height:             1
+                            color:              Qt.rgba(0.247, 0.561, 0.624, 0.55)
+                        }
+                    }
+
+                    ToolStripHoverButton {
+                        id:                 buttonTemplate
+                        width:              parent.width
+                        height:             width
+                        radius:             ScreenTools.defaultFontPixelHeight * 0.4
+                        fontPointSize:      _root.fontSize
+                        toolStripAction:    modelData
+                        dropPanel:          _dropPanel
+                        onDropped:          _root.dropped(index)
+
+                        onCheckedChanged: {
+                            // We deal with exclusive check state manually since usinug autoExclusive caused all sorts of crazt problems
+                            if (checked) {
+                                for (var i=0; i<repeater.count; i++) {
+                                    if (i != index) {
+                                        var button = repeater.itemAt(i).button
+                                        if (button.checked) {
+                                            button.checked = false
+                                        }
                                     }
                                 }
                             }

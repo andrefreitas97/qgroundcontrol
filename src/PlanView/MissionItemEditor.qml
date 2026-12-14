@@ -17,9 +17,10 @@ import QGroundControl.Palette       1.0
 Rectangle {
     id:             _root
     height:         editorLoader.visible ? (editorLoader.y + editorLoader.height + _innerMargin) : (topRowLayout.y + topRowLayout.height + _margin)
-    color:          _currentItem ? qgcPal.missionItemEditor : qgcPal.windowShade
+    // SENTINELA style: dark card; the selected item gets a teal header (see headerStrip)
+    color:          "#2a2c2f"
     radius:         _radius
-    opacity:        _currentItem ? 1.0 : 0.7
+    opacity:        _currentItem ? 1.0 : 0.85
     border.width:   _readyForSave ? 0 : 2
     border.color:   qgcPal.warningText
 
@@ -35,7 +36,7 @@ Rectangle {
     property var    _masterController:          masterController
     property var    _missionController:         _masterController.missionController
     property bool   _currentItem:               missionItem.isCurrentItem
-    property color  _outerTextColor:            _currentItem ? qgcPal.primaryButtonText : qgcPal.text
+    property color  _outerTextColor:            "white"
     property bool   _noMissionItemsAdded:       ListView.view.model.count === 1
     property real   _sectionSpacer:             ScreenTools.defaultFontPixelWidth / 2  // spacing between section headings
     property bool   _singleComplexItem:         _missionController.complexMissionItemNames.length === 1
@@ -44,7 +45,7 @@ Rectangle {
     readonly property real  _editFieldWidth:    Math.min(width - _innerMargin * 2, ScreenTools.defaultFontPixelWidth * 12)
     readonly property real  _margin:            ScreenTools.defaultFontPixelWidth / 2
     readonly property real  _innerMargin:       2
-    readonly property real  _radius:            ScreenTools.defaultFontPixelWidth / 2
+    readonly property real  _radius:            ScreenTools.defaultFontPixelHeight * 0.35
     readonly property real  _hamburgerSize:     commandPicker.height * 0.75
     readonly property real  _trashSize:         commandPicker.height * 0.75
     readonly property bool  _waypointsOnlyMode: QGroundControl.corePlugin.options.missionWaypointsOnly
@@ -76,12 +77,50 @@ Rectangle {
         }
     }
 
+    // Header strip behind the top row: teal (Pantone 309 C) on the selected item, darker grey otherwise
+    Rectangle {
+        id:             headerStrip
+        anchors.left:   parent.left
+        anchors.right:  parent.right
+        anchors.top:    parent.top
+        height:         topRowLayout.height + _margin * 2
+        radius:         _radius
+        color:          _currentItem ? "#003b4a" : "#232527"
+        Rectangle {     // square bottom corners when the editor opens below
+            anchors.left:   parent.left
+            anchors.right:  parent.right
+            anchors.bottom: parent.bottom
+            height:         parent.radius
+            color:          parent.color
+            visible:        editorLoader.visible
+        }
+    }
+
     Row {
         id:                 topRowLayout
         anchors.margins:    _margin
         anchors.left:       parent.left
         anchors.top:        parent.top
         spacing:            _margin
+
+        // Sequence number, styled like the waypoint marker on the map (lime when selected)
+        Rectangle {
+            anchors.verticalCenter: parent.verticalCenter
+            width:                  _hamburgerSize * 1.15
+            height:                 width
+            radius:                 width / 2
+            visible:                missionItem.sequenceNumber > 0
+            color:                  _currentItem ? "#c2e76b" : "#15171a"
+            border.color:           _currentItem ? "#111111" : "white"
+            border.width:           Math.max(1, Math.round(width * 0.09))
+            QGCLabel {
+                anchors.centerIn:   parent
+                text:               missionItem.sequenceNumber
+                color:              _currentItem ? "#111111" : "white"
+                font.bold:          true
+                font.pointSize:     ScreenTools.smallFontPointSize
+            }
+        }
 
         Rectangle {
             id:                     notReadyForSaveIndicator
@@ -276,6 +315,7 @@ Rectangle {
     Loader {
         id:                 editorLoader
         anchors.margins:    _innerMargin
+        anchors.topMargin:  _margin + _innerMargin     // below the header strip
         anchors.left:       parent.left
         anchors.top:        topRowLayout.bottom
         source:             missionItem.editorQml

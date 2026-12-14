@@ -33,6 +33,8 @@ Item {
     readonly property int   _decimalPlaces:             8
     readonly property real  _margin:                    ScreenTools.defaultFontPixelHeight * 0.5
     readonly property real  _toolsMargin:               ScreenTools.defaultFontPixelWidth * 0.75
+    readonly property real  _scalePadX:                 ScreenTools.defaultFontPixelWidth * 0.8     // map scale panel padding
+    readonly property real  _scalePadY:                 ScreenTools.defaultFontPixelHeight * 0.3
     readonly property real  _radius:                    ScreenTools.defaultFontPixelWidth  * 0.5
     readonly property real  _rightPanelWidth:           Math.min(parent.width / 3, ScreenTools.defaultFontPixelWidth * 30)
     readonly property var   _defaultVehicleCoordinate:  QtPositioning.coordinate(37.803784, -122.462276)
@@ -394,7 +396,12 @@ Item {
                 }
             }
 
-            // Add lines between waypoints
+            // Add lines between waypoints: dark edge, then the white line on it
+            MissionLineView {
+                casing:             true
+                model:              _missionController.simpleFlightPathSegments
+                opacity:            _editingLayer == _layerMission ? 1 : editorMap._nonInteractiveOpacity
+            }
             MissionLineView {
                 showSpecialVisual:  _missionController.isROIBeginCurrentItem
                 model:              _missionController.simpleFlightPathSegments
@@ -409,6 +416,7 @@ Item {
                     fromCoord:      object ? object.coordinate1 : undefined
                     toCoord:        object ? object.coordinate2 : undefined
                     arrowPosition:  3
+                    arrowColor:     "#15171a"       // dark, on the white mission line
                     z:              QGroundControl.zOrderWaypointLines + 1
                 }
             }
@@ -501,7 +509,6 @@ Item {
             anchors.top:        parent.top
             z:                  QGroundControl.zOrderWidgets
             maxHeight:          parent.height - toolStrip.y
-            title:              qsTr("Plan")
 
             readonly property int flyButtonIndex:       0
             readonly property int fileButtonIndex:      1
@@ -533,6 +540,7 @@ Item {
                         dropPanelComponent:     syncDropPanel
                     },
                     ToolStripAction {
+                        property bool groupStart: true      // divider above (flight items)
                         text:       qsTr("Takeoff")
                         iconSource: "/res/takeoff.svg"
                         enabled:    _missionController.isInsertTakeoffValid
@@ -590,6 +598,7 @@ Item {
                         }
                     },
                     ToolStripAction {
+                        property bool groupStart: true      // divider above
                         text:               qsTr("Center")
                         iconSource:         "/qmlimages/MapCenter.svg"
                         enabled:            true
@@ -641,6 +650,12 @@ Item {
                     id:         layerTabBar
                     width:      parent.width
                     visible:    QGroundControl.corePlugin.options.enablePlanViewSelector
+                    padding:    ScreenTools.defaultFontPixelHeight * 0.15
+                    spacing:    ScreenTools.defaultFontPixelHeight * 0.15
+                    background: Rectangle {     // fly view panel colour
+                        color:  Qt.rgba(0.05, 0.06, 0.07, 0.62)
+                        radius: ScreenTools.defaultFontPixelHeight / 2
+                    }
                     Component.onCompleted: currentIndex = 0
                     QGCTabButton {
                         text:       qsTr("Mission")
@@ -764,10 +779,26 @@ Item {
             }
         }
 
+        // Dark panel behind the map scale, like the fly view panels
+        Rectangle {
+            anchors.fill:           mapScale
+            anchors.leftMargin:     -_scalePadX
+            anchors.rightMargin:    -_scalePadX
+            anchors.topMargin:      -_scalePadY
+            anchors.bottomMargin:   -_scalePadY
+            visible:                mapScale.visible
+            radius:                 ScreenTools.defaultFontPixelHeight / 2
+            color:                  Qt.rgba(0.05, 0.06, 0.07, 0.62)
+            z:                      mapScale.z
+        }
+
         MapScale {
             id:                     mapScale
             anchors.margins:        _toolsMargin
+            anchors.leftMargin:     _toolsMargin + _scalePadX
+            anchors.bottomMargin:   _toolsMargin + _scalePadY
             anchors.bottom:         terrainStatus.visible ? terrainStatus.top : parent.bottom
+            darkPanel:              true
             anchors.left:           toolStrip.y + toolStrip.height + _toolsMargin > mapScale.y ? toolStrip.right: parent.left
             mapControl:             editorMap
             buttonsOnLeft:          true
@@ -823,7 +854,7 @@ Item {
         ColumnLayout {
             spacing:    ScreenTools.defaultFontPixelWidth * 0.5
 
-            QGCLabel { text: qsTr("Create complex pattern:") }
+            QGCLabel { text: qsTr("Create complex pattern"); color: "#7fb6c1"; font.bold: true; font.letterSpacing: 1; font.capitalization: Font.AllUppercase; font.pointSize: ScreenTools.smallFontPointSize }
 
             Repeater {
                 model: _missionController.complexMissionItemNames
@@ -891,8 +922,11 @@ Item {
                     Rectangle {
                         id:     button
                         width:  ScreenTools.defaultFontPixelHeight * 7
-                        height: planCreatorNameLabel.y + planCreatorNameLabel.height
-                        color:  button.pressed || button.highlighted ? qgcPal.buttonHighlight : qgcPal.button
+                        height: planCreatorNameLabel.y + planCreatorNameLabel.height + ScreenTools.defaultFontPixelHeight * 0.2
+                        radius: ScreenTools.defaultFontPixelHeight * 0.35
+                        clip:   true
+                        // Dark tile, lime when pressed / hovered (SENTINELA style)
+                        color:  button.pressed || button.highlighted ? qgcPal.buttonHighlight : "#2a2c2f"
 
                         property bool highlighted: mouseArea.containsMouse
                         property bool pressed:     mouseArea.pressed

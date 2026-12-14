@@ -11,7 +11,19 @@ import QGroundControl.Palette           1.0
 
 // Toolbar for Plan View
 Item {
-    width: missionStats.width + _margins
+    // Fills the toolbar space next to the logo (MainToolBar sets availableWidth on the Loader), with the
+    // stats on the left and Upload on the right. When it's tight the Selected Waypoint group, then the
+    // Battery group, are left out so Upload always fits.
+    width: Math.max(missionStats.width + _uploadSpace + _margins, _availableWidth)
+
+    readonly property real _availableWidth: parent && parent.availableWidth !== undefined ? parent.availableWidth : 0
+    readonly property real _uploadSpace:    uploadButton.visible ? uploadButton.width + _margins * 3 : _margins
+    readonly property real _groupGap:       _margins * 1.5
+    readonly property real _fullStatsWidth: selectedGroup.implicitWidth + totalGroup.implicitWidth + _groupGap * 2
+                                            + (_batteryInfoAvailable ? batteryGroup.implicitWidth : 0)
+    readonly property bool _dropSelected:   _availableWidth > 0 && _fullStatsWidth + _uploadSpace + _margins > _availableWidth
+    readonly property bool _dropBattery:    _availableWidth > 0 && _dropSelected
+                                            && totalGroup.implicitWidth + batteryGroup.implicitWidth + _groupGap + _uploadSpace + _margins > _availableWidth
 
     property var    _planMasterController:      globals.planMasterControllerPlanView
     property var    _currentMissionItem:        globals.currentPlanMissionItem          ///< Mission item to display status for
@@ -125,10 +137,12 @@ Item {
         anchors.bottom:         parent.bottom
         anchors.leftMargin:     _margins
         anchors.left:           parent.left
-        columnSpacing:          0
-        columns:                4
+        columnSpacing:          _groupGap
+        columns:                3
 
         GridLayout {
+            id:                     selectedGroup
+            visible:                !_dropSelected
             columns:                8
             rowSpacing:             _rowSpacing
             columnSpacing:          _labelToValueSpacing
@@ -138,51 +152,61 @@ Item {
                 text:               qsTr("Selected Waypoint")
                 Layout.columnSpan:  8
                 font.pointSize:     ScreenTools.smallFontPointSize
+                color:              "#7fb6c1"     // light teal section title, as in the fly view
+                font.bold:          true
+                font.letterSpacing: 1
+                font.capitalization: Font.AllUppercase
             }
 
-            QGCLabel { text: qsTr("Alt diff:"); font.pointSize: _dataFontSize; }
+            QGCLabel { text: qsTr("Alt diff:"); font.pointSize: _dataFontSize; color: "#9aa0a6" }
             QGCLabel {
                 text:                   _altDifferenceText
                 font.pointSize:         _dataFontSize
+                font.bold:              true
                 Layout.minimumWidth:    _mediumValueWidth
             }
 
             Item { width: 1; height: 1 }
 
-            QGCLabel { text: qsTr("Azimuth:"); font.pointSize: _dataFontSize; }
+            QGCLabel { text: qsTr("Azimuth:"); font.pointSize: _dataFontSize; color: "#9aa0a6" }
             QGCLabel {
                 text:                   _azimuthText
                 font.pointSize:         _dataFontSize
+                font.bold:              true
                 Layout.minimumWidth:    _smallValueWidth
             }
 
             Item { width: 1; height: 1 }
 
-            QGCLabel { text: qsTr("Dist prev WP:"); font.pointSize: _dataFontSize; }
+            QGCLabel { text: qsTr("Dist prev WP:"); font.pointSize: _dataFontSize; color: "#9aa0a6" }
             QGCLabel {
                 text:                   _distanceText
                 font.pointSize:         _dataFontSize
+                font.bold:              true
                 Layout.minimumWidth:    _largeValueWidth
             }
 
-            QGCLabel { text: qsTr("Gradient:"); font.pointSize: _dataFontSize; }
+            QGCLabel { text: qsTr("Gradient:"); font.pointSize: _dataFontSize; color: "#9aa0a6" }
             QGCLabel {
                 text:                   _gradientText
                 font.pointSize:         _dataFontSize
+                font.bold:              true
                 Layout.minimumWidth:    _mediumValueWidth
             }
 
             Item { width: 1; height: 1 }
 
-            QGCLabel { text: qsTr("Heading:"); font.pointSize: _dataFontSize; }
+            QGCLabel { text: qsTr("Heading:"); font.pointSize: _dataFontSize; color: "#9aa0a6" }
             QGCLabel {
                 text:                   _headingText
                 font.pointSize:         _dataFontSize
+                font.bold:              true
                 Layout.minimumWidth:    _smallValueWidth
             }
         }
 
         GridLayout {
+            id:                     totalGroup
             columns:                5
             rowSpacing:             _rowSpacing
             columnSpacing:          _labelToValueSpacing
@@ -192,72 +216,89 @@ Item {
                 text:               qsTr("Total Mission")
                 Layout.columnSpan:  5
                 font.pointSize:     ScreenTools.smallFontPointSize
+                color:              "#7fb6c1"     // light teal section title, as in the fly view
+                font.bold:          true
+                font.letterSpacing: 1
+                font.capitalization: Font.AllUppercase
             }
 
-            QGCLabel { text: qsTr("Distance:"); font.pointSize: _dataFontSize; }
+            QGCLabel { text: qsTr("Distance:"); font.pointSize: _dataFontSize; color: "#9aa0a6" }
             QGCLabel {
                 text:                   _missionDistanceText
                 font.pointSize:         _dataFontSize
+                font.bold:              true
                 Layout.minimumWidth:    _largeValueWidth
             }
 
             Item { width: 1; height: 1 }
 
-            QGCLabel { text: qsTr("Max telem dist:"); font.pointSize: _dataFontSize; }
+            QGCLabel { text: qsTr("Max telem dist:"); font.pointSize: _dataFontSize; color: "#9aa0a6" }
             QGCLabel {
                 text:                   _missionMaxTelemetryText
                 font.pointSize:         _dataFontSize
+                font.bold:              true
                 Layout.minimumWidth:    _largeValueWidth
             }
 
-            QGCLabel { text: qsTr("Time:"); font.pointSize: _dataFontSize; }
+            QGCLabel { text: qsTr("Time:"); font.pointSize: _dataFontSize; color: "#9aa0a6" }
             QGCLabel {
                 text:                   getMissionTime()
                 font.pointSize:         _dataFontSize
+                font.bold:              true
                 Layout.minimumWidth:    _largeValueWidth
             }
         }
 
         GridLayout {
+            id:                     batteryGroup
             columns:                3
             rowSpacing:             _rowSpacing
             columnSpacing:          _labelToValueSpacing
             Layout.alignment:       Qt.AlignVCenter | Qt.AlignHCenter
-            visible:                _batteryInfoAvailable
+            visible:                _batteryInfoAvailable && !_dropBattery
 
             QGCLabel {
                 text:               qsTr("Battery")
                 Layout.columnSpan:  3
                 font.pointSize:     ScreenTools.smallFontPointSize
+                color:              "#7fb6c1"     // light teal section title, as in the fly view
+                font.bold:          true
+                font.letterSpacing: 1
+                font.capitalization: Font.AllUppercase
             }
 
-            QGCLabel { text: qsTr("Batteries required:"); font.pointSize: _dataFontSize; }
+            QGCLabel { text: qsTr("Batteries required:"); font.pointSize: _dataFontSize; color: "#9aa0a6" }
             QGCLabel {
                 text:                   _batteriesRequiredText
                 font.pointSize:         _dataFontSize
+                font.bold:              true
                 Layout.minimumWidth:    _mediumValueWidth
             }
 
             Item { width: 1; height: 1 }
         }
+    }
 
-        QGCButton {
-            id:          uploadButton
-            text:        _controllerDirty ? qsTr("Upload Required") : qsTr("Upload")
-            enabled:     !_controllerSyncInProgress
-            visible:     !_controllerOffline && !_controllerSyncInProgress && !uploadCompleteText.visible
-            primary:     _controllerDirty
-            onClicked:   _planMasterController.upload()
+    // Upload: pinned to the right end of the toolbar, so it never scrolls off the screen
+    QGCButton {
+        id:          uploadButton
+        anchors.right:          parent.right
+        anchors.rightMargin:    _margins
+        anchors.verticalCenter: parent.verticalCenter
+        text:        _controllerDirty ? qsTr("Upload Required") : qsTr("Upload")
+        enabled:     !_controllerSyncInProgress
+        visible:     !_controllerOffline && !_controllerSyncInProgress && !uploadCompleteText.visible
+        primary:     _controllerDirty
+        onClicked:   _planMasterController.upload()
 
-            PropertyAnimation on opacity {
-                easing.type:    Easing.OutQuart
-                from:           0.5
-                to:             1
-                loops:          Animation.Infinite
-                running:        _controllerDirty && !_controllerSyncInProgress
-                alwaysRunToEnd: true
-                duration:       2000
-            }
+        PropertyAnimation on opacity {
+            easing.type:    Easing.OutQuart
+            from:           0.5
+            to:             1
+            loops:          Animation.Infinite
+            running:        _controllerDirty && !_controllerSyncInProgress
+            alwaysRunToEnd: true
+            duration:       2000
         }
     }
 

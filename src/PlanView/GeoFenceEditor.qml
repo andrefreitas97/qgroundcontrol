@@ -19,7 +19,7 @@ QGCFlickable {
 
     readonly property real  _editFieldWidth:    Math.min(width - _margin * 2, ScreenTools.defaultFontPixelWidth * 15)
     readonly property real  _margin:            ScreenTools.defaultFontPixelWidth / 2
-    readonly property real  _radius:            ScreenTools.defaultFontPixelWidth / 2
+    readonly property real  _radius:            ScreenTools.defaultFontPixelHeight * 0.35
 
     Rectangle {
         id:     geoFenceEditorRect
@@ -27,10 +27,29 @@ QGCFlickable {
         anchors.right:  parent.right
         height: geoFenceItems.y + geoFenceItems.height + (_margin * 2)
         radius: _radius
-        color:  qgcPal.missionItemEditor
+        color:  "#2a2c2f"       // dark card, as the mission item editors
+
+        // Teal header strip behind the title, as on the selected mission item (SENTINELA style)
+        Rectangle {
+            anchors.left:   parent.left
+            anchors.right:  parent.right
+            anchors.top:    parent.top
+            height:         geoFenceLabel.height + _margin * 2
+            radius:         _radius
+            color:          "#003b4a"
+            Rectangle {     // square bottom corners
+                anchors.left:   parent.left
+                anchors.right:  parent.right
+                anchors.bottom: parent.bottom
+                height:         parent.radius
+                color:          parent.color
+            }
+        }
 
         QGCLabel {
             id:                 geoFenceLabel
+            color:              "white"
+            font.bold:          true
             anchors.margins:    _margin
             anchors.left:       parent.left
             anchors.top:        parent.top
@@ -44,6 +63,7 @@ QGCFlickable {
             anchors.left:       parent.left
             anchors.right:      parent.right
             anchors.top:        geoFenceLabel.bottom
+            anchors.topMargin:  _margin * 2
             height:             fenceColumn.y + fenceColumn.height + (_margin * 2)
             color:              qgcPal.windowShadeDark
             radius:             _radius
