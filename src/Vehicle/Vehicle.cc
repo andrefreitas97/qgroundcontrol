@@ -2124,6 +2124,25 @@ QString Vehicle::formattedMessages()
     return messages;
 }
 
+static QVariantMap _uasMessageToMap(UASMessage* message)
+{
+    QVariantMap m;
+    m[QStringLiteral("text")]       = message->getText();
+    m[QStringLiteral("severity")]   = message->getSeverity();
+    m[QStringLiteral("compId")]     = message->getComponentID();
+    m[QStringLiteral("time")]       = message->getTimeText();
+    return m;
+}
+
+QVariantList Vehicle::messageList()
+{
+    QVariantList list;
+    for(UASMessage* message: _toolbox->uasMessageHandler()->messages()) {
+        list.append(_uasMessageToMap(message));
+    }
+    return list;
+}
+
 void Vehicle::clearMessages()
 {
     _toolbox->uasMessageHandler()->clearMessages();
@@ -2133,6 +2152,7 @@ void Vehicle::_handletextMessageReceived(UASMessage* message)
 {
     if (message) {
         emit newFormattedMessage(message->getFormatedText());
+        emit newMessage(_uasMessageToMap(message));
     }
 }
 

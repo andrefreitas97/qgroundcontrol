@@ -194,6 +194,7 @@ void UASMessageHandler::handleTextMessage(int, int compId, int severity, QString
         compString = QString(" COMP:%1").arg(compId);
     }
     message->_setFormatedText(QString("<font style=\"%1\">[%2%3]%4 %5</font><br/>").arg(style).arg(dateString).arg(compString).arg(severityText).arg(text));
+    message->_setTimeText(dateString.left(8));     // hh:mm:ss, for the message banner and list
 
     _mutex.unlock();
 
@@ -204,7 +205,8 @@ void UASMessageHandler::handleTextMessage(int, int compId, int severity, QString
     emit textMessageCountChanged(count);
 
     if (_showErrorsInToolbar && message->severityIsError()) {
-        _app->showCriticalVehicleMessage(message->getText());
+        // Severity and source go to the banner (level colour and name, "Flight controller", ...)
+        _app->showCriticalVehicleMessage(message->getText(), message->getSeverity(), message->getComponentID());
     }
 }
 

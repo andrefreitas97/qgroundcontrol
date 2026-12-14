@@ -45,6 +45,10 @@ public:
      */
     QString getFormatedText()   { return _formatedText; }
     /**
+     * @brief Time the message arrived, "hh:mm:ss"
+     */
+    QString getTimeText()       { return _timeText; }
+    /**
      * @return true: This message is a of a severity which is considered an error
      */
     bool severityIsError() const;
@@ -52,10 +56,12 @@ public:
 private:
     UASMessage(int componentid, int severity, QString text);
     void _setFormatedText(const QString formatedText) { _formatedText = formatedText; }
+    void _setTimeText(const QString timeText) { _timeText = timeText; }
     int _compId;
     int _severity;
     QString _text;
     QString _formatedText;
+    QString _timeText;
 };
 
 class UASMessageHandler : public QGCTool

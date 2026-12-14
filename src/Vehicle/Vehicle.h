@@ -359,6 +359,8 @@ public:
 
     // Called when the message drop-down is invoked to clear current count
     Q_INVOKABLE void resetAllMessages();
+    /// Messages as a list of { text, severity, compId, time } (oldest first), for the message list
+    Q_INVOKABLE QVariantList messageList();
     Q_INVOKABLE void resetErrorLevelMessages();
 
     Q_INVOKABLE void virtualTabletJoystickValue(double roll, double pitch, double yaw, double thrust);
@@ -1040,6 +1042,7 @@ signals:
     void messageCountChanged            ();
     void formattedMessagesChanged       ();
     void newFormattedMessage            (QString formattedMessage);
+    void newMessage                     (QVariantMap message);     ///< same message as newFormattedMessage, as a messageList() entry
     void longitudeChanged               ();
     void currentConfigChanged           ();
     void flowImageIndexChanged          ();

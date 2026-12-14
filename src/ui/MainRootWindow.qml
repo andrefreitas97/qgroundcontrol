@@ -544,103 +544,292 @@ ApplicationWindow {
     //-------------------------------------------------------------------------
     //-- Critical Vehicle Message Popup
 
-    function showCriticalVehicleMessage(message) {
-        indicatorPopup.close()
-        if (criticalVehicleMessagePopup.visible || QGroundControl.videoManager.fullScreen) {
-            // We received additional wanring message while an older warning message was still displayed.
-            // When the user close the older one drop the message indicator tool so they can see the rest of them.
-            criticalVehicleMessagePopup.dropMessageIndicatorOnClose = true
-        } else {
-            criticalVehicleMessagePopup.criticalVehicleMessage      = message
-            criticalVehicleMessagePopup.dropMessageIndicatorOnClose = false
-            criticalVehicleMessagePopup.open()
+    // Messages of severity Error and above from the vehicle (UASMessageHandler -> QGCApplication).
+    // A banner under the toolbar and the camera pill, in the app's style: red header for Emergency /
+    // Alert / Critical, orange for Error, with the level, the part of the drone that sent it and the
+    // time. Messages that arrive together are kept ("1 of 3", arrows), repeats are counted ("×3").
+    // Error-level messages fade after 10 s (they stay in the message list); Critical and above stay
+    // until closed. In full-screen video only Emergency / Alert / Critical are shown.
+    function showCriticalVehicleMessage(message, severity, compId, time) {
+        if (severity === undefined) severity = 3
+        if (compId === undefined)   compId = 1
+        if (time === undefined)     time = ""
+        if (QGroundControl.videoManager.fullScreen && severity > 2) {
+            return      // Error level: toolbar message list only, don't cover the full-screen video
         }
+        indicatorPopup.close()
+        vehicleMessageBanner.addMessage(message, severity, compId, time)
     }
 
     Popup {
-        id:                 criticalVehicleMessagePopup
-        y:                  ScreenTools.defaultFontPixelHeight
-        x:                  Math.round((mainWindow.width - width) * 0.5)
-        width:              mainWindow.width  * 0.55
-        height:             criticalVehicleMessageText.contentHeight + ScreenTools.defaultFontPixelHeight * 2
-        modal:              false
-        focus:              true
-        closePolicy:        Popup.CloseOnEscape
+        id:             vehicleMessageBanner
+        x:              Math.round((mainWindow.width - width) / 2)
+        // Below the camera pill (top centre of the fly view); at the top in full-screen video. y counts from
+        // the bottom of the toolbar (the window header).
+        y:              QGroundControl.videoManager.fullScreen ? ScreenTools.defaultFontPixelHeight * 0.5
+                                                               : ScreenTools.defaultFontPixelHeight * 3.6
+        width:          Math.min(mainWindow.width * 0.46, ScreenTools.defaultFontPixelWidth * 70)
+        padding:        0
+        modal:          false
+        focus:          false
+        closePolicy:    Popup.NoAutoClose
 
-        property alias  criticalVehicleMessage:        criticalVehicleMessageText.text
-        property bool   dropMessageIndicatorOnClose:   false
+        property var    _messages:  []      // { text, severity, compId, time, count }
+        property int    _index:     0
+        property var    _current:   _messages.length > 0 ? _messages[Math.min(_index, _messages.length - 1)] : null
+        property bool   _critical:  !!_current && _current.severity <= 2
+        property color  _color:     _critical ? "#ff6b5e" : "#ff9f43"
+        readonly property int _errorFadeMs: 10000
+
+        function addMessage(text, severity, compId, time) {
+            // New array and entry objects on every change, so the bindings on _messages / _current update
+            var list = _messages.slice()
+            for (var i = 0; i < list.length; i++) {
+                if (list[i].text === text && list[i].compId === compId) {
+                    list[i] = { text: text, compId: compId, time: time,
+                                severity: Math.min(list[i].severity, severity), count: list[i].count + 1 }
+                    _messages = list
+                    _index = i
+                    _restartFade()
+                    open()
+                    return
+                }
+            }
+            list.push({ text: text, severity: severity, compId: compId, time: time, count: 1 })
+            _messages = list
+            _index = list.length - 1        // show the newest
+            _restartFade()
+            open()
+        }
+
+        // Error-level messages fade on their own; anything Critical or above keeps the banner up
+        function _restartFade() {
+            fadeTimer.stop()
+            fadeProgress.stop()
+            var anyCritical = false
+            for (var i = 0; i < _messages.length; i++) {
+                if (_messages[i].severity <= 2) anyCritical = true
+            }
+            if (!anyCritical) {
+                fadeBar.width = width
+                fadeProgress.from = width
+                fadeProgress.start()
+                fadeTimer.start()
+            }
+        }
+
+        function dismiss() {
+            fadeTimer.stop()
+            fadeProgress.stop()
+            _messages = []
+            _index = 0
+            close()
+        }
+
+        function _levelName(severity) {
+            switch (severity) {
+            case 0:  return qsTr("EMERGENCY")
+            case 1:  return qsTr("ALERT")
+            case 2:  return qsTr("CRITICAL")
+            default: return qsTr("ERROR")
+            }
+        }
+
+        // MAVLink component ids of the parts on our drones
+        function _sourceName(compId) {
+            if (compId === 1)                       return qsTr("Flight controller")
+            if (compId === 154 || (compId >= 171 && compId <= 175)) return qsTr("Gimbal")
+            if (compId >= 100 && compId <= 105)     return qsTr("Camera")
+            if (compId === 68)                      return qsTr("Herelink")
+            if (compId === 191)                     return qsTr("Companion computer")
+            return qsTr("Component %1").arg(compId)
+        }
+
+        Timer {
+            id:             fadeTimer
+            interval:       vehicleMessageBanner._errorFadeMs
+            onTriggered:    vehicleMessageBanner.dismiss()
+        }
 
         background: Rectangle {
-            anchors.fill:   parent
-            color:          Qt.rgba(qgcPal.alertBackground.r, qgcPal.alertBackground.g, qgcPal.alertBackground.b, 0.75) // 0.5 for 50% opacity
             radius:         ScreenTools.defaultFontPixelHeight * 0.5
-            border.color:   qgcPal.alertBorder
-            border.width:   2
+            color:          Qt.rgba(0.05, 0.06, 0.07, 0.92)
+            border.color:   vehicleMessageBanner._color
+            border.width:   Math.max(1, Math.round(ScreenTools.defaultFontPixelHeight * 0.08))
+            clip:           true
 
+            // Time left before an Error-level banner fades
             Rectangle {
-                anchors.horizontalCenter:   parent.horizontalCenter
-                anchors.top:                parent.top
-                anchors.topMargin:          -(height / 2)
-                color:                      qgcPal.alertBackground
-                radius:                     ScreenTools.defaultFontPixelHeight * 0.25
-                border.color:               qgcPal.alertBorder
-                border.width:               1
-                width:                      vehicleWarningLabel.contentWidth + _margins
-                height:                     vehicleWarningLabel.contentHeight + _margins
-
-                property real _margins: ScreenTools.defaultFontPixelHeight * 0.25
-
-                QGCLabel {
-                    id:                 vehicleWarningLabel
-                    anchors.centerIn:   parent
-                    text:               qsTr("Vehicle Message")
-                    font.pointSize:     ScreenTools.smallFontPointSize
-                    color:              qgcPal.alertText
-                }
-            }
-
-            Rectangle {
-                id:                         additionalErrorsIndicator
-                anchors.horizontalCenter:   parent.horizontalCenter
-                anchors.bottom:             parent.bottom
-                anchors.bottomMargin:       -(height / 2)
-                color:                      qgcPal.alertBackground
-                radius:                     ScreenTools.defaultFontPixelHeight * 0.25
-                border.color:               qgcPal.alertBorder
-                border.width:               1
-                width:                      additionalErrorsLabel.contentWidth + _margins
-                height:                     additionalErrorsLabel.contentHeight + _margins
-                visible:                    criticalVehicleMessagePopup.dropMessageIndicatorOnClose
-
-                property real _margins: ScreenTools.defaultFontPixelHeight * 0.25
-
-                QGCLabel {
-                    id:                 additionalErrorsLabel
-                    anchors.centerIn:   parent
-                    text:               qsTr("Additional messages received")
-                    font.pointSize:     ScreenTools.smallFontPointSize
-                    color:              qgcPal.alertText
+                id:             fadeBar
+                anchors.left:   parent.left
+                anchors.bottom: parent.bottom
+                height:         Math.max(2, Math.round(ScreenTools.defaultFontPixelHeight * 0.15))
+                color:          vehicleMessageBanner._color
+                opacity:        0.8
+                visible:        fadeTimer.running
+                NumberAnimation on width {
+                    id:         fadeProgress
+                    running:    false
+                    to:         0
+                    duration:   vehicleMessageBanner._errorFadeMs
                 }
             }
         }
 
-        QGCLabel {
-            id:                 criticalVehicleMessageText
-            width:              criticalVehicleMessagePopup.width - ScreenTools.defaultFontPixelHeight
-            anchors.centerIn:   parent
-            wrapMode:           Text.WordWrap
-            color:              qgcPal.alertText
-            textFormat:         TextEdit.RichText
-        }
+        contentItem: Column {
+            readonly property real _pad: ScreenTools.defaultFontPixelWidth
 
-        MouseArea {
-            anchors.fill: parent
-            onClicked: {
-                criticalVehicleMessagePopup.close()
-                if (criticalVehicleMessagePopup.dropMessageIndicatorOnClose) {
-                    criticalVehicleMessagePopup.dropMessageIndicatorOnClose = false;
-                    QGroundControl.multiVehicleManager.activeVehicle.resetErrorLevelMessages();
-                    toolbar.dropMessageIndicatorTool();
+            // Header: level · source · time, then "1 of 3" with arrows, then close
+            Rectangle {
+                width:  parent.width
+                height: headerRow.height + ScreenTools.defaultFontPixelHeight * 0.35
+                radius: ScreenTools.defaultFontPixelHeight * 0.5
+                color:  vehicleMessageBanner._color
+                Rectangle {     // square bottom corners
+                    anchors.left:   parent.left
+                    anchors.right:  parent.right
+                    anchors.bottom: parent.bottom
+                    height:         parent.radius
+                    color:          parent.color
+                }
+
+                RowLayout {
+                    id:                     headerRow
+                    anchors.left:           parent.left
+                    anchors.right:          parent.right
+                    anchors.leftMargin:     ScreenTools.defaultFontPixelWidth
+                    anchors.rightMargin:    ScreenTools.defaultFontPixelWidth
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing:                ScreenTools.defaultFontPixelWidth * 0.8
+
+                    // Warning sign, drawn (the "⚠" character may be missing from the Android font)
+                    Canvas {
+                        id:         warnSign
+                        width:      Math.round(ScreenTools.defaultFontPixelHeight * 0.8)
+                        height:     Math.round(width * 0.9)
+                        property color markColor: vehicleMessageBanner._color
+                        onMarkColorChanged: requestPaint()
+                        onPaint: {
+                            var c = getContext("2d")
+                            c.reset()
+                            c.fillStyle = "#111111"
+                            c.beginPath()
+                            c.moveTo(width / 2, 0)
+                            c.lineTo(width, height)
+                            c.lineTo(0, height)
+                            c.closePath()
+                            c.fill()
+                            c.fillStyle = markColor
+                            c.fillRect(width * 0.44, height * 0.34, width * 0.12, height * 0.34)
+                            c.fillRect(width * 0.44, height * 0.75, width * 0.12, height * 0.12)
+                        }
+                    }
+                    QGCLabel {
+                        text:               vehicleMessageBanner._current ? vehicleMessageBanner._levelName(vehicleMessageBanner._current.severity) : ""
+                        color:              "#111111"
+                        font.bold:          true
+                        font.letterSpacing: 1
+                        font.pointSize:     ScreenTools.smallFontPointSize
+                    }
+                    QGCLabel {
+                        Layout.fillWidth:   true
+                        elide:              Text.ElideRight
+                        text:               vehicleMessageBanner._current ?
+                                                "· " + vehicleMessageBanner._sourceName(vehicleMessageBanner._current.compId)
+                                                + (vehicleMessageBanner._current.time !== "" ? " · " + vehicleMessageBanner._current.time : "") : ""
+                        color:              Qt.rgba(0.07, 0.07, 0.07, 0.75)
+                        font.pointSize:     ScreenTools.smallFontPointSize
+                    }
+                    QGCLabel {      // previous
+                        visible:            vehicleMessageBanner._messages.length > 1
+                        text:               "‹"
+                        color:              "#111111"
+                        opacity:            vehicleMessageBanner._index > 0 ? 1 : 0.35
+                        font.bold:          true
+                        font.pointSize:     ScreenTools.mediumFontPointSize
+                        MouseArea {
+                            anchors.fill:       parent
+                            anchors.margins:    -ScreenTools.defaultFontPixelWidth
+                            onClicked:          if (vehicleMessageBanner._index > 0) vehicleMessageBanner._index--
+                        }
+                    }
+                    QGCLabel {
+                        visible:            vehicleMessageBanner._messages.length > 1
+                        text:               qsTr("%1 of %2").arg(vehicleMessageBanner._index + 1).arg(vehicleMessageBanner._messages.length)
+                        color:              "#111111"
+                        font.bold:          true
+                        font.pointSize:     ScreenTools.smallFontPointSize
+                    }
+                    QGCLabel {      // next
+                        visible:            vehicleMessageBanner._messages.length > 1
+                        text:               "›"
+                        color:              "#111111"
+                        opacity:            vehicleMessageBanner._index < vehicleMessageBanner._messages.length - 1 ? 1 : 0.35
+                        font.bold:          true
+                        font.pointSize:     ScreenTools.mediumFontPointSize
+                        MouseArea {
+                            anchors.fill:       parent
+                            anchors.margins:    -ScreenTools.defaultFontPixelWidth
+                            onClicked:          if (vehicleMessageBanner._index < vehicleMessageBanner._messages.length - 1) vehicleMessageBanner._index++
+                        }
+                    }
+                    Canvas {        // close: a drawn cross (the "✕" character may be missing from the Android font)
+                        width:      Math.round(ScreenTools.defaultFontPixelHeight * 0.7)
+                        height:     width
+                        onPaint: {
+                            var c = getContext("2d")
+                            var lw = Math.max(2, width * 0.18)
+                            c.reset()
+                            c.strokeStyle = "#111111"
+                            c.lineWidth = lw
+                            c.lineCap = "round"
+                            c.beginPath()
+                            c.moveTo(lw, lw)
+                            c.lineTo(width - lw, height - lw)
+                            c.moveTo(width - lw, lw)
+                            c.lineTo(lw, height - lw)
+                            c.stroke()
+                        }
+                        MouseArea {
+                            anchors.fill:       parent
+                            anchors.margins:    -ScreenTools.defaultFontPixelWidth
+                            onClicked:          vehicleMessageBanner.dismiss()
+                        }
+                    }
+                }
+            }
+
+            // The message, with "×3" when it came more than once. Tap: open the message list.
+            Item {
+                width:  parent.width
+                height: messageText.height + ScreenTools.defaultFontPixelHeight * 0.8
+
+                QGCLabel {
+                    id:                     messageText
+                    anchors.left:           parent.left
+                    anchors.right:          parent.right
+                    anchors.leftMargin:     ScreenTools.defaultFontPixelWidth * 1.2
+                    anchors.rightMargin:    ScreenTools.defaultFontPixelWidth * 1.2
+                    anchors.verticalCenter: parent.verticalCenter
+                    wrapMode:               Text.WordWrap
+                    textFormat:             Text.StyledText
+                    color:                  "white"
+                    font.bold:              true
+                    font.pointSize:         ScreenTools.mediumFontPointSize
+                    text: {
+                        var m = vehicleMessageBanner._current
+                        if (!m) return ""
+                        return m.text + (m.count > 1 ? "&nbsp;&nbsp;<font color='#bfc3c7'>×" + m.count + "</font>" : "")
+                    }
+                }
+
+                MouseArea {
+                    anchors.fill:   parent
+                    enabled:        !QGroundControl.videoManager.fullScreen
+                    onClicked: {
+                        vehicleMessageBanner.dismiss()
+                        toolbar.dropMessageIndicatorTool()
+                    }
                 }
             }
         }

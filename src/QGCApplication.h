@@ -130,7 +130,8 @@ public slots:
     const QLocale getCurrentLanguage() { return _locale; }
 
     /// Show non-modal vehicle message to the user
-    void showCriticalVehicleMessage(const QString& message);
+    /// severity: MAV_SEVERITY_*, compId: the MAVLink component that sent it (shown as its name in the banner)
+    void showCriticalVehicleMessage(const QString& message, int severity = 3 /* MAV_SEVERITY_ERROR */, int compId = 1 /* MAV_COMP_ID_AUTOPILOT1 */);
 
     /// Show modal application message to the user
     void showAppMessage(const QString& message, const QString& title = QString());
