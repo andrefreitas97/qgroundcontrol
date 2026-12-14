@@ -58,43 +58,43 @@ Rectangle {
 
         ColumnLayout {
             id:         buttonColumn
-            spacing:    _verticalMargin
+            spacing:    ScreenTools.defaultFontPixelHeight * 0.3
 
             property real _maxButtonWidth: 0
 
             Repeater {
                 model:  QGroundControl.corePlugin.settingsPages
-                QGCButton {
-                    height:             _buttonHeight
-                    text:               modelData.title
-                    autoExclusive:      true
+                // Dark row, lime for the open page: the selection follows the page loaded on the right
+                // (so it is right also when opened from the Remote ID indicator)
+                Rectangle {
+                    id:                 pageButton
+                    readonly property bool checked: __rightPanel.source.toString() === modelData.url.toString()
+                    Layout.preferredHeight: pageButtonLabel.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.9   // same as the Analyze Tools list
                     Layout.fillWidth:   true
+                    Layout.minimumWidth: pageButtonLabel.implicitWidth + ScreenTools.defaultFontPixelWidth * 2
+                    radius:             ScreenTools.defaultFontPixelHeight * 0.35
+                    color:              checked ? "#c2e76b" : (pageButtonMouse.pressed ? Qt.rgba(1, 1, 1, 0.14) : "#2a2c2f")
+
+                    QGCLabel {
+                        id:                     pageButtonLabel
+                        x:                      ScreenTools.defaultFontPixelWidth
+                        anchors.verticalCenter: parent.verticalCenter
+                        text:                   modelData.title
+                        color:                  pageButton.checked ? "#111111" : "white"
+                        font.bold:              true
+                    }
                     visible:            (modelData.url == "qrc:/qml/ADSBSettings.qml" || modelData.url == "qrc:/qml/RTKSettings.qml") ? QGroundControl.corePlugin.showAdvancedUI :
                                         (modelData.url != "qrc:/qml/RemoteIDSettings.qml" ? true : QGroundControl.settingsManager.remoteIDSettings.enable.rawValue)
 
-                    onClicked: {
-                        if (mainWindow.preventViewSwitch()) {
-                            return
-                        }
-                        if (__rightPanel.source !== modelData.url) {
-                            __rightPanel.source = modelData.url
-                        }
-                        checked = true
-                    }
-
-                    Component.onCompleted: {
-                        if (globals.commingFromRIDIndicator) {
-                            _commingFromRIDSettings = true
-                        }
-                        if(_first) {
-                            _first = false
-                            checked = true
-                        }
-                        if (_commingFromRIDSettings) {
-                            checked = false
-                            _commingFromRIDSettings = false
-                            if (modelData.url == "qrc:/qml/RemoteIDSettings.qml") {
-                                checked = true
+                    MouseArea {
+                        id:             pageButtonMouse
+                        anchors.fill:   parent
+                        onClicked: {
+                            if (mainWindow.preventViewSwitch()) {
+                                return
+                            }
+                            if (__rightPanel.source !== modelData.url) {
+                                __rightPanel.source = modelData.url
                             }
                         }
                     }
