@@ -84,6 +84,8 @@
         <file alias="follow_orbit_cw.svg">resources/follow_orbit_cw.svg</file>
         <file alias="follow_closer.svg">resources/follow_closer.svg</file>
         <file alias="follow_farther.svg">resources/follow_farther.svg</file>
+        <file alias="follow_up.svg">resources/follow_up.svg</file>
+        <file alias="follow_down.svg">resources/follow_down.svg</file>
         <file>resources/icons/qgroundcontrol.ico</file>
     </qresource>
     <qresource prefix="/res/firmware">

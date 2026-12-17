@@ -377,7 +377,10 @@ Item {
         anchors.fill:   parent
         // Entering Follow with the SiYi camera settings open: start folded to the tab
         onLoaded:       if (siyiOverlay.settingsOpen) item.collapse()
-        active:         _activeVehicle ? (_activeVehicle.apmFirmware && _activeVehicle.flightMode === _activeVehicle.followFlightMode) : false
+        // Only once the parameters are in: the rail reads the FOLL_* parameters when it is created, and
+        // after an app restart with the drone already in Follow the mode arrives long before them
+        active:         _activeVehicle ? (_activeVehicle.apmFirmware && _activeVehicle.flightMode === _activeVehicle.followFlightMode
+                                          && _activeVehicle.parameterManager.parametersReady) : false
         visible:        !SiYi.hideWidgets && !QGroundControl.videoManager.fullScreen
         sourceComponent: Component {
             FlyViewFollowRail {
