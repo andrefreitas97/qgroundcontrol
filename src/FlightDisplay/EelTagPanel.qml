@@ -17,8 +17,9 @@ import QGroundControl.Palette       1.0
 
 // Eel tag detections from the Bravo SDR payload (Vehicle.eelTags, fed by the RF_* values the
 // payload's Raspberry Pi sends). Shown on a Bravo when "Eel Tag SDR" is the rear payload in
-// Payload settings. The header shows the number of tags and the noise level, and lights up
-// (green count, tag chip, green left edge) on each detection; tap it to open the list.
+// Payload settings. The header is a small badge (radio icon + number of tags) that lights up
+// (green count, tag chip, green left edge) on each detection; tap it to open the list, which
+// also shows the SDR noise level.
 // "Show on map" marks each tag on the map where its strongest ping was heard (FlyViewMap).
 // Same look as the telemetry bar and the camera rail.
 Rectangle {
@@ -41,7 +42,8 @@ Rectangle {
     property real   _now:           Date.now()
     property bool   _recent:        !!_tracker && _tracker.lastDetectionMs > 0 && _now - _tracker.lastDetectionMs < kRecentMs
 
-    property real   _pad:           ScreenTools.defaultFontPixelWidth * 1.2
+    // Collapsed it is only the header strip, so it uses less padding (smaller pill over the map)
+    property real   _pad:           ScreenTools.defaultFontPixelWidth * (_expanded ? 1.2 : 0.7)
     property real   _cw:            ScreenTools.defaultFontPixelWidth      // column unit
     // Compact on the Herelink: rows and controls in a slightly smaller font than the rest of the Fly view
     property real   _rowFont:       ScreenTools.defaultFontPointSize * 0.85
@@ -106,108 +108,112 @@ Rectangle {
         anchors.margins:    _pad
         spacing:            _pad * 0.75
 
-        // ---- Header: always shown; tap to open / close the list ----
+        // ---- Header (badge): always shown; tap to open / close the list ----
+        // Radio icon + tag count. The icon is orange while nothing comes from the SDR, green while a
+        // tag was just heard (with the "Tag N" chip), grey otherwise. The noise level is in the list.
         RowLayout {
             id:         header
-            spacing:    _cw * 1.2
+            spacing:    _cw * 0.7
 
-            Column {
-                Layout.alignment: Qt.AlignVCenter
-                QGCLabel {
-                    text:               qsTr("EEL TAGS")
-                    color:              _dim
-                    font.pointSize:     ScreenTools.smallFontPointSize
-                    font.bold:          true
-                    font.letterSpacing: 1.2
-                }
-                QGCLabel {
-                    text:           _tagCount
-                    color:          _recent ? _green : "white"
-                    font.pointSize: ScreenTools.largeFontPointSize
-                    font.bold:      true
-                }
-            }
-
-            // The tag just heard
-            Rectangle {
+            Canvas {
+                id:                     radioIcon
                 Layout.alignment:       Qt.AlignVCenter
-                visible:                _recent
-                implicitWidth:          chipLabel.implicitWidth + _cw * 1.6
-                implicitHeight:         chipLabel.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.3
-                radius:                 height / 2
-                color:                  Qt.rgba(_green.r, _green.g, _green.b, 0.2)
-                border.color:           _green
-                QGCLabel {
-                    id:                 chipLabel
-                    anchors.centerIn:   parent
-                    text:               _tracker ? qsTr("● Tag %1").arg(_tracker.lastTag) : ""
-                    color:              _green
-                    font.bold:          true
-                }
-            }
-
-            Rectangle {
-                Layout.alignment:       Qt.AlignVCenter
-                implicitWidth:          1
-                implicitHeight:         ScreenTools.defaultFontPixelHeight * 1.8
-                color:                  _divider
-            }
-
-            // Nothing received from the SDR for 5 s, or not yet (Pi off, cable, SDR stopped): say so,
-            // instead of an empty panel or a stale noise value that looks like "no tags heard". The SDR
-            // sends its noise level continuously, so while it runs this is the noise reading.
-            Column {
-                Layout.alignment:   Qt.AlignVCenter
-                visible:            !_sdrReceiving
-                QGCLabel {
-                    text:               qsTr("SDR")
-                    color:              _dim
-                    font.pointSize:     ScreenTools.smallFontPointSize
-                    font.bold:          true
-                    font.letterSpacing: 1.2
-                }
-                QGCLabel {
-                    text:           qsTr("No data")      // under the "SDR" caption
-                    color:          _warn
-                    font.pointSize: ScreenTools.mediumFontPointSize
-                    font.bold:      true
-                }
-            }
-
-            Column {
-                Layout.alignment: Qt.AlignVCenter
-                visible:          _sdrReceiving
-                QGCLabel {
-                    text:               qsTr("NOISE")
-                    color:              _dim
-                    font.pointSize:     ScreenTools.smallFontPointSize
-                    font.bold:          true
-                    font.letterSpacing: 1.2
-                }
-                Row {
-                    spacing: _cw * 0.4
-                    QGCLabel {
-                        id:             noiseValue
-                        text:           _tracker ? _fmtLevel(_tracker.noise) : "—"
-                        color:          "white"
-                        font.pointSize: ScreenTools.mediumFontPointSize
-                        font.bold:      true
-                    }
-                    QGCLabel {
-                        anchors.baseline:   noiseValue.baseline
-                        visible:            !!_tracker && !isNaN(_tracker.noise)
-                        text:               qsTr("dBm")
-                        color:              _dim
-                        font.pointSize:     ScreenTools.smallFontPointSize
+                Layout.preferredWidth:  Math.round(ScreenTools.defaultFontPixelHeight * 1.05)
+                Layout.preferredHeight: Layout.preferredWidth
+                property color color:   !_sdrReceiving ? _warn : (_recent ? _green : Qt.rgba(1, 1, 1, 0.4))
+                onColorChanged:         requestPaint()
+                onWidthChanged:         requestPaint()
+                onPaint: {
+                    var c = getContext("2d")
+                    var w = width, cx = w / 2, cy = height / 2
+                    var lw = Math.max(1.5, w * 0.09)
+                    c.reset()
+                    c.strokeStyle = color
+                    c.fillStyle = color
+                    c.lineWidth = lw
+                    c.lineCap = "round"
+                    c.beginPath()
+                    c.arc(cx, cy, w * 0.09, 0, 2 * Math.PI)
+                    c.fill()
+                    // Two waves on each side
+                    var radii = [ w * 0.25, w * 0.42 ]
+                    for (var i = 0; i < radii.length; i++) {
+                        c.beginPath()
+                        c.arc(cx, cy, radii[i], -Math.PI / 4, Math.PI / 4)
+                        c.stroke()
+                        c.beginPath()
+                        c.arc(cx, cy, radii[i], Math.PI * 3 / 4, Math.PI * 5 / 4)
+                        c.stroke()
                     }
                 }
             }
 
             QGCLabel {
                 Layout.alignment:   Qt.AlignVCenter
-                text:               _expanded ? "▲" : "▼"
+                text:               _tagCount
+                color:              _recent ? _green : "white"
+                font.pointSize:     ScreenTools.mediumFontPointSize
+                font.bold:          true
+            }
+            QGCLabel {
+                Layout.alignment:   Qt.AlignVCenter
+                text:               qsTr("TAGS")
                 color:              _dim
                 font.pointSize:     ScreenTools.smallFontPointSize
+                font.bold:          true
+                font.letterSpacing: 1
+            }
+
+            // The tag just heard. The dot is drawn: "●" is missing from the Android font.
+            Rectangle {
+                Layout.alignment:       Qt.AlignVCenter
+                visible:                _recent
+                implicitWidth:          chipRow.implicitWidth + _cw * 1.6
+                implicitHeight:         chipLabel.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.25
+                radius:                 height / 2
+                color:                  Qt.rgba(_green.r, _green.g, _green.b, 0.2)
+                border.color:           _green
+                Row {
+                    id:                 chipRow
+                    anchors.centerIn:   parent
+                    spacing:            _cw * 0.5
+                    Rectangle {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width:                  Math.round(ScreenTools.defaultFontPixelHeight * 0.35)
+                        height:                 width
+                        radius:                 width / 2
+                        color:                  _green
+                    }
+                    QGCLabel {
+                        id:                 chipLabel
+                        text:               _tracker ? qsTr("Tag %1").arg(_tracker.lastTag) : ""
+                        color:              _green
+                        font.pointSize:     ScreenTools.smallFontPointSize
+                        font.bold:          true
+                    }
+                }
+            }
+
+            // Chevron, drawn ("▼" / "▲" may be missing from the Android font)
+            Canvas {
+                Layout.alignment:       Qt.AlignVCenter
+                Layout.preferredWidth:  Math.round(ScreenTools.defaultFontPixelHeight * 0.55)
+                Layout.preferredHeight: Math.round(Layout.preferredWidth * 0.6)
+                rotation:               _expanded ? 180 : 0
+                onPaint: {
+                    var c = getContext("2d")
+                    var lw = Math.max(1.5, height * 0.3)
+                    c.reset()
+                    c.strokeStyle = _dim
+                    c.lineWidth = lw
+                    c.lineCap = "round"
+                    c.lineJoin = "round"
+                    c.beginPath()
+                    c.moveTo(lw / 2, lw / 2)
+                    c.lineTo(width / 2, height - lw / 2)
+                    c.lineTo(width - lw / 2, lw / 2)
+                    c.stroke()
+                }
             }
         }
 
@@ -216,6 +222,38 @@ Rectangle {
             visible:    _expanded
             width:      _tableWidth
             spacing:    0
+
+            // SDR state: the noise level while it sends (it sends it continuously), otherwise
+            // "No data" (Pi off, cable, SDR stopped), so an empty list is not read as "no tags"
+            Row {
+                height:         _rowH
+                leftPadding:    _cw * 0.5
+                spacing:        _cw * 0.6
+                QGCLabel {
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:               _sdrReceiving ? qsTr("NOISE") : qsTr("SDR")
+                    color:              _dim
+                    font.pointSize:     ScreenTools.smallFontPointSize
+                    font.bold:          true
+                    font.letterSpacing: 1
+                }
+                QGCLabel {
+                    id:                     noiseValue
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:                   !_sdrReceiving ? qsTr("No data") : (_tracker ? _fmtLevel(_tracker.noise) : "—")
+                    color:                  _sdrReceiving ? "white" : _warn
+                    font.pointSize:         _rowFont
+                    font.bold:              true
+                }
+                QGCLabel {
+                    anchors.baseline:   noiseValue.baseline
+                    visible:            _sdrReceiving && !!_tracker && !isNaN(_tracker.noise)
+                    text:               qsTr("dBm")
+                    color:              _dim
+                    font.pointSize:     ScreenTools.smallFontPointSize
+                }
+            }
+            Rectangle { width: _tableWidth; height: 1; color: _divider }
 
             // Column titles
             Row {

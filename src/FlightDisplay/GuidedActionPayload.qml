@@ -30,7 +30,8 @@ ToolStripAction {
                                             && _guidedController.confirmDialog.action === _guidedController.actionGripper)
                                          : (!!_eelPanel && _eelPanel._expanded)
 
-    text:       "Payloads"
+    // The name of the payload it works, as in the Config menu and the vehicle card
+    text:       _gripper ? qsTr("Gripper") : (_eelSdr ? qsTr("Eel SDR") : qsTr("Payloads"))
     iconSource: "/res/payload.svg"
     visible:    !!activeVehicle && (_gripper || _eelSdr)
     enabled:    _gripper ? _guidedController.showPayload : (!!_eelPanel && _eelPanel.visible)

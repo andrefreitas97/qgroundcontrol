@@ -87,7 +87,10 @@ Item {
         anchors.bottom:         parent.bottom
         anchors.left:           parent.left
         anchors.right:          guidedValueSlider.visible ? guidedValueSlider.left : parent.right
-        z:                      _fullItemZorder + 1
+        // Above the small map / video window (pip, z _pipItemZorder + 1), so panels and popups that
+        // open from the widgets (follow panel, camera settings, ...) show over it. The widgets keep
+        // clear of the pip through the tool insets, so it stays visible and usable.
+        z:                      _pipItemZorder + 2
         parentToolInsets:       _toolInsets
         mapControl:             _mapControl
         visible:                !QGroundControl.videoManager.fullScreen
@@ -97,7 +100,7 @@ Item {
     FlyViewCustomLayer {
         id:                 customOverlay
         anchors.fill:       widgetLayer
-        z:                  _fullItemZorder + 2
+        z:                  widgetLayer.z + 1
         parentToolInsets:   widgetLayer.totalToolInsets
         mapControl:         _mapControl
         visible:            !QGroundControl.videoManager.fullScreen

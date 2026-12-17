@@ -113,17 +113,21 @@ Item {
         }
     }
 
-    // Dark frame around the small view (map or video), like the fly view panels. Drawn just outside
-    // it, with corners rounded only on the outside, so the live video isn't clipped.
+    // Dark frame around the small view (map or video), with rounded corners like the fly view
+    // panels. The map / video can't be clipped to a rounded shape cheaply (the video would need a
+    // shader mask), so instead the frame overlaps the view's edge and its rounded outer corners
+    // cover the view's square corners: it sits _b outside the view and 1 px inside it. That holds
+    // while the corner radius is at most ~3.4 x _b, hence _b is derived from the radius.
     Rectangle {
-        readonly property real _b: Math.max(2, Math.round(ScreenTools.defaultFontPixelHeight * 0.15))
+        readonly property real _r: Math.round(ScreenTools.defaultFontPixelHeight * 0.45)
+        readonly property real _b: Math.max(2, Math.ceil(_r / 3.2))
         anchors.fill:       parent
         anchors.margins:    -_b
         visible:            _isExpanded
         color:              "transparent"
-        border.color:       Qt.rgba(0.05, 0.06, 0.07, 0.9)
-        border.width:       _b
-        radius:             _b
+        border.color:       "#0d0f12"           // opaque: the view's corners are under it
+        border.width:       _b + 1
+        radius:             _r
     }
 
     MouseArea {
