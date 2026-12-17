@@ -183,10 +183,7 @@ Rectangle {
                         }
 
                     }
-                   QGCLabel {
-                        text:       qsTr("<i> Changing the host name requires restart of application. </i>")
-                        visible:    QGroundControl.settingsManager.appSettings.forwardMavlinkHostName.visible
-                    }
+                    // SENTINELA: a new host name applies straight away (LinkManager recreates the link)
                 }
             }
             //-----------------------------------------------------------------

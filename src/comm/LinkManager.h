@@ -176,6 +176,7 @@ private:
     QList<SharedLinkInterfacePtr>       _rgLinks;
     QList<SharedLinkConfigurationPtr>   _rgLinkConfigs;
     QString                             _autoConnectRTKPort;
+    QString                             _mavlinkForwardingHostName;             ///< host the MAVLink forwarding link was created for
     QmlObjectListModel                  _qmlConfigurations;
 
     QMap<QString, int>                  _autoconnectPortWaitList;               ///< key: QGCSerialPortInfo::systemLocation, value: wait count

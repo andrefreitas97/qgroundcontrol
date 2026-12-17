@@ -410,20 +410,30 @@ void LinkManager::_addUDPAutoConnectLink(void)
 void LinkManager::_addMAVLinkForwardingLink(void)
 {
     if (_toolbox->settingsManager()->appSettings()->forwardMavlink()->rawValue().toBool()) {
+        const QString hostName = _toolbox->settingsManager()->appSettings()->forwardMavlinkHostName()->rawValue().toString();
         bool foundMAVLinkForwardingLink = false;
 
         for (int i=0; i<_rgLinks.count(); i++) {
             SharedLinkConfigurationPtr linkConfig = _rgLinks[i]->linkConfiguration();
             if (linkConfig->type() == LinkConfiguration::TypeUdp && linkConfig->name() == _mavlinkForwardingLinkName) {
-                foundMAVLinkForwardingLink = true;
-                // TODO: should we check if the host/port matches the mavlinkForwardHostName setting and update if it does not match?
+                if (_mavlinkForwardingHostName == hostName) {
+                    foundMAVLinkForwardingLink = true;
+                } else {
+                    // SENTINELA: the host name was changed. Drop the old link and its (dynamic)
+                    // configuration; a new one is made for the new host just below, so the change
+                    // applies within about a second instead of needing an app restart.
+                    qCDebug(LinkManagerLog) << "MAVLink forwarding host changed:" << _mavlinkForwardingHostName << "->" << hostName;
+                    SharedLinkInterfacePtr oldLink = _rgLinks[i];   // keeps it alive while it disconnects
+                    oldLink->disconnect();                           // _linkDisconnected removes it from _rgLinks
+                    _removeConfiguration(linkConfig.get());
+                }
                 break;
             }
         }
 
         if (!foundMAVLinkForwardingLink) {
-            QString hostName = _toolbox->settingsManager()->appSettings()->forwardMavlinkHostName()->rawValue().toString();
             _createDynamicForwardLink(_mavlinkForwardingLinkName, hostName);
+            _mavlinkForwardingHostName = hostName;
         }
     }
 }
