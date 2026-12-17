@@ -26,10 +26,61 @@ SetupPage {
     id:                 joystickPage
     pageComponent:      pageComponent
     pageName:           qsTr("Joystick")
-    pageDescription:    "" // qsTr("Joystick Setup is used to configure and calibrate joysticks.")
+    // Header: the joystick's name, its state on the line below and the Enabled switch on the right
+    headerTitle:        qsTr("JOYSTICK") + (_joystick ? "  ·  " + _joystick.name.toUpperCase() : "")
+    pageDescription:    !_joystick ? "" :
+                        ((_joystick.axisCount === 0 ? qsTr("Buttons only") : (_joystick.calibrated ? qsTr("Calibrated") : qsTr("Not calibrated: calibrate before enabling")))
+                         + "  ·  " + qsTr("%1 axes").arg(_joystick.axisCount) + "  ·  " + qsTr("%1 buttons").arg(_joystick.totalButtonCount))
+    headerRightComponent: enableComponent
 
     readonly property real  _maxButtons:         64
     readonly property real  _attitudeLabelWidth: ScreenTools.defaultFontPixelWidth * 12
+
+    property var  _joystick:                joystickManager.activeJoystick
+    property bool _joystickNeedsCalibration: _joystick ? (!_joystick.calibrated && _joystick.axisCount !== 0) : true
+
+    // Enable switch (was the "Enable joystick input" checkbox on the General tab)
+    Component {
+        id: enableComponent
+
+        Row {
+            spacing: ScreenTools.defaultFontPixelWidth * 0.8
+
+            QGCLabel {
+                anchors.verticalCenter: parent.verticalCenter
+                text:                   _joystickNeedsCalibration ? qsTr("CALIBRATE FIRST") : (enabledSwitch.checked ? qsTr("ENABLED") : qsTr("DISABLED"))
+                color:                  _joystickNeedsCalibration ? "#ff9f43" : "white"
+                font.bold:              true
+                font.pointSize:         ScreenTools.smallFontPointSize
+            }
+            QGCSwitch {
+                id:                     enabledSwitch
+                anchors.verticalCenter: parent.verticalCenter
+                enabled:                !_joystickNeedsCalibration
+                onClicked: {
+                    globals.activeVehicle.joystickEnabled = checked
+                    globals.activeVehicle.saveJoystickSettings()
+                }
+                Component.onCompleted: {
+                    checked = globals.activeVehicle.joystickEnabled
+                }
+                Connections {
+                    target: globals.activeVehicle
+                    onJoystickEnabledChanged: {
+                        enabledSwitch.checked = globals.activeVehicle.joystickEnabled
+                    }
+                }
+                Connections {
+                    target: joystickManager
+                    onActiveJoystickChanged: {
+                        if(_joystick) {
+                            enabledSwitch.checked = Qt.binding(function() { return _joystick.calibrated && globals.activeVehicle.joystickEnabled })
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     Connections {
         target: joystickManager
@@ -45,7 +96,7 @@ SetupPage {
         id: pageComponent
         Item {
             width:  availableWidth
-            height: bar.height + joyLoader.height
+            height: bar.height + joyLoader.height + ScreenTools.defaultFontPixelHeight * 0.5
 
             readonly property real  labelToMonitorMargin:   ScreenTools.defaultFontPixelWidth * 3
 
@@ -75,12 +126,13 @@ SetupPage {
                     }
                 }
                 anchors.top:    parent.top
+                spacing:        ScreenTools.defaultFontPixelWidth * 0.6
                 QGCTabButton {
                     text:       qsTr("General")
                     visible:    _allowJoystickSelection
                 }
                 QGCTabButton {
-                    text:       qsTr("Button Assigment")
+                    text:       qsTr("Buttons")
                 }
                 QGCTabButton {
                     text:       qsTr("Calibration")
@@ -99,6 +151,7 @@ SetupPage {
                 source:         pages[bar.currentIndex]
                 width:          parent.width
                 anchors.top:    bar.bottom
+                anchors.topMargin: ScreenTools.defaultFontPixelHeight * 0.5
             }
         }
     }

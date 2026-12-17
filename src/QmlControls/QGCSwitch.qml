@@ -17,14 +17,23 @@ import QGroundControl.ScreenTools   1.0
 Switch {
     id: _root
     QGCPalette { id:qgcPal; colorGroupEnabled: true }
+    // SENTINELA style: rounded track, lime when on, dark knob on it; grey when off; faded when disabled
     style: SwitchStyle {
         groove:     Rectangle {
-            implicitWidth:  ScreenTools.defaultFontPixelWidth * 6
-            implicitHeight: ScreenTools.defaultFontPixelHeight
-            color:          (control.checked && control.enabled) ? qgcPal.colorGreen : qgcPal.colorGrey
-            radius:         3
-            border.color:   qgcPal.button
-            border.width:   1
+            implicitWidth:  ScreenTools.defaultFontPixelWidth * 5
+            implicitHeight: ScreenTools.defaultFontPixelHeight * 1.05
+            color:          control.checked ? "#c2e76b" : "#4a4d52"
+            radius:         height / 2
+            opacity:        control.enabled ? 1 : 0.4
+        }
+        handle:     Rectangle {
+            implicitWidth:  ScreenTools.defaultFontPixelHeight * 1.05
+            implicitHeight: implicitWidth
+            radius:         width / 2
+            color:          control.checked ? "#111111" : "#c8cbcf"
+            border.color:   control.checked ? "#c2e76b" : "#4a4d52"
+            border.width:   Math.max(2, Math.round(width * 0.12))
+            opacity:        control.enabled ? 1 : 0.4
         }
     }
 }

@@ -14,7 +14,7 @@ Item {
     property bool   mapped:             false
     property bool   reversed:           false
 
-    property color  __barColor:         qgcPal.windowShade
+    property color  __barColor:         Qt.rgba(1, 1, 1, 0.1)
 
     // Bar
     Rectangle {
@@ -22,7 +22,21 @@ Item {
         anchors.verticalCenter: parent.verticalCenter
         width:                  parent.width
         height:                 parent.height / 2
+        radius:                 height / 2
         color:                  __barColor
+    }
+
+    // SENTINELA style: lime fill from the centre to the stick position
+    Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        height:                 parent.height / 2
+        radius:                 height / 2
+        color:                  "#c2e76b"
+        opacity:                0.85
+        visible:                mapped && !narrowIndicator
+        property real _pos:     (reversed ? (1 - (axisValue + 32768.0) / 65536.0) : ((axisValue + 32768.0) / 65536.0)) * parent.width
+        x:                      Math.min(_pos, parent.width / 2)
+        width:                  Math.abs(_pos - parent.width / 2)
     }
 
     // Deadband
@@ -43,9 +57,9 @@ Item {
     // Center point
     Rectangle {
         anchors.horizontalCenter:   parent.horizontalCenter
-        width:                      ScreenTools.defaultFontPixelWidth / 2
+        width:                      2
         height:                     parent.height
-        color:                      qgcPal.window
+        color:                      "#888888"
     }
 
     // Indicator
@@ -55,7 +69,7 @@ Item {
         height:                 parent.height * 0.75
         x:                      (reversed ? (parent.width - _indicatorPosition) : _indicatorPosition) - (width / 2)
         radius:                 width / 2
-        color:                  qgcPal.text
+        color:                  "#c2e76b"
         visible:                mapped
 
         property real _percentAxisValue:    ((axisValue + 32768.0) / (32768.0 * 2))
@@ -67,6 +81,8 @@ Item {
         horizontalAlignment:    Text.AlignHCenter
         verticalAlignment:      Text.AlignVCenter
         text:                   qsTr("Not Mapped")
+        color:                  "#9aa0a6"
+        font.pointSize:         ScreenTools.smallFontPointSize
         visible:                !mapped
     }
 
