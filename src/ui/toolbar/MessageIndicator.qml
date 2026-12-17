@@ -172,6 +172,9 @@ Item {
                 anchors.top:    parent.top
                 height:         headerRow.height + ScreenTools.defaultFontPixelHeight * 0.6
                 color:          "#003b4a"
+                // Rounded top corners like the popup (clip does not clip to a radius), square bottom
+                radius: ScreenTools.defaultFontPixelHeight * 0.5
+                Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
 
                 RowLayout {
                     id:                     headerRow

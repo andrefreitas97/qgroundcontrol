@@ -192,109 +192,249 @@ Item {
         onClicked:      mainWindow.showIndicatorPopup(_root, temperaturePopup)
     }
 
+    // ---- Popup: column chart. ESC, IMU and baro groups side by side, one bar per sensor coloured by
+    //      its level, the warm / hot / too-hot limits as dashed lines; values above the chart (clear of
+    //      the lines), sensor numbers underneath. Only the sensors that report are shown. ----
+    readonly property var _levelTags: [ qsTr("NORMAL"), qsTr("WARM"), qsTr("HOT"), qsTr("TOO HOT") ]
+    readonly property var _barColors: [ "#40c463", "#f5c800", "#ff9f43", "#ff6b5e" ]
+    // Which sensors report, as a string: "0,1,2,...|110|100" (ESC numbers | IMU flags | baro flags).
+    // The chart's layout is built from this string only, so it is rebuilt when a sensor starts or
+    // stops reporting, not on every temperature update (rebuilding it each time made the dashed
+    // limit lines blink). The bars and values read the temperatures live (_valueOf).
+    property string _layoutKey: _escIndexes.join(",") + "|"
+                                + _imuSensors.map(function(x)  { return isNaN(sensorValue(x)) ? "0" : "1" }).join("") + "|"
+                                + _baroSensors.map(function(x) { return isNaN(sensorValue(x)) ? "0" : "1" }).join("")
+    function _valueOf(item) {
+        if (item.kind === "esc") {
+            var f = escFact(item.idx)
+            return f ? f.rawValue : NaN
+        }
+        return sensorValue(item.kind === "imu" ? _imuSensors[item.idx] : _baroSensors[item.idx])
+    }
+    // The header uses _worstLevel (above), the same level as the toolbar thermometer
+
     Component {
         id: temperaturePopup
 
         Rectangle {
-            width:          mainLayout.width   + mainLayout.anchors.margins * 2
-            height:         mainLayout.height  + mainLayout.anchors.margins * 2
-            radius:         ScreenTools.defaultFontPixelHeight / 2
-            color:          qgcPal.window
-            border.color:   qgcPal.text
+            id:     tempPopup
+            width:  Math.max(groupsRow.width, ScreenTools.defaultFontPixelWidth * 30) + _pad * 2
+            height: tempCol.height
+            radius: ScreenTools.defaultFontPixelHeight * 0.5
+            color:  Qt.rgba(0.05, 0.06, 0.07, 0.95)
+            clip:   true
 
-            ColumnLayout {
-                id:                 mainLayout
-                anchors.margins:    ScreenTools.defaultFontPixelWidth
-                anchors.top:        parent.top
-                anchors.right:      parent.right
-                spacing:            ScreenTools.defaultFontPixelHeight / 2
+            readonly property color _teal:      "#003b4a"
+            readonly property color _tealLabel: "#7fb6c1"
+            readonly property color _dim:       "#9aa0a6"
+            readonly property real  _pad:       ScreenTools.defaultFontPixelWidth * 1.2
+            readonly property real  _colW:      ScreenTools.defaultFontPixelWidth * 3.4
+            readonly property real  _colGap:    ScreenTools.defaultFontPixelWidth * 0.6
+            readonly property real  _chartH:    ScreenTools.defaultFontPixelHeight * 4.5
 
-                QGCLabel {
-                    Layout.alignment:   Qt.AlignCenter
-                    text:               qsTr("Temperatures")
-                    font.family:        ScreenTools.demiboldFontFamily
+            Column {
+                id:             tempCol
+                width:          parent.width
+                spacing:        ScreenTools.defaultFontPixelHeight * 0.5
+                bottomPadding:  tempPopup._pad
+
+                // ---- Teal header: title and the worst level ----
+                Rectangle {
+                    width:  parent.width
+                    height: tempHeader.height + ScreenTools.defaultFontPixelHeight * 0.7
+                    color:  tempPopup._teal
+                    // Rounded top corners like the popup (clip does not clip to a radius), square bottom
+                    radius: ScreenTools.defaultFontPixelHeight * 0.5
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
+                    RowLayout {
+                        id:                     tempHeader
+                        anchors.left:           parent.left
+                        anchors.right:          parent.right
+                        anchors.margins:        tempPopup._pad
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing:                ScreenTools.defaultFontPixelWidth * 0.6
+                        QGCLabel {
+                            text:               qsTr("TEMPERATURES")
+                            color:              "white"
+                            font.bold:          true
+                            font.letterSpacing: 0.6
+                        }
+                        Item { Layout.fillWidth: true }
+                        // Dot drawn: "●" is missing from the Android font
+                        Rectangle {
+                            visible:    _worstLevel >= 0
+                            width:      ScreenTools.defaultFontPixelHeight * 0.4
+                            height:     width
+                            radius:     width / 2
+                            color:      _barColors[Math.max(0, _worstLevel)]
+                        }
+                        QGCLabel {
+                            visible:        _worstLevel >= 0
+                            text:           _levelTags[Math.max(0, _worstLevel)]
+                            color:          _barColors[Math.max(0, _worstLevel)]
+                            font.bold:      true
+                            font.pointSize: ScreenTools.smallFontPointSize
+                        }
+                    }
                 }
 
-                // ---- ESCs, two per row ------------------------------------------------
-                QGCLabel {
-                    text:           qsTr("ESC")
-                    visible:        _escCount > 0
-                    color:          qgcPal.colorGrey
-                    font.pointSize: ScreenTools.smallFontPointSize
-                }
-                GridLayout {
-                    columns:        2
-                    columnSpacing:  ScreenTools.defaultFontPixelWidth * 3
-                    rowSpacing:     0
-                    visible:        _escCount > 0
+                // ---- Groups ----
+                Row {
+                    id:         groupsRow
+                    x:          tempPopup._pad
+                    spacing:    ScreenTools.defaultFontPixelWidth * 2.2
+                    topPadding: ScreenTools.defaultFontPixelHeight * 0.2
 
                     Repeater {
-                        model: _escIndexes
-
-                        RowLayout {
-                            spacing: ScreenTools.defaultFontPixelWidth
-
-                            property var fact: escFact(modelData)
-
-                            QGCLabel {
-                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 7
-                                text:                   qsTr("ESC %1").arg(modelData + 1)
+                        // { title, limits, items: [ { label, kind, idx } ] }, from _layoutKey only
+                        model: {
+                            var parts = _layoutKey.split("|")
+                            var groups = []
+                            if (parts[0] !== "") {
+                                groups.push({ title: qsTr("ESC"), limits: escLimits,
+                                              items: parts[0].split(",").map(function(i) { return { label: String(Number(i) + 1), kind: "esc", idx: Number(i) } }) })
                             }
+                            var sensorItems = function(flags, kind) {
+                                var items = []
+                                for (var i = 0; i < flags.length; i++) {
+                                    if (flags[i] === "1") {
+                                        items.push({ label: String(items.length + 1), kind: kind, idx: i })
+                                    }
+                                }
+                                return items
+                            }
+                            var imuItems = sensorItems(parts[1] || "", "imu")
+                            if (imuItems.length > 0) {
+                                groups.push({ title: qsTr("IMU"), limits: imuLimits, items: imuItems })
+                            }
+                            var baroItems = sensorItems(parts[2] || "", "baro")
+                            if (baroItems.length > 0) {
+                                groups.push({ title: qsTr("BARO"), limits: baroLimits, items: baroItems })
+                            }
+                            return groups
+                        }
+
+                        Column {
+                            id:         groupCol
+                            spacing:    ScreenTools.defaultFontPixelHeight * 0.2
+
+                            property var    _group:     modelData
+                            property real   _top:       _group.limits[2] + 10       // top of the scale, °C
+                            property real   _w:         _group.items.length * tempPopup._colW + (_group.items.length - 1) * tempPopup._colGap
+                            function yOf(v) {
+                                var c = Math.max(0, Math.min(_top, v))
+                                return tempPopup._chartH - c / _top * tempPopup._chartH
+                            }
+
                             QGCLabel {
-                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 6
-                                horizontalAlignment:    Text.AlignRight
-                                text:                   fact ? tempTextC(fact.rawValue) : "--"
-                                color:                  fact ? levelColor(level(fact.rawValue, escLimits)) : qgcPal.text
-                                font.bold:              fact ? level(fact.rawValue, escLimits) > 0 : false
+                                text:               groupCol._group.title
+                                color:              tempPopup._tealLabel
+                                font.bold:          true
+                                font.pointSize:     ScreenTools.smallFontPointSize
+                                font.letterSpacing: 1.2
+                            }
+
+                            // Values, above the chart
+                            Row {
+                                spacing: tempPopup._colGap
+                                Repeater {
+                                    model: groupCol._group.items
+                                    QGCLabel {
+                                        width:                  tempPopup._colW
+                                        horizontalAlignment:    Text.AlignHCenter
+                                        property int _lvl:      level(_valueOf(modelData), groupCol._group.limits)
+                                        text:                   tempText(_valueOf(modelData))
+                                        color:                  _lvl > 0 ? _barColors[_lvl] : "white"
+                                        font.bold:              true
+                                        font.pointSize:         ScreenTools.smallFontPointSize
+                                    }
+                                }
+                            }
+
+                            // Chart: limit lines and bars
+                            Item {
+                                width:  groupCol._w
+                                height: tempPopup._chartH
+
+                                Canvas {
+                                    anchors.fill:   parent
+                                    property var    _limits: groupCol._group.limits
+                                    on_LimitsChanged: requestPaint()
+                                    onWidthChanged:   requestPaint()
+                                    onPaint: {
+                                        var c = getContext("2d")
+                                        c.reset()
+                                        var colors = [ _barColors[1], _barColors[2], _barColors[3] ]
+                                        var dash = Math.max(3, ScreenTools.defaultFontPixelWidth * 0.5)
+                                        c.lineWidth = 1
+                                        c.globalAlpha = 0.75
+                                        for (var i = 0; i < 3; i++) {
+                                            var y = Math.round(groupCol.yOf(_limits[i])) + 0.5
+                                            c.strokeStyle = colors[i]
+                                            c.beginPath()
+                                            for (var x = 0; x < width; x += dash * 2) {
+                                                c.moveTo(x, y)
+                                                c.lineTo(Math.min(width, x + dash), y)
+                                            }
+                                            c.stroke()
+                                        }
+                                    }
+                                }
+
+                                Row {
+                                    anchors.bottom: parent.bottom
+                                    spacing:        tempPopup._colGap
+                                    Repeater {
+                                        model: groupCol._group.items
+                                        Rectangle {
+                                            anchors.bottom: parent.bottom
+                                            width:          tempPopup._colW
+                                            height:         isNaN(_valueOf(modelData)) ? 0 : Math.max(2, tempPopup._chartH - groupCol.yOf(_valueOf(modelData)))
+                                            radius:         ScreenTools.defaultFontPixelHeight * 0.15
+                                            opacity:        0.9
+                                            color:          _barColors[Math.max(0, level(_valueOf(modelData), groupCol._group.limits))]
+                                            // Square bottom corners
+                                            Rectangle {
+                                                anchors.bottom: parent.bottom
+                                                width:          parent.width
+                                                height:         Math.min(parent.height, parent.radius)
+                                                color:          parent.color
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Sensor numbers
+                            Row {
+                                spacing: tempPopup._colGap
+                                Repeater {
+                                    model: groupCol._group.items
+                                    QGCLabel {
+                                        width:                  tempPopup._colW
+                                        horizontalAlignment:    Text.AlignHCenter
+                                        text:                   modelData.label
+                                        color:                  tempPopup._dim
+                                        font.pointSize:         ScreenTools.smallFontPointSize
+                                    }
+                                }
                             }
                         }
                     }
                 }
 
-                // ---- IMUs and barometers (only the ones that report) -------------------
+                // Colour key
                 QGCLabel {
-                    text:           qsTr("IMU / Baro")
-                    visible:        !isNaN(_maxImu) || !isNaN(_maxBaro)
-                    color:          qgcPal.colorGrey
-                    font.pointSize: ScreenTools.smallFontPointSize
-                }
-                GridLayout {
-                    columns:        2
-                    columnSpacing:  ScreenTools.defaultFontPixelWidth * 3
-                    rowSpacing:     0
-                    visible:        !isNaN(_maxImu) || !isNaN(_maxBaro)
-
-                    Repeater {
-                        model: _imuSensors.concat(_baroSensors)
-
-                        RowLayout {
-                            spacing: ScreenTools.defaultFontPixelWidth
-                            visible: !isNaN(sensorValue(modelData))
-
-                            QGCLabel {
-                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 7
-                                text:                   modelData.label
-                            }
-                            QGCLabel {
-                                Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 6
-                                horizontalAlignment:    Text.AlignRight
-                                text:                   tempTextC(sensorValue(modelData))
-                                color:                  levelColor(level(sensorValue(modelData), modelData.limits))
-                                font.bold:              level(sensorValue(modelData), modelData.limits) > 0
-                            }
-                        }
-                    }
-                }
-
-                QGCLabel {
-                    // Fixed width: binding it to the layout's own width would loop
-                    Layout.preferredWidth:  ScreenTools.defaultFontPixelWidth * 34
-                    wrapMode:               Text.WordWrap
-                    color:                  qgcPal.colorGrey
-                    font.pointSize:         ScreenTools.smallFontPointSize
-                    text:                   qsTr("Yellow / amber / red: ESC and baro %1 / %2 / %3 °C, IMU %4 / %5 / %6 °C")
-                                            .arg(escLimits[0]).arg(escLimits[1]).arg(escLimits[2])
-                                            .arg(imuLimits[0]).arg(imuLimits[1]).arg(imuLimits[2])
+                    x:                  tempPopup._pad
+                    width:              parent.width - tempPopup._pad * 2
+                    wrapMode:           Text.WordWrap
+                    textFormat:         Text.StyledText
+                    color:              tempPopup._dim
+                    font.pointSize:     ScreenTools.smallFontPointSize
+                    text:               qsTr("<font color=\"%1\">Warm</font> / <font color=\"%2\">hot</font> / <font color=\"%3\">too hot</font>: ESC and baro %4 / %5 / %6 °C, IMU %7 / %8 / %9 °C")
+                                        .arg(_barColors[1]).arg(_barColors[2]).arg(_barColors[3])
+                                        .arg(escLimits[0]).arg(escLimits[1]).arg(escLimits[2])
+                                        .arg(imuLimits[0]).arg(imuLimits[1]).arg(imuLimits[2])
                 }
             }
         }

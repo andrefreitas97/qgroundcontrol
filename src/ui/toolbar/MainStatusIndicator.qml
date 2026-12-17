@@ -260,7 +260,7 @@ RowLayout {
             width:          popupFlick.width  + _popPad * 2
             height:         popupFlick.height + _popPad * 2
             radius:         ScreenTools.defaultFontPixelHeight * 0.5
-            color:          qgcPal.window
+            color:          Qt.rgba(0.05, 0.06, 0.07, 0.95)      // dark panel, as the other toolbar popups
             border.color:   Qt.rgba(1, 1, 1, 0.12)
 
             property real _popPad:          ScreenTools.defaultFontPixelWidth * 1.5

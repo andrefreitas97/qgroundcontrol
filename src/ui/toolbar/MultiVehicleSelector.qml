@@ -120,27 +120,24 @@ Item {
             anchors.centerIn:   parent
             spacing:            ScreenTools.defaultFontPixelWidth * 0.8
 
-            // While connecting: an orange spinner
-            Rectangle {
+            // While connecting: the drone icon (same as the Vehicle Setup tool) pulsing in lime
+            QGCColoredImage {
+                id:                     connectingIcon
                 anchors.verticalCenter: parent.verticalCenter
                 visible:                _connecting
-                width:                  ScreenTools.defaultFontPixelHeight * 0.8
+                width:                  ScreenTools.defaultFontPixelHeight * 1.1
                 height:                 width
-                radius:                 width / 2
-                color:                  "transparent"
-                border.width:           Math.max(2, Math.round(width * 0.16))
-                border.color:           _orange
-                Rectangle {     // gap in the ring, turning
-                    width:      parent.width * 0.5
-                    height:     parent.height * 0.5
-                    color:      chip.color
-                }
-                RotationAnimation on rotation {
+                sourceSize.height:      height
+                fillMode:               Image.PreserveAspectFit
+                source:                 "/qmlimages/Quad.svg"
+                color:                  _lime
+
+                SequentialAnimation on opacity {
                     running:    _connecting && _root.visible
                     loops:      Animation.Infinite
-                    from:       0
-                    to:         360
-                    duration:   1000
+                    onRunningChanged: if (!running) connectingIcon.opacity = 1
+                    NumberAnimation { from: 1.0;  to: 0.25; duration: 700; easing.type: Easing.InOutSine }
+                    NumberAnimation { from: 0.25; to: 1.0;  duration: 700; easing.type: Easing.InOutSine }
                 }
             }
             QGCLabel {
@@ -223,6 +220,9 @@ Item {
                     width:  parent.width
                     height: cardHeader.height + ScreenTools.defaultFontPixelHeight * 0.6
                     color:  _teal
+                    // Rounded top corners like the popup (clip does not clip to a radius), square bottom
+                    radius: ScreenTools.defaultFontPixelHeight * 0.5
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
                     RowLayout {
                         id:                     cardHeader
                         anchors.left:           parent.left
@@ -316,6 +316,9 @@ Item {
                     width:  parent.width
                     height: listTitle.height + ScreenTools.defaultFontPixelHeight * 0.6
                     color:  _teal
+                    // Rounded top corners like the popup (clip does not clip to a radius), square bottom
+                    radius: ScreenTools.defaultFontPixelHeight * 0.5
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
                     QGCLabel {
                         id:                     listTitle
                         x:                      ScreenTools.defaultFontPixelWidth * 1.2

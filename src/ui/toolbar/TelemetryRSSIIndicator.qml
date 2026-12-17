@@ -93,61 +93,239 @@ Item {
         return qsTr("Very weak")
     }
 
+    // Popup: dark panel, teal header with the quality, the current signal (bars + dBm), the Herelink
+    // scale with a marker on it, and how far the signal is above the -125 dBm link loss.
+    readonly property real  _linkLossDbm:   -125
+    readonly property real  _scaleMinDbm:   -130
+    readonly property real  _scaleMaxDbm:   -55
+    function _barsFor(dbm) {
+        for (var i = 0; i < _levels.length; i++) {
+            if (dbm >= _levels[i]) {
+                return 5 - i
+            }
+        }
+        return 0
+    }
+
     Component {
         id: telemRSSIInfo
 
         Rectangle {
-            width:  telemCol.width   + ScreenTools.defaultFontPixelWidth  * 3
-            height: telemCol.height  + ScreenTools.defaultFontPixelHeight * 2
+            id:     linkPopup
+            width:  ScreenTools.defaultFontPixelWidth * 36
+            height: linkCol.height
             radius: ScreenTools.defaultFontPixelHeight * 0.5
-            color:  qgcPal.window
-            border.color:   qgcPal.text
+            color:  Qt.rgba(0.05, 0.06, 0.07, 0.95)
+            clip:   true
+
+            readonly property color _teal:      "#003b4a"
+            readonly property color _green:     "#40c463"
+            readonly property color _dim:       "#9aa0a6"
+            readonly property real  _pad:       ScreenTools.defaultFontPixelWidth * 1.2
+
+            // Bars and quality from the value shown (the toolbar bars are smoothed)
+            property int    _popBars:   _linkLost ? 0 : _barsFor(_signalDbm)
+            property color  _popColor:  (_linkLost || _popBars === 0) ? _bad : (_popBars <= 2 ? _weak : _green)
+            property string _popQuality: {
+                if (_linkLost)      { return qsTr("LOST") }
+                if (_popBars >= 5)  { return qsTr("EXCELLENT") }
+                if (_popBars >= 3)  { return qsTr("GOOD") }
+                if (_popBars === 2) { return qsTr("FAIR") }
+                if (_popBars === 1) { return qsTr("WEAK") }
+                return qsTr("VERY WEAK")
+            }
+            property int    _margin:    _signalDbm - _linkLossDbm
 
             Column {
-                id:                 telemCol
-                spacing:            ScreenTools.defaultFontPixelHeight * 0.5
-                width:              Math.max(telemGrid.width, telemLabel.width)
-                anchors.margins:    ScreenTools.defaultFontPixelHeight
-                anchors.centerIn:   parent
+                id:     linkCol
+                width:  parent.width
+                spacing: ScreenTools.defaultFontPixelHeight * 0.45
+                bottomPadding: linkPopup._pad
 
-                QGCLabel {
-                    id:             telemLabel
-                    text:           qsTr("Controller link: %1").arg(_quality())
-                    color:          _barColor
-                    font.family:    ScreenTools.demiboldFontFamily
-                    anchors.horizontalCenter: parent.horizontalCenter
+                // ---- Teal header: title and quality ----
+                Rectangle {
+                    width:  parent.width
+                    height: linkHeader.height + ScreenTools.defaultFontPixelHeight * 0.7
+                    color:  linkPopup._teal
+                    // Rounded top corners like the popup (clip does not clip to a radius), square bottom
+                    radius: ScreenTools.defaultFontPixelHeight * 0.5
+                    Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
+                    RowLayout {
+                        id:                     linkHeader
+                        anchors.left:           parent.left
+                        anchors.right:          parent.right
+                        anchors.margins:        linkPopup._pad
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing:                ScreenTools.defaultFontPixelWidth * 0.6
+                        QGCLabel {
+                            text:               qsTr("CONTROLLER LINK")
+                            color:              "white"
+                            font.bold:          true
+                            font.letterSpacing: 0.6
+                        }
+                        Item { Layout.fillWidth: true }
+                        // Dot drawn: "●" is missing from the Android font
+                        Rectangle {
+                            width:  ScreenTools.defaultFontPixelHeight * 0.4
+                            height: width
+                            radius: width / 2
+                            color:  linkPopup._popColor
+                        }
+                        QGCLabel {
+                            text:           linkPopup._popQuality
+                            color:          linkPopup._popColor
+                            font.bold:      true
+                            font.pointSize: ScreenTools.smallFontPointSize
+                        }
+                    }
                 }
 
-                GridLayout {
-                    id:                 telemGrid
-                    anchors.margins:    ScreenTools.defaultFontPixelHeight
-                    columnSpacing:      ScreenTools.defaultFontPixelWidth
-                    columns:            2
-                    anchors.horizontalCenter: parent.horizontalCenter
+                // ---- Bars and value ----
+                Row {
+                    x:          linkPopup._pad
+                    spacing:    ScreenTools.defaultFontPixelWidth
+                    topPadding: ScreenTools.defaultFontPixelHeight * 0.2
 
-                    QGCLabel { text: qsTr("Controller signal:") }
-                    QGCLabel { text: _signalDbm + " dBm" }
+                    Row {
+                        id:                     popBarsRow
+                        anchors.verticalCenter: parent.verticalCenter
+                        spacing:                Math.max(2, Math.round(ScreenTools.defaultFontPixelWidth * 0.35))
+                        property real _h:       ScreenTools.defaultFontPixelHeight * 1.4
+                        Repeater {
+                            model: 5
+                            Rectangle {
+                                anchors.bottom: parent.bottom
+                                width:          Math.max(3, Math.round(ScreenTools.defaultFontPixelWidth * 0.6))
+                                height:         popBarsRow._h * (0.3 + 0.7 * index / 4)
+                                radius:         1
+                                color:          index < linkPopup._popBars ? linkPopup._popColor : Qt.rgba(1, 1, 1, 0.16)
+                            }
+                        }
+                    }
+                    QGCLabel {
+                        id:                     dbmValue
+                        anchors.verticalCenter: parent.verticalCenter
+                        text:                   _signalDbm
+                        color:                  _linkLost ? linkPopup._dim : "white"
+                        font.bold:              true
+                        font.pointSize:         ScreenTools.largeFontPointSize
+                    }
+                    QGCLabel {
+                        anchors.baseline:   dbmValue.baseline
+                        text:               _linkLost ? qsTr("dBm · last value") : qsTr("dBm")
+                        color:              linkPopup._dim
+                    }
+                }
+
+                // ---- Herelink scale: red below -122 (link about to drop), orange to -115, green above;
+                //      a red tick at the -125 dBm link loss and a marker at the current value ----
+                Item {
+                    id:     scaleItem
+                    x:      linkPopup._pad
+                    width:  parent.width - linkPopup._pad * 2
+                    height: ScreenTools.defaultFontPixelHeight * 1.9
+
+                    property real _trackY:  ScreenTools.defaultFontPixelHeight * 0.45
+                    property real _trackH:  Math.max(4, Math.round(ScreenTools.defaultFontPixelHeight * 0.3))
+                    function xOf(dbm) {
+                        var v = Math.max(_scaleMinDbm, Math.min(_scaleMaxDbm, dbm))
+                        return (v - _scaleMinDbm) / (_scaleMaxDbm - _scaleMinDbm) * width
+                    }
+
+                    Repeater {
+                        model: [ { from: -130, to: -122, color: _bad }, { from: -122, to: -115, color: _weak }, { from: -115, to: -55, color: linkPopup._green } ]
+                        Rectangle {
+                            x:          scaleItem.xOf(modelData.from)
+                            y:          scaleItem._trackY
+                            width:      scaleItem.xOf(modelData.to) - x
+                            height:     scaleItem._trackH
+                            color:      modelData.color
+                            opacity:    0.55
+                        }
+                    }
+                    // Link loss tick
+                    Rectangle {
+                        x:      scaleItem.xOf(_linkLossDbm)
+                        y:      0
+                        width:  1
+                        height: scaleItem._trackY + scaleItem._trackH + 2
+                        color:  _bad
+                    }
+                    Repeater {
+                        model: [ -125, -100, -75 ]
+                        QGCLabel {
+                            x:              scaleItem.xOf(modelData) - width / 2
+                            y:              scaleItem._trackY + scaleItem._trackH + 2
+                            text:           modelData
+                            color:          linkPopup._dim
+                            font.pointSize: ScreenTools.smallFontPointSize * 0.9
+                        }
+                    }
+                    // Current value: a white marker with a dark outline, so it stands out on the track
+                    Rectangle {
+                        id:         valueOutline
+                        width:      valueMarker.width + 4
+                        height:     valueMarker.height + 4
+                        x:          scaleItem.xOf(_signalDbm) - width / 2
+                        y:          scaleItem._trackY + scaleItem._trackH / 2 - height / 2
+                        radius:     width / 2
+                        color:      Qt.rgba(0.05, 0.06, 0.07, 1)
+                        Rectangle {
+                            id:                 valueMarker
+                            anchors.centerIn:   parent
+                            width:              Math.max(4, Math.round(ScreenTools.defaultFontPixelWidth * 0.55))
+                            height:             scaleItem._trackH + ScreenTools.defaultFontPixelHeight * 0.6
+                            radius:             width / 2
+                            color:              _linkLost ? linkPopup._dim : "white"
+                        }
+                    }
+                }
+
+                // ---- How far above the link loss ----
+                Row {
+                    x:          linkPopup._pad
+                    spacing:    ScreenTools.defaultFontPixelWidth * 0.5
+                    QGCLabel {
+                        text:       Math.abs(linkPopup._margin) + " dB"
+                        font.bold:  true
+                        color:      _linkLost ? linkPopup._dim : (linkPopup._margin < 5 ? _bad : (linkPopup._margin < 12 ? _weak : "white"))
+                    }
+                    QGCLabel {
+                        text:       (linkPopup._margin >= 0 ? qsTr("above link loss (%1 dBm)") : qsTr("below link loss (%1 dBm)")).arg(_linkLossDbm)
+                        color:      linkPopup._dim
+                    }
+                }
+
+                // ---- Link lost ----
+                Rectangle {
+                    visible:    _linkLost
+                    x:          linkPopup._pad
+                    width:      parent.width - linkPopup._pad * 2
+                    height:     lostLabel.height + ScreenTools.defaultFontPixelHeight * 0.5
+                    radius:     ScreenTools.defaultFontPixelHeight * 0.25
+                    color:      Qt.rgba(1, 0.42, 0.37, 0.12)
+                    border.color: _bad
+                    QGCLabel {
+                        id:                     lostLabel
+                        anchors.left:           parent.left
+                        anchors.leftMargin:     ScreenTools.defaultFontPixelWidth
+                        anchors.verticalCenter: parent.verticalCenter
+                        text:                   qsTr("No telemetry: last values shown")
+                        color:                  _bad
+                        font.bold:              true
+                        font.pointSize:         ScreenTools.smallFontPointSize
+                    }
                 }
 
                 // The Herelink reports only what the controller receives (downlink). The drone's side
                 // (uplink, the stick commands) is in the Herelink settings app but is not sent to QGC.
                 QGCLabel {
-                    width:          telemGrid.width
+                    x:              linkPopup._pad
+                    width:          parent.width - linkPopup._pad * 2
                     wrapMode:       Text.WordWrap
-                    horizontalAlignment: Text.AlignHCenter
                     text:           qsTr("Received by the controller. The drone's side is not reported to QGC.")
-                    color:          qgcPal.text
-                    opacity:        0.6
+                    color:          linkPopup._dim
                     font.pointSize: ScreenTools.smallFontPointSize
-                    anchors.horizontalCenter: parent.horizontalCenter
-                }
-
-                QGCLabel {
-                    visible:        _linkLost
-                    text:           qsTr("No telemetry: last values shown")
-                    color:          _bad
-                    font.pointSize: ScreenTools.smallFontPointSize
-                    anchors.horizontalCenter: parent.horizontalCenter
                 }
             }
         }
