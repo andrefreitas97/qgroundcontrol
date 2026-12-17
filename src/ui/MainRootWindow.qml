@@ -164,11 +164,11 @@ ApplicationWindow {
     }
 
     function showSetupTool() {
-        showTool(qsTr("Vehicle Setup"), "SetupView.qml", "/qmlimages/Gears.svg")
+        showTool(qsTr("Vehicle Setup"), "SetupView.qml", "/qmlimages/Quad.svg")      // same icon as in the tool menu
     }
 
     function showSettingsTool() {
-        showTool(qsTr("Application Settings"), "AppSettings.qml", "/res/QGCLogoWhite")
+        showTool(qsTr("Application Settings"), "AppSettings.qml", "/res/sliders.svg")    // same icon as in the tool menu (was the QGC logo)
     }
 
     //-------------------------------------------------------------------------
@@ -534,7 +534,16 @@ ApplicationWindow {
             anchors.right:  parent.right
             anchors.top:    parent.top
             height:         ScreenTools.toolbarHeight
-            color:          qgcPal.toolbarBackground
+            color:          "#15171a"      // same as the main toolbar
+
+            // Teal line at the bottom, as on the main toolbar
+            Rectangle {
+                anchors.left:   parent.left
+                anchors.right:  parent.right
+                anchors.bottom: parent.bottom
+                height:         2
+                color:          "#0f6275"
+            }
 
             RowLayout {
                 anchors.leftMargin: ScreenTools.defaultFontPixelWidth

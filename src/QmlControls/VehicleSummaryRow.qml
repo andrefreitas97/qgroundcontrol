@@ -8,12 +8,15 @@ RowLayout {
 
     width: parent.width
 
+    // SENTINELA style: light-teal label (no trailing colon), bold value
     QGCLabel {
         id:     label
-        text:   labelText
+        text:   labelText.replace(/:\s*$/, "")
+        color:  "#7fb6c1"
     }
     QGCLabel {
         text:                   valueText
+        font.bold:              true
         elide:                  Text.ElideRight
         horizontalAlignment:    Text.AlignRight
         Layout.fillWidth:       true

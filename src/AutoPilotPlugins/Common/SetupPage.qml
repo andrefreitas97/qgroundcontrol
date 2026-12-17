@@ -42,6 +42,18 @@ Item {
     property string _disableReason:         _disableDueToArmed ? qsTr("armed") : qsTr("flying")
     property real   _margins:               ScreenTools.defaultFontPixelHeight * 0.5
     property string _pageTitle:             qsTr("%1 Setup").arg(pageName)
+    /// Title in the header strip; by default the page and the drone ("SENSORS · BRAVO #026")
+    property string headerTitle:            pageName.toUpperCase() + (_vehicleName() !== "" ? "  ·  " + _vehicleName().toUpperCase() : "")
+    /// Optional controls on the right of the header strip (e.g. the joystick's Enabled switch)
+    property Component headerRightComponent: null
+
+    function _vehicleName() {
+        var v = globals.activeVehicle
+        if (!v || !v.droneModelName) {
+            return ""
+        }
+        return v.droneModelName + " #" + (v.droneUnit > 0 ? ("00" + v.droneUnit).slice(-3) : v.id)
+    }
 
     Component.onCompleted: {
         if(pageLoader.item && pageLoader.item.setupPageCompleted) {
@@ -55,34 +67,90 @@ Item {
         contentHeight:  Math.max(availableHeight, pageLoader.y + pageLoader.item.height)
         clip:           true
 
-        RowLayout {
-            id:                 headingRow
-            width:              availableWidth
-            spacing:            _margins
-            layoutDirection:    Qt.RightToLeft
+        // Header in the app's style: a teal strip with the page and the drone (or the page's own headerTitle),
+        // optional controls on the right (headerRightComponent, the Advanced checkbox), the reason when the page
+        // is locked (armed / flying), then the page description on a dark line below
+        Column {
+            id:     headingRow
+            width:  availableWidth
 
-            QGCCheckBox {
-                id:         advancedCheckBox
-                text:       qsTr("Advanced")
-                visible:    showAdvanced
-            }
-
-            ColumnLayout {
-                spacing:            _margins
-                Layout.fillWidth:   true
-
-                QGCLabel {
-                    Layout.fillWidth:   true
-                    font.pointSize:     ScreenTools.largeFontPointSize
-                    text:               !setupView.enabled ? _pageTitle + "<font color=\"red\">" + qsTr(" (Disabled while the vehicle is %1)").arg(_disableReason) + "</font>" : _pageTitle
-                    visible:            !ScreenTools.isShortScreen
+            Rectangle {
+                width:  parent.width
+                height: Math.max(titleLabel.implicitHeight, headerRight.height) + ScreenTools.defaultFontPixelHeight * 0.5
+                radius: ScreenTools.defaultFontPixelHeight * 0.35
+                color:  "#003b4a"
+                Rectangle {     // square bottom corners when the description line follows
+                    anchors.left:   parent.left
+                    anchors.right:  parent.right
+                    anchors.bottom: parent.bottom
+                    height:         parent.radius
+                    color:          parent.color
+                    visible:        descriptionLine.visible
                 }
 
                 QGCLabel {
-                    Layout.fillWidth:   true
-                    wrapMode:           Text.WordWrap
-                    text:               pageDescription
-                    visible:            pageDescription !== "" && !ScreenTools.isShortScreen
+                    id:                     titleLabel
+                    x:                      _margins
+                    width:                  parent.width - x - headerRight.width - _margins * 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:                   headerTitle
+                    color:                  "white"
+                    font.bold:              true
+                    font.letterSpacing:     1
+                    elide:                  Text.ElideRight
+                }
+
+                Row {
+                    id:                     headerRight
+                    anchors.right:          parent.right
+                    anchors.rightMargin:    _margins
+                    anchors.verticalCenter: parent.verticalCenter
+                    spacing:                _margins
+
+                    QGCLabel {
+                        anchors.verticalCenter: parent.verticalCenter
+                        text:                   qsTr("Disabled while the vehicle is %1").arg(_disableReason)
+                        color:                  "#ff9f43"
+                        font.bold:              true
+                        font.pointSize:         ScreenTools.smallFontPointSize
+                        visible:                !setupView.enabled
+                    }
+                    Loader {
+                        anchors.verticalCenter: parent.verticalCenter
+                        sourceComponent:        headerRightComponent
+                    }
+                    QGCCheckBox {
+                        id:                     advancedCheckBox
+                        anchors.verticalCenter: parent.verticalCenter
+                        text:                   qsTr("Advanced")
+                        visible:                showAdvanced
+                    }
+                }
+            }
+
+            Rectangle {
+                id:         descriptionLine
+                width:      parent.width
+                height:     descriptionLabel.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.45
+                radius:     ScreenTools.defaultFontPixelHeight * 0.35
+                color:      "#2b2d30"
+                visible:    pageDescription !== ""
+                Rectangle {     // square top corners
+                    anchors.left:   parent.left
+                    anchors.right:  parent.right
+                    anchors.top:    parent.top
+                    height:         parent.radius
+                    color:          parent.color
+                }
+                QGCLabel {
+                    id:                     descriptionLabel
+                    x:                      _margins
+                    width:                  parent.width - _margins * 2
+                    anchors.verticalCenter: parent.verticalCenter
+                    text:                   pageDescription
+                    color:                  "#9aa0a6"
+                    font.pointSize:         ScreenTools.smallFontPointSize
+                    wrapMode:               Text.WordWrap
                 }
             }
         }

@@ -204,14 +204,15 @@ Rectangle {
         flickableDirection: Flickable.VerticalFlick
         clip:               true
 
+        // Page list in the app's style: dark rows, lime for the open page, a dot for pages that need setup
         ColumnLayout {
             id:         buttonColumn
-            spacing:    _defaultTextHeight / 2
+            spacing:    _defaultTextHeight * 0.3
 
             Repeater {
                 model:                  _corePlugin ? _corePlugin.settingsPages : []
                 visible:                _corePlugin && _corePlugin.options.combineSettingsAndSetup
-                SubMenuButton {
+                SetupPageButton {
                     imageResource:      modelData.icon
                     setupIndicator:     false
                     exclusiveGroup:     setupButtonGroup
@@ -222,7 +223,7 @@ Rectangle {
                 }
             }
 
-            SubMenuButton {
+            SetupPageButton {
                 id:                 summaryButton
                 imageResource:      "/qmlimages/VehicleSummaryIcon.png"
                 setupIndicator:     false
@@ -234,7 +235,7 @@ Rectangle {
                 onClicked: showSummaryPanel()
             }
 
-            SubMenuButton {
+            SetupPageButton {
                 id:                 firmwareButton
                 imageResource:      "/qmlimages/FirmwareUpgradeIcon.png"
                 setupIndicator:     false
@@ -246,7 +247,7 @@ Rectangle {
                 onClicked: showPanel(this, "FirmwareUpgrade.qml")
             }
 
-            SubMenuButton {
+            SetupPageButton {
                 id:                 px4FlowButton
                 exclusiveGroup:     setupButtonGroup
                 visible:            QGroundControl.multiVehicleManager.activeVehicle ? QGroundControl.multiVehicleManager.activeVehicle.vehicleLinkManager.primaryLinkIsPX4Flow : false
@@ -256,7 +257,7 @@ Rectangle {
                 onClicked:          showPanel(this, "PX4FlowSensor.qml")
             }
 
-            SubMenuButton {
+            SetupPageButton {
                 id:                 joystickButton
                 imageResource:      "/qmlimages/Joystick.png"
                 setupIndicator:     true
@@ -276,7 +277,7 @@ Rectangle {
                 id:     componentRepeater
                 model:  _fullParameterVehicleAvailable ? QGroundControl.multiVehicleManager.activeVehicle.autopilot.vehicleComponents : 0
 
-                SubMenuButton {
+                SetupPageButton {
                     imageResource:      modelData.iconResource
                     setupIndicator:     modelData.requiresSetup
                     setupComplete:      modelData.setupComplete
@@ -288,7 +289,7 @@ Rectangle {
                 }
             }
 
-            SubMenuButton {
+            SetupPageButton {
                 setupIndicator:     false
                 exclusiveGroup:     setupButtonGroup
                 visible:            QGroundControl.multiVehicleManager.parameterReadyVehicleAvailable &&
@@ -310,7 +311,7 @@ Rectangle {
         anchors.left:           buttonScroll.right
         anchors.top:            parent.top
         anchors.bottom:         parent.bottom
-        width:                  3
+        width:                  1
         color:                  qgcPal.windowShade
     }
 

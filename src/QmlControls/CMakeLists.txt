@@ -126,6 +126,7 @@ add_custom_target(QmlControlsQml
 		RoundButton.qml
 		ScreenTools.qml
 		SectionHeader.qml
+		SetupCard.qml
 		SliderSwitch.qml
 		SubMenuButton.qml
 		ToolStrip.qml

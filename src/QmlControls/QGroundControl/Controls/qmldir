@@ -97,6 +97,7 @@ RCChannelMonitor                        1.0 RCChannelMonitor.qml
 RCToParamDialog                         1.0 RCToParamDialog.qml
 RoundButton                             1.0 RoundButton.qml
 SectionHeader                           1.0 SectionHeader.qml
+SetupCard                               1.0 SetupCard.qml
 SetupPage                               1.0 SetupPage.qml
 SignalStrength                          1.0 SignalStrength.qml
 SimpleItemMapVisuals                    1.0 SimpleItemMapVisuals.qml
