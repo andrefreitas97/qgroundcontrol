@@ -411,11 +411,19 @@ void NTRIPTCPLink::_hardwareConnect()
                            << "-> peer" << _socket->peerAddress().toString() << ":" << _socket->peerPort();
     };
 
+    // SENTINELA: connect without blocking this thread. The old blocking waitForConnected /
+    // waitForEncrypted (10 s) kept a queued stop request waiting, and stopNTRIP() on the GUI
+    // thread waits for this thread to finish, so switching NTRIP off while the caster was not
+    // answering froze the app for up to 10 s. Failures now arrive through errorOccurred
+    // (refused, host not found...) or the timeout below; both report once and retry.
     if (_useSpartn) {
         QSslSocket* sslSocket = qobject_cast<QSslSocket*>(_socket);
         Q_ASSERT(sslSocket);
 
-        QObject::connect(sslSocket, &QSslSocket::encrypted, this, [sendHttpRequest]() {
+        QObject::connect(sslSocket, &QSslSocket::encrypted, this, [this, sendHttpRequest]() {
+            if (_stopping.load() || !_socket) {
+                return;
+            }
             qCDebug(NTRIPLog) << "SPARTN TLS connection established";
             sendHttpRequest();
         }, Qt::DirectConnection);
@@ -428,32 +436,39 @@ void NTRIPTCPLink::_hardwareConnect()
         }, Qt::DirectConnection);
 
         sslSocket->connectToHostEncrypted(_hostAddress, static_cast<quint16>(_port));
-
-        if (!sslSocket->waitForEncrypted(10000)) {
-            qCDebug(NTRIPLog) << "NTRIP TLS socket failed to establish encryption";
-            _reportError(_socket->errorString());
-            _scheduleReconnect();
-            return;
-        }
-
-        if (sslSocket->isEncrypted()) {
-            sendHttpRequest();
-        }
     } else {
-        QTcpSocket* tcpSocket = qobject_cast<QTcpSocket*>(_socket);
-        Q_ASSERT(tcpSocket);
+        QTcpSocket* tcpSocket = _socket;
+
+        QObject::connect(tcpSocket, &QTcpSocket::connected, this, [this, sendHttpRequest]() {
+            if (_stopping.load() || !_socket) {
+                return;
+            }
+            sendHttpRequest();
+        }, Qt::DirectConnection);
 
         tcpSocket->connectToHost(_hostAddress, static_cast<quint16>(_port));
+    }
 
-        if (!tcpSocket->waitForConnected(10000)) {
-            qCDebug(NTRIPLog) << "NTRIP Socket failed to connect";
-            _reportError(_socket->errorString());
-            _scheduleReconnect();
+    // Give up on this attempt if the caster has not answered in time. The socket is the
+    // timer's context, so the timer is dropped if the socket is deleted first (stop/retry).
+    QTimer::singleShot(kConnectTimeoutMs, _socket, [this, sock = _socket]() {
+        if (_stopping.load() || sock != _socket) {
             return;
         }
-
-        sendHttpRequest();
-    }
+        const bool up = _useSpartn ? static_cast<QSslSocket*>(sock)->isEncrypted()
+                                   : (sock->state() == QAbstractSocket::ConnectedState);
+        if (up) {
+            return;
+        }
+        qCDebug(NTRIPLog) << (_useSpartn ? "NTRIP TLS socket failed to establish encryption"
+                                         : "NTRIP Socket failed to connect");
+        // Detach first so aborting does not report a second error
+        QObject::disconnect(_readyReadConn);
+        QObject::disconnect(sock, nullptr, this, nullptr);
+        sock->abort();
+        _reportError(tr("Socket operation timed out"));
+        _scheduleReconnect();
+    });
 }
 
 void NTRIPTCPLink::_parse(const QByteArray& buffer)

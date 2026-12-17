@@ -39,6 +39,10 @@ Rectangle {
         if (globals.commingFromRIDIndicator) {
             __rightPanel.source = "qrc:/qml/RemoteIDSettings.qml"
             globals.commingFromRIDIndicator = false
+        } else if (globals.settingsStartPage !== "") {
+            // Opened from a shortcut (e.g. the Config menu's NTRIP settings)
+            __rightPanel.source = globals.settingsStartPage
+            globals.settingsStartPage = ""
         } else {
             __rightPanel.source = QGroundControl.corePlugin.settingsPages[QGroundControl.corePlugin.defaultSettings].url
         }

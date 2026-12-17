@@ -79,7 +79,11 @@ Rectangle {
                         anchors.right:      parent.right
                         font.pointSize:     ScreenTools.smallFontPointSize
                         wrapMode:           Text.WordWrap
-                        text:               qsTr("Note: Reboot NTRIP connection everytime any paramater is changed.")
+                        // SENTINELA: the connection only reads the settings when it starts, so they are
+                        // locked while it is on (an edit would silently not apply until a reconnect)
+                        color:              ntripGrid.editable ? qgcPal.text : qgcPal.colorOrange
+                        text:               ntripGrid.editable ? qsTr("Changes apply the next time the connection is turned on.")
+                                                               : qsTr("Turn the connection off to change these settings.")
                     }
 
                     GridLayout {
@@ -91,14 +95,15 @@ Rectangle {
                         columns:                    2
 
                         property var  ntrip:      QGroundControl.settingsManager.ntripSettings
-                        property Fact enabled:    ntrip.ntripServerConnectEnabled
+                        property Fact enableFact: ntrip.ntripServerConnectEnabled
+                        readonly property bool editable: !enableFact.rawValue
 
                         // Enable/disable NTRIP
                         FactCheckBox {
                             Layout.fillWidth:   true
-                            text:               ntripGrid.enabled.shortDescription
-                            fact:               ntripGrid.enabled
-                            visible:            ntripGrid.enabled.visible
+                            text:               ntripGrid.enableFact.shortDescription
+                            fact:               ntripGrid.enableFact
+                            visible:            ntripGrid.enableFact.visible
                         }
 
                         // Status line
@@ -134,55 +139,65 @@ Rectangle {
                         QGCLabel {
                             text:                       ntripGrid.ntrip.ntripServerHostAddress.shortDescription
                             visible:                    ntripGrid.ntrip.ntripServerHostAddress.visible
+                            enabled:                    ntripGrid.editable
                         }
                         FactTextField {
                             Layout.fillWidth:           true
                             fact:                       ntripGrid.ntrip.ntripServerHostAddress
                             visible:                    ntripGrid.ntrip.ntripServerHostAddress.visible
+                            enabled:                    ntripGrid.editable
                         }
 
                         // Port
                         QGCLabel {
                             text:                       ntripGrid.ntrip.ntripServerPort.shortDescription
                             visible:                    ntripGrid.ntrip.ntripServerPort.visible
+                            enabled:                    ntripGrid.editable
                         }
                         FactTextField {
                             Layout.fillWidth:           true
                             fact:                       ntripGrid.ntrip.ntripServerPort
                             visible:                    ntripGrid.ntrip.ntripServerPort.visible
+                            enabled:                    ntripGrid.editable
                         }
 
                         // Username
                         QGCLabel {
                             text:                       ntripGrid.ntrip.ntripUsername.shortDescription
                             visible:                    ntripGrid.ntrip.ntripUsername.visible
+                            enabled:                    ntripGrid.editable
                         }
                         FactTextField {
                             Layout.fillWidth:           true
                             fact:                       ntripGrid.ntrip.ntripUsername
                             visible:                    ntripGrid.ntrip.ntripUsername.visible
+                            enabled:                    ntripGrid.editable
                         }
 
                         // Password
                         QGCLabel {
                             text:                       ntripGrid.ntrip.ntripPassword.shortDescription
                             visible:                    ntripGrid.ntrip.ntripPassword.visible
+                            enabled:                    ntripGrid.editable
                         }
                         FactTextField {
                             Layout.fillWidth:           true
                             fact:                       ntripGrid.ntrip.ntripPassword
                             visible:                    ntripGrid.ntrip.ntripPassword.visible
+                            enabled:                    ntripGrid.editable
                         }
 
                         // Mountpoint
                         QGCLabel {
                             text:                       ntripGrid.ntrip.ntripMountpoint.shortDescription
                             visible:                    ntripGrid.ntrip.ntripMountpoint.visible
+                            enabled:                    ntripGrid.editable
                         }
                         FactTextField {
                             Layout.fillWidth:           true
                             fact:                       ntripGrid.ntrip.ntripMountpoint
                             visible:                    ntripGrid.ntrip.ntripMountpoint.visible
+                            enabled:                    ntripGrid.editable
                         }
 
                         // Whitelist

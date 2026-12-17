@@ -288,7 +288,9 @@ Component {
             id:                         configGrid
             anchors.margins:            _margins
             anchors.top:                parent.top
-            anchors.horizontalCenter:   parent.horizontalCenter
+            // No horizontalCenter anchor: QGCPopupDialog sizes its content box to childrenRect, so
+            // centring in it made the box width depend on itself (binding loop on "width" in
+            // QGCPopupDialog.qml whenever the menu changed width, e.g. a long NTRIP status)
             spacing:                    ScreenTools.defaultFontPixelWidth
 
             readonly property color _cardColor: "#2a2c2f"
@@ -317,6 +319,9 @@ Component {
                             Layout.fillWidth:       true
                             Layout.preferredHeight: payloadTitle.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.5
                             color:                  "#003b4a"
+                            // Rounded top corners like the card (clip does not clip to a radius)
+                            radius:                 ScreenTools.defaultFontPixelHeight * 0.4
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
                             QGCLabel {
                                 id:                     payloadTitle
                                 x:                      ScreenTools.defaultFontPixelWidth
@@ -487,6 +492,9 @@ Component {
                             Layout.fillWidth:       true
                             Layout.preferredHeight: positioningTitle.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.5
                             color:                  "#003b4a"
+                            // Rounded top corners like the card (clip does not clip to a radius)
+                            radius:                 ScreenTools.defaultFontPixelHeight * 0.4
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
                             QGCLabel {
                                 id:                     positioningTitle
                                 x:                      ScreenTools.defaultFontPixelWidth
@@ -556,17 +564,61 @@ Component {
                             checked:            showNtripON
                             onClicked:          ntripEnabledFact.rawValue = checked
                         }
-                        QGCLabel {
-                            Layout.alignment:       Qt.AlignVCenter
-                            Layout.minimumWidth:    _statusColWidth
-                            // Error texts can be long (e.g. mountpoint not found): wrap instead of widening the menu
-                            Layout.maximumWidth:    _statusColWidth * 1.6
-                            wrapMode:               Text.WordWrap
-                            text:                   ntripEnabledFact.rawValue ? ntripStatusText : qsTr("Off")
-                            color:                  ntripStatusColor
+                        RowLayout {
+                            Layout.fillWidth:   true
+                            Layout.alignment:   Qt.AlignVCenter
+                            spacing:            ScreenTools.defaultFontPixelWidth
+
+                            QGCLabel {
+                                Layout.alignment:       Qt.AlignVCenter
+                                Layout.minimumWidth:    _statusColWidth
+                                // Error texts can be long (e.g. mountpoint not found): wrap instead of widening the menu
+                                Layout.maximumWidth:    _statusColWidth * 1.6
+                                wrapMode:               Text.WordWrap
+                                text:                   ntripEnabledFact.rawValue ? ntripStatusText : qsTr("Off")
+                                color:                  ntripStatusColor
+                            }
+
+                            // Pushes the settings button to the right edge
+                            Item {
+                                Layout.fillWidth:       true
+                                Layout.preferredHeight: 1
+                            }
+
+                            // Shortcut to the NTRIP page of Application Settings (mountpoint, caster, credentials)
+                            Rectangle {
+                                Layout.alignment:       Qt.AlignVCenter | Qt.AlignRight
+                                Layout.preferredWidth:  ScreenTools.defaultFontPixelHeight * 1.7
+                                Layout.preferredHeight: ScreenTools.defaultFontPixelHeight * 1.45
+                                radius:                 ScreenTools.defaultFontPixelHeight * 0.25
+                                color:                  ntripSettingsMouse.pressed ? "#003b4a" : "#1d1f21"
+                                border.width:           1
+                                border.color:           ntripSettingsMouse.pressed ? "#c2e76b" : "#0f6275"
+
+                                QGCColoredImage {
+                                    anchors.centerIn:   parent
+                                    width:              ScreenTools.defaultFontPixelHeight * 0.9
+                                    height:             width
+                                    sourceSize.width:   width
+                                    fillMode:           Image.PreserveAspectFit
+                                    source:             "/res/sliders.svg"
+                                    color:              "#c2e76b"
+                                }
+
+                                MouseArea {
+                                    id:                 ntripSettingsMouse
+                                    anchors.fill:       parent
+                                    anchors.margins:    -ScreenTools.defaultFontPixelHeight * 0.3     // easier to hit
+                                    onClicked: {
+                                        configMenuDialog.close()
+                                        globals.settingsStartPage = "qrc:/qml/NTRIPSettings.qml"
+                                        mainWindow.showSettingsTool()
+                                    }
+                                }
+                            }
                         }
 
-                        // ---- NTRIP mountpoint (read-only, to check it at a glance; edit in Application Settings) ----
+                        // ---- NTRIP mountpoint (read-only, to check it at a glance; edited in Application Settings) ----
                         Item { Layout.preferredWidth: _iconSize; Layout.preferredHeight: 1 }
                         QGCLabel {
                             property string _mount: QGroundControl.settingsManager.ntripSettings.ntripMountpoint.rawValue
@@ -643,6 +695,9 @@ Component {
                             Layout.fillWidth:       true
                             Layout.preferredHeight: flightTitle.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.5
                             color:                  "#003b4a"
+                            // Rounded top corners like the card (clip does not clip to a radius)
+                            radius:                 ScreenTools.defaultFontPixelHeight * 0.4
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
                             QGCLabel {
                                 id:                     flightTitle
                                 x:                      ScreenTools.defaultFontPixelWidth
@@ -737,6 +792,9 @@ Component {
                             Layout.fillWidth:       true
                             Layout.preferredHeight: safetyTitle.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.5
                             color:                  "#003b4a"
+                            // Rounded top corners like the card (clip does not clip to a radius)
+                            radius:                 ScreenTools.defaultFontPixelHeight * 0.4
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
                             QGCLabel {
                                 id:                     safetyTitle
                                 x:                      ScreenTools.defaultFontPixelWidth
@@ -851,6 +909,9 @@ Component {
                             Layout.fillWidth:       true
                             Layout.preferredHeight: lightsTitle.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.5
                             color:                  "#003b4a"
+                            // Rounded top corners like the card (clip does not clip to a radius)
+                            radius:                 ScreenTools.defaultFontPixelHeight * 0.4
+                            Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
                             QGCLabel {
                                 id:                     lightsTitle
                                 x:                      ScreenTools.defaultFontPixelWidth

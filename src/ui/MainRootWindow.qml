@@ -93,6 +93,7 @@ ApplicationWindow {
 
         // Property to manage RemoteID quick acces to settings page
         property bool               commingFromRIDIndicator:        false
+        property string             settingsStartPage:              ""      ///< Application Settings opens on this page once (e.g. NTRIP from the Config menu)
     }
 
     /// Default color palette used throughout the UI

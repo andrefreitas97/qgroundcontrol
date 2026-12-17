@@ -69,50 +69,17 @@ Popup {
     property real   _contentMargin:     ScreenTools.defaultFontPixelHeight / 2
     property real   _popupDoubleInset:  ScreenTools.defaultFontPixelHeight * 2
     property real   _maxContentWidth:   parent.width - _popupDoubleInset
-    property real   _maxContentHeight:  parent.height - titleRowLayout.height - _popupDoubleInset
+    property real   _maxContentHeight:  parent.height - titleRowLayout.height - _titleInset * 2 - _popupDoubleInset
 
-    background: Item {
-        Rectangle {
-            anchors.left:   parent.left
-            anchors.top:    parent.top
-            width:          _frameSize
-            height:         _frameSize
-            color:          _pal.text
-            visible:        enabled
-        }
+    // Rounded window, like the other panels and popups of the app (it had square corners with small
+    // frame marks at each corner)
+    property real   _windowRadius:      ScreenTools.defaultFontPixelHeight * 0.5
+    // The title row sits this far inside the teal bar, so its buttons clear the rounded corner
+    property real   _titleInset:        ScreenTools.defaultFontPixelWidth * 0.5
 
-        Rectangle {
-            anchors.right:  parent.right
-            anchors.top:    parent.top
-            width:          _frameSize
-            height:         _frameSize
-            color:          _pal.text
-            visible:        enabled
-        }
-
-        Rectangle {
-            anchors.left:   parent.left
-            anchors.bottom: parent.bottom
-            width:          _frameSize
-            height:         _frameSize
-            color:          _pal.text
-            visible:        enabled
-        }
-
-        Rectangle {
-            anchors.right:  parent.right
-            anchors.bottom: parent.bottom
-            width:          _frameSize
-            height:         _frameSize
-            color:          _pal.text
-            visible:        enabled
-        }
-
-        Rectangle {
-            anchors.margins:    _root.padding
-            anchors.fill:       parent
-            color:              _pal.window
-        }
+    background: Rectangle {
+        color:  _pal.window
+        radius: _root._windowRadius
     }
 
     Component.onCompleted: {
@@ -232,10 +199,13 @@ Popup {
     }
 
     // Title bar: Pantone 309 C (#003b4a), the brand teal of the toolbar line and popup headers
+    // Rounded top corners (inside the window's own rounding), square bottom
     Rectangle {
-        width:  titleRowLayout.width
-        height: titleRowLayout.height
+        width:  mainColumnLayout.width
+        height: titleRowLayout.y + titleRowLayout.height + _titleInset
         color:  "#003b4a"
+        radius: Math.max(0, _root._windowRadius - _root.padding)
+        Rectangle { anchors.bottom: parent.bottom; width: parent.width; height: parent.radius; color: parent.color }
     }
 
     ColumnLayout {
@@ -245,6 +215,8 @@ Popup {
         RowLayout {
             id:                 titleRowLayout
             Layout.fillWidth:   true
+            Layout.topMargin:   _titleInset
+            Layout.rightMargin: _titleInset
 
             QGCLabel {
                 Layout.leftMargin:  ScreenTools.defaultFontPixelWidth

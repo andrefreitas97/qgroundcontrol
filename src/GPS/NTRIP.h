@@ -126,6 +126,7 @@ private:
     std::atomic<bool> _stopping{false};
     QMetaObject::Connection _readyReadConn;
 
+    static constexpr int kConnectTimeoutMs = 10000;   // one connection attempt (TCP or TLS)
     static constexpr int kFirstRetryMs = 3000;
     static constexpr int kMaxRetryMs   = 60000;
     bool _errorReported    = false;     // this attempt already reported a failure
