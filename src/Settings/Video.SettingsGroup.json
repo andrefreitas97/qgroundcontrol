@@ -271,7 +271,7 @@
 },
 {
     "name":             "enableCameraMenu",
-    "shortDesc": "Enable Camera Menu",
+    "shortDesc": "Enable Legacy Camera Menu",
     "longDesc":  "Enable or Disable Camera Menu.",
     "type":             "bool",
     "default":     false

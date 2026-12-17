@@ -577,9 +577,8 @@ QList<MAV_CMD> APMFirmwarePlugin::supportedMissionCommands(QGCMAVLink::VehicleCl
         supportedCommands += flightCommands;
     }
 
-    if (qgcApp()->toolbox()->settingsManager()->planViewSettings()->useConditionGate()->rawValue().toBool()) {
-        supportedCommands.append(MAV_CMD_CONDITION_GATE);
-    }
+    // SENTINELA: MAV_CMD_CONDITION_GATE is not offered (ArduPilot Copter does not run it), so survey /
+    // corridor patterns always use waypoints, whatever the old "use condition gate" setting says
 
     return supportedCommands;
 }

@@ -282,10 +282,11 @@ Rectangle {
         property var innerWidth:   settingsItem.width
 
         // Properties to position flickable
-        property var armstatusY:    armStatusLabel.y
-        property var gpsY:          gpsLabel.y
-        property var basicIDY:      basicIDLabel.y
-        property var operatorIDY:   operatorIDLabel.y
+        // (the sections sit inside ridSettings, under the Enable section)
+        property var armstatusY:    ridSettings.y + armStatusLabel.y
+        property var gpsY:          ridSettings.y + gpsLabel.y
+        property var basicIDY:      ridSettings.y + basicIDLabel.y
+        property var operatorIDY:   ridSettings.y + operatorIDLabel.y
 
         Item {
             id:     outerItem
@@ -298,636 +299,677 @@ Rectangle {
                 spacing:                    _margins
 
                 // -----------------------------------------------------------------------------------------
-                // ---------------------------------------- ARM STATUS -----------------------------------------
-                // Arm status error
+                // ---------------------------------------- ENABLE ------------------------------------------
+                // SENTINELA: the Enable Remote ID switch lives here (it was in General settings). Every
+                // setting below is disabled until it is on.
                 SettingsSectionHeader {
-                    id:                 armStatusLabel
-                    text:               qsTr("ARM STATUS")
-                    visible:            _activeVehicle && !_activeVehicle.remoteIDManager.armStatusGood
+                    text:               qsTr("Remote ID")
                 }
 
                 Rectangle {
-                    id:                     armStatusRectangle
-                    Layout.preferredHeight: armStatusGrid.height + (_margins * 2)
-                    Layout.preferredWidth:  armStatusGrid.width + (_margins * 2)
-                    color:                  qgcPal.windowShade
+                    Layout.preferredHeight: enableColumn.height + (_margins * 2)
+                    Layout.preferredWidth:  enableColumn.width + (_margins * 2)
                     Layout.fillWidth:       true
-                    border.width:           _borderWidth
-                    border.color:           _activeRID ? (_activeVehicle.remoteIDManager.armStatusGood ? color : qgcPal.colorRed) : color
+                    color:                  qgcPal.windowShade
 
-                    visible:                _activeVehicle && !_activeVehicle.remoteIDManager.armStatusGood
+                    Column {
+                        id:                 enableColumn
+                        anchors.margins:    _margins
+                        anchors.top:        parent.top
+                        anchors.left:       parent.left
+                        spacing:            _margins * 0.5
 
-                    GridLayout {
-                        id:                         armStatusGrid
-                        anchors.margins:            _margins
-                        anchors.top:                parent.top
-                        anchors.horizontalCenter:   parent.horizontalCenter
-                        columns:                    2
-                        rowSpacing:                 _margins * 3
-                        columnSpacing:              _margins * 2
-
-                        QGCLabel {
-                            text:               qsTr("Arm status error: ")
-                            Layout.fillWidth:   true
+                        FactCheckBox {
+                            text:       qsTr("Enable Remote ID")
+                            fact:       QGroundControl.settingsManager.remoteIDSettings.enable
                         }
                         QGCLabel {
-                            text:               _activeVehicle ? _activeVehicle.remoteIDManager.armStatusError : ""
-                            Layout.fillWidth:   true
+                            width:          _labelWidth + _valueWidth
+                            wrapMode:       Text.WordWrap
+                            font.pointSize: ScreenTools.smallFontPointSize
+                            text:           qsTr("Sends your position and the IDs below to the drone's Remote ID module, and shows the Remote ID icon in the toolbar. The broadcast itself is made by the module on the drone.")
                         }
                     }
                 }
-                // -----------------------------------------------------------------------------------------
 
-                // ---------------------------------------- REGION -----------------------------------------
-                // Region of operation to accomodate for different requirements
-                SettingsSectionHeader {
-                    id:                 regionLabel
-                    text:               qsTr("Region")
-                }
+                ColumnLayout {
+                    id:                 ridSettings
+                    Layout.fillWidth:   true
+                    spacing:            _margins
+                    enabled:            QGroundControl.settingsManager.remoteIDSettings.enable.rawValue
 
-                Rectangle {
-                    id:                     regionRectangle
-                    Layout.preferredHeight: regionGrid.height + (_margins * 2)
-                    Layout.preferredWidth:  regionGrid.width + (_margins * 2)
-                    color:                  qgcPal.windowShade
-                    visible:                true
-                    Layout.fillWidth:       true
+                    // -----------------------------------------------------------------------------------------
+                    // ---------------------------------------- ARM STATUS -----------------------------------------
+                    // Arm status error
+                    SettingsSectionHeader {
+                        id:                 armStatusLabel
+                        text:               qsTr("ARM STATUS")
+                        visible:            _activeVehicle && !_activeVehicle.remoteIDManager.armStatusGood
+                    }
 
-                    GridLayout {
-                        id:                         regionGrid
-                        anchors.margins:            _margins
-                        anchors.top:                parent.top
-                        anchors.horizontalCenter:   parent.horizontalCenter
-                        columns:                    2
-                        rowSpacing:                 _margins * 3
-                        columnSpacing:              _margins * 2
+                    Rectangle {
+                        id:                     armStatusRectangle
+                        Layout.preferredHeight: armStatusGrid.height + (_margins * 2)
+                        Layout.preferredWidth:  armStatusGrid.width + (_margins * 2)
+                        color:                  qgcPal.windowShade
+                        Layout.fillWidth:       true
+                        border.width:           _borderWidth
+                        border.color:           _activeRID ? (_activeVehicle.remoteIDManager.armStatusGood ? color : qgcPal.colorRed) : color
 
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.region.shortDescription
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.region.visible
-                            Layout.fillWidth:   true
+                        visible:                _activeVehicle && !_activeVehicle.remoteIDManager.armStatusGood
+
+                        GridLayout {
+                            id:                         armStatusGrid
+                            anchors.margins:            _margins
+                            anchors.top:                parent.top
+                            anchors.horizontalCenter:   parent.horizontalCenter
+                            columns:                    2
+                            rowSpacing:                 _margins * 3
+                            columnSpacing:              _margins * 2
+
+                            QGCLabel {
+                                text:               qsTr("Arm status error: ")
+                                Layout.fillWidth:   true
+                            }
+                            QGCLabel {
+                                text:               _activeVehicle ? _activeVehicle.remoteIDManager.armStatusError : ""
+                                Layout.fillWidth:   true
+                            }
                         }
-                        FactComboBox {
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.region
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.region.visible
-                            Layout.fillWidth:   true
-                            sizeToContents:     true
-                            // In case we change from EU to FAA having the location Type to FIXED, since its not supported in FAA
-                            // we need to change it to Live GNSS
-                            onActivated: {
-                                if (currentIndex == RemoteIDSettings.RegionOperation.FAA && QGroundControl.settingsManager.remoteIDSettings.locationType.value != RemoteIDSettings.LocationType.LIVE)
-                                QGroundControl.settingsManager.remoteIDSettings.locationType.value = RemoteIDSettings.LocationType.LIVE
+                    }
+                    // -----------------------------------------------------------------------------------------
+
+                    // ---------------------------------------- REGION -----------------------------------------
+                    // Region of operation to accomodate for different requirements
+                    SettingsSectionHeader {
+                        id:                 regionLabel
+                        text:               qsTr("Region")
+                    }
+
+                    Rectangle {
+                        id:                     regionRectangle
+                        Layout.preferredHeight: regionGrid.height + (_margins * 2)
+                        Layout.preferredWidth:  regionGrid.width + (_margins * 2)
+                        color:                  qgcPal.windowShade
+                        visible:                true
+                        Layout.fillWidth:       true
+
+                        GridLayout {
+                            id:                         regionGrid
+                            anchors.margins:            _margins
+                            anchors.top:                parent.top
+                            anchors.horizontalCenter:   parent.horizontalCenter
+                            columns:                    2
+                            rowSpacing:                 _margins * 3
+                            columnSpacing:              _margins * 2
+
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.region.shortDescription
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.region.visible
+                                Layout.fillWidth:   true
+                            }
+                            FactComboBox {
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.region
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.region.visible
+                                Layout.fillWidth:   true
+                                sizeToContents:     true
+                                // In case we change from EU to FAA having the location Type to FIXED, since its not supported in FAA
+                                // we need to change it to Live GNSS
+                                onActivated: {
+                                    if (currentIndex == RemoteIDSettings.RegionOperation.FAA && QGroundControl.settingsManager.remoteIDSettings.locationType.value != RemoteIDSettings.LocationType.LIVE)
+                                    QGroundControl.settingsManager.remoteIDSettings.locationType.value = RemoteIDSettings.LocationType.LIVE
+                                }
+                            }
+
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.classificationType.shortDescription
+                                visible:            _regionOperation == RemoteIDSettings.RegionOperation.EU
+                                Layout.fillWidth:   true
+                            }
+                            FactComboBox {
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.classificationType
+                                visible:            _regionOperation == RemoteIDSettings.RegionOperation.EU
+                                Layout.fillWidth:   true
+                                sizeToContents:     true
+                            }
+
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.categoryEU.shortDescription
+                                visible:            (_classificationType == RemoteIDSettings.ClassificationType.EU) && (_regionOperation == RemoteIDSettings.RegionOperation.EU)
+                                Layout.fillWidth:   true
+                            }
+                            FactComboBox {
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.categoryEU
+                                visible:            (_classificationType == RemoteIDSettings.ClassificationType.EU) && (_regionOperation == RemoteIDSettings.RegionOperation.EU)
+                                Layout.fillWidth:   true
+                                sizeToContents:     true
+                            }
+
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.classEU.shortDescription
+                                visible:            (_classificationType == RemoteIDSettings.ClassificationType.EU) && (_regionOperation == RemoteIDSettings.RegionOperation.EU)
+                                Layout.fillWidth:   true
+                            }
+                            FactComboBox {
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.classEU
+                                visible:            (_classificationType == RemoteIDSettings.ClassificationType.EU) && (_regionOperation == RemoteIDSettings.RegionOperation.EU)
+                                Layout.fillWidth:   true
+                                sizeToContents:     true
+                            }
+                        }
+                    }
+                    // -----------------------------------------------------------------------------------------
+
+                    // ----------------------------------------- GPS -------------------------------------------
+                    // Data representation and connection options for GCS GPS.
+                    SettingsSectionHeader {
+                        id:                 gpsLabel
+                        text:               qsTr("GPS GCS")
+                    }
+
+                    Rectangle {
+                        id:                     gpsRectangle
+                        Layout.preferredHeight: gpsGrid.height + gpsGridData.height + (_margins * 3)
+                        Layout.preferredWidth:  gpsGrid.width + (_margins * 2)
+                        color:                  qgcPal.windowShade
+                        visible:                true
+                        Layout.fillWidth:       true
+
+                        border.width:   _borderWidth
+                        border.color:   _activeRID ? (_activeVehicle.remoteIDManager.gcsGPSGood ? color : qgcPal.colorRed) : color
+
+                        property var locationTypeValue: QGroundControl.settingsManager.remoteIDSettings.locationType.value
+
+                        // In case we change from FAA to EU region, having selected Location Type FIXED,
+                        // We have to change the currentindex to the locationType forced when we change region
+                        onLocationTypeValueChanged: {
+                            if (locationTypeComboBox.currentIndex != locationTypeValue) {
+                                locationTypeComboBox.currentIndex = locationTypeValue
                             }
                         }
 
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.classificationType.shortDescription
-                            visible:            _regionOperation == RemoteIDSettings.RegionOperation.EU
-                            Layout.fillWidth:   true
-                        }
-                        FactComboBox {
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.classificationType
-                            visible:            _regionOperation == RemoteIDSettings.RegionOperation.EU
-                            Layout.fillWidth:   true
-                            sizeToContents:     true
-                        }
+                        GridLayout {
+                            id:                         gpsGridData
+                            anchors.margins:            _margins
+                            anchors.top:                parent.top
+                            anchors.horizontalCenter:   parent.horizontalCenter
+                            rowSpacing:                 _margins
+                            columns:                    2
+                            columnSpacing:              _margins * 2
 
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.categoryEU.shortDescription
-                            visible:            (_classificationType == RemoteIDSettings.ClassificationType.EU) && (_regionOperation == RemoteIDSettings.RegionOperation.EU)
-                            Layout.fillWidth:   true
-                        }
-                        FactComboBox {
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.categoryEU
-                            visible:            (_classificationType == RemoteIDSettings.ClassificationType.EU) && (_regionOperation == RemoteIDSettings.RegionOperation.EU)
-                            Layout.fillWidth:   true
-                            sizeToContents:     true
-                        }
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.locationType.shortDescription
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.locationType.visible
+                                Layout.fillWidth:   true
+                            }
+                            FactComboBox {
+                                id:                 locationTypeComboBox
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.locationType
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.locationType.visible
+                                Layout.fillWidth:   true
+                                sizeToContents:     true
 
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.classEU.shortDescription
-                            visible:            (_classificationType == RemoteIDSettings.ClassificationType.EU) && (_regionOperation == RemoteIDSettings.RegionOperation.EU)
-                            Layout.fillWidth:   true
-                        }
-                        FactComboBox {
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.classEU
-                            visible:            (_classificationType == RemoteIDSettings.ClassificationType.EU) && (_regionOperation == RemoteIDSettings.RegionOperation.EU)
-                            Layout.fillWidth:   true
-                            sizeToContents:     true
-                        }
-                    }
-                }
-                // -----------------------------------------------------------------------------------------
-
-                // ----------------------------------------- GPS -------------------------------------------
-                // Data representation and connection options for GCS GPS.
-                SettingsSectionHeader {
-                    id:                 gpsLabel
-                    text:               qsTr("GPS GCS")
-                }
-
-                Rectangle {
-                    id:                     gpsRectangle
-                    Layout.preferredHeight: gpsGrid.height + gpsGridData.height + (_margins * 3)
-                    Layout.preferredWidth:  gpsGrid.width + (_margins * 2)
-                    color:                  qgcPal.windowShade
-                    visible:                true
-                    Layout.fillWidth:       true
-
-                    border.width:   _borderWidth
-                    border.color:   _activeRID ? (_activeVehicle.remoteIDManager.gcsGPSGood ? color : qgcPal.colorRed) : color
-
-                    property var locationTypeValue: QGroundControl.settingsManager.remoteIDSettings.locationType.value
-
-                    // In case we change from FAA to EU region, having selected Location Type FIXED,
-                    // We have to change the currentindex to the locationType forced when we change region
-                    onLocationTypeValueChanged: {
-                        if (locationTypeComboBox.currentIndex != locationTypeValue) {
-                            locationTypeComboBox.currentIndex = locationTypeValue
-                        }
-                    }
-
-                    GridLayout {
-                        id:                         gpsGridData
-                        anchors.margins:            _margins
-                        anchors.top:                parent.top
-                        anchors.horizontalCenter:   parent.horizontalCenter
-                        rowSpacing:                 _margins
-                        columns:                    2
-                        columnSpacing:              _margins * 2
-
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.locationType.shortDescription
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.locationType.visible
-                            Layout.fillWidth:   true
-                        }
-                        FactComboBox {
-                            id:                 locationTypeComboBox
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.locationType
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.locationType.visible
-                            Layout.fillWidth:   true
-                            sizeToContents:     true
-
-                            onActivated: {
-                                // FAA doesnt allow to set a Fixed position. Is either Live GNSS or Takeoff
-                                if (_regionOperation == RemoteIDSettings.RegionOperation.FAA) {
-                                    if (currentIndex != 1) {
-                                       QGroundControl.settingsManager.remoteIDSettings.locationType.value = 1
-                                        currentIndex = 1
-                                    }
-                                } else {
-                                    // TODO: this lines below efectively disable TAKEOFF option. Uncoment when we add support for it
-                                    if (currentIndex == 0) {
-                                        QGroundControl.settingsManager.remoteIDSettings.locationType.value = 1
-                                        currentIndex = 1
+                                onActivated: {
+                                    // FAA doesnt allow to set a Fixed position. Is either Live GNSS or Takeoff
+                                    if (_regionOperation == RemoteIDSettings.RegionOperation.FAA) {
+                                        if (currentIndex != 1) {
+                                           QGroundControl.settingsManager.remoteIDSettings.locationType.value = 1
+                                            currentIndex = 1
+                                        }
                                     } else {
-                                        QGroundControl.settingsManager.remoteIDSettings.locationType.value = index
-                                        currentIndex = index
+                                        // TODO: this lines below efectively disable TAKEOFF option. Uncoment when we add support for it
+                                        if (currentIndex == 0) {
+                                            QGroundControl.settingsManager.remoteIDSettings.locationType.value = 1
+                                            currentIndex = 1
+                                        } else {
+                                            QGroundControl.settingsManager.remoteIDSettings.locationType.value = index
+                                            currentIndex = index
+                                        }
+                                        // --------------------------------------------------------------------------------------------------
                                     }
-                                    // --------------------------------------------------------------------------------------------------
                                 }
+                            }
+
+                            QGCLabel {
+                                text:               qsTr("Latitude Fixed(-90 to 90)")
+                                visible:            _locationType == RemoteIDSettings.LocationType.FIXED
+                                Layout.fillWidth:   true
+                            }
+                            FactTextField {
+                                visible:            _locationType == RemoteIDSettings.LocationType.FIXED
+                                Layout.fillWidth:   true
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.latitudeFixed
+                            }
+
+                            QGCLabel {
+                                text:               qsTr("Longitude Fixed(-180 to 180)")
+                                visible:            _locationType == RemoteIDSettings.LocationType.FIXED
+                                Layout.fillWidth:   true
+                            }
+                            FactTextField {
+                                visible:            _locationType == RemoteIDSettings.LocationType.FIXED
+                                Layout.fillWidth:   true
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.longitudeFixed
+                            }
+
+                            QGCLabel {
+                                text:               qsTr("Altitude Fixed")
+                                visible:            _locationType == RemoteIDSettings.LocationType.FIXED
+                                Layout.fillWidth:   true
+                            }
+                            FactTextField {
+                                visible:            _locationType == RemoteIDSettings.LocationType.FIXED
+                                Layout.fillWidth:   true
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.altitudeFixed
+                            }
+
+                            QGCLabel {
+                                text:               qsTr("Latitude")
+                                Layout.fillWidth:   true
+                                visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            }
+                            QGCLabel {
+                                text:               gcsPosition.isValid ? gcsPosition.latitude : "N/A"
+                                Layout.fillWidth:   true
+                                visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            }
+
+                            QGCLabel {
+                                text:               qsTr("Longitude")
+                                Layout.fillWidth:   true
+                                visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            }
+                            QGCLabel {
+                                text:               gcsPosition.isValid ? gcsPosition.longitude : "N/A"
+                                Layout.fillWidth:   true
+                                visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            }
+
+                            QGCLabel {
+                                text:               _regionOperation == RemoteIDSettings.RegionOperation.FAA ?
+                                                    qsTr("Altitude") + qsTr(" (Mandatory)") :
+                                                    qsTr("Altitude")
+                                Layout.fillWidth:   true
+                                visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            }
+                            QGCLabel {
+                                text:               gcsPosition.isValid && !isNaN(gcsPosition.altitude) ? gcsPosition.altitude : "N/A"
+                                Layout.fillWidth:   true
+                                visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            }
+
+                            QGCLabel {
+                                text:               qsTr("Heading")
+                                Layout.fillWidth:   true
+                                visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            }
+                            QGCLabel {
+                                text:               gcsPosition.isValid && !isNaN(gcsHeading) ? gcsHeading : "N/A"
+                                Layout.fillWidth:   true
+                                visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            }
+
+                            QGCLabel {
+                                text:               qsTr("Hor. Accuracy")
+                                Layout.fillWidth:   true
+                                visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            }
+                            QGCLabel {
+                                text:               gcsPosition.isValid && gcsHDOP ? ( gcsHDOP + " m" ) : "N/A"
+                                Layout.fillWidth:   true
+                                visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
                             }
                         }
 
-                        QGCLabel {
-                            text:               qsTr("Latitude Fixed(-90 to 90)")
-                            visible:            _locationType == RemoteIDSettings.LocationType.FIXED
-                            Layout.fillWidth:   true
-                        }
-                        FactTextField {
-                            visible:            _locationType == RemoteIDSettings.LocationType.FIXED
-                            Layout.fillWidth:   true
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.latitudeFixed
-                        }
+                        GridLayout {
+                            id:                         gpsGrid
+                            visible:                    !ScreenTools.isMobile
+                                                        && QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaPort.visible
+                                                        && QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaBaud.visible
+                                                        && _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            anchors.margins:            _margins
+                            anchors.top:                gpsGridData.bottom
+                            anchors.horizontalCenter:   parent.horizontalCenter
+                            rowSpacing:                 _margins * 3
+                            columns:                    2
+                            columnSpacing:              _margins * 2
 
-                        QGCLabel {
-                            text:               qsTr("Longitude Fixed(-180 to 180)")
-                            visible:            _locationType == RemoteIDSettings.LocationType.FIXED
-                            Layout.fillWidth:   true
-                        }
-                        FactTextField {
-                            visible:            _locationType == RemoteIDSettings.LocationType.FIXED
-                            Layout.fillWidth:   true
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.longitudeFixed
-                        }
+                            QGCLabel {
+                                text: qsTr("NMEA External GPS Device")
+                            }
+                            QGCComboBox {
+                                id:                     nmeaPortCombo
+                                Layout.preferredWidth:  _comboFieldWidth
 
-                        QGCLabel {
-                            text:               qsTr("Altitude Fixed")
-                            visible:            _locationType == RemoteIDSettings.LocationType.FIXED
-                            Layout.fillWidth:   true
-                        }
-                        FactTextField {
-                            visible:            _locationType == RemoteIDSettings.LocationType.FIXED
-                            Layout.fillWidth:   true
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.altitudeFixed
-                        }
+                                model:  ListModel {
+                                }
 
-                        QGCLabel {
-                            text:               qsTr("Latitude")
-                            Layout.fillWidth:   true
-                            visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
-                        }
-                        QGCLabel {
-                            text:               gcsPosition.isValid ? gcsPosition.latitude : "N/A"
-                            Layout.fillWidth:   true
-                            visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
-                        }
+                                onActivated: {
+                                    if (index != -1) {
+                                        QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaPort.value = textAt(index);
+                                    }
+                                }
+                                Component.onCompleted: {
+                                    model.append({text: gpsDisabled})
+                                    model.append({text: gpsUdpPort})
 
-                        QGCLabel {
-                            text:               qsTr("Longitude")
-                            Layout.fillWidth:   true
-                            visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
-                        }
-                        QGCLabel {
-                            text:               gcsPosition.isValid ? gcsPosition.longitude : "N/A"
-                            Layout.fillWidth:   true
-                            visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
-                        }
+                                    for (var i in QGroundControl.linkManager.serialPorts) {
+                                        nmeaPortCombo.model.append({text:QGroundControl.linkManager.serialPorts[i]})
+                                    }
+                                    var index = nmeaPortCombo.find(QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaPort.valueString);
+                                    nmeaPortCombo.currentIndex = index;
+                                    if (QGroundControl.linkManager.serialPorts.length === 0) {
+                                        nmeaPortCombo.model.append({text: "Serial <none available>"})
+                                    }
+                                }
+                            }
 
-                        QGCLabel {
-                            text:               _regionOperation == RemoteIDSettings.RegionOperation.FAA ?
-                                                qsTr("Altitude") + qsTr(" (Mandatory)") :
-                                                qsTr("Altitude")
-                            Layout.fillWidth:   true
-                            visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
-                        }
-                        QGCLabel {
-                            text:               gcsPosition.isValid && !isNaN(gcsPosition.altitude) ? gcsPosition.altitude : "N/A"
-                            Layout.fillWidth:   true
-                            visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
-                        }
+                            QGCLabel {
+                                visible:          nmeaPortCombo.currentText !== gpsUdpPort && nmeaPortCombo.currentText !== gpsDisabled
+                                text:             qsTr("NMEA GPS Baudrate")
+                            }
+                            QGCComboBox {
+                                visible:                nmeaPortCombo.currentText !== gpsUdpPort && nmeaPortCombo.currentText !== gpsDisabled
+                                id:                     nmeaBaudCombo
+                                Layout.preferredWidth:  _comboFieldWidth
+                                model:                  [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]
 
-                        QGCLabel {
-                            text:               qsTr("Heading")
-                            Layout.fillWidth:   true
-                            visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
-                        }
-                        QGCLabel {
-                            text:               gcsPosition.isValid && !isNaN(gcsHeading) ? gcsHeading : "N/A"
-                            Layout.fillWidth:   true
-                            visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
-                        }
+                                onActivated: {
+                                    if (index != -1) {
+                                        QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaBaud.value = textAt(index);
+                                    }
+                                }
+                                Component.onCompleted: {
+                                    var index = nmeaBaudCombo.find(QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaBaud.valueString);
+                                    nmeaBaudCombo.currentIndex = index;
+                                }
+                            }
 
-                        QGCLabel {
-                            text:               qsTr("Hor. Accuracy")
-                            Layout.fillWidth:   true
-                            visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
-                        }
-                        QGCLabel {
-                            text:               gcsPosition.isValid && gcsHDOP ? ( gcsHDOP + " m" ) : "N/A"
-                            Layout.fillWidth:   true
-                            visible:            _locationType != RemoteIDSettings.LocationType.TAKEOFF
+                            QGCLabel {
+                                text:       qsTr("NMEA stream UDP port")
+                                visible:    nmeaPortCombo.currentText === gpsUdpPort
+                            }
+                            FactTextField {
+                                visible:                nmeaPortCombo.currentText === gpsUdpPort
+                                Layout.preferredWidth:  _valueFieldWidth
+                                fact:                   QGroundControl.settingsManager.autoConnectSettings.nmeaUdpPort
+                            }
                         }
                     }
+                    // -----------------------------------------------------------------------------------------
 
-                    GridLayout {
-                        id:                         gpsGrid
-                        visible:                    !ScreenTools.isMobile
-                                                    && QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaPort.visible
-                                                    && QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaBaud.visible
-                                                    && _locationType != RemoteIDSettings.LocationType.TAKEOFF
-                        anchors.margins:            _margins
-                        anchors.top:                gpsGridData.bottom
-                        anchors.horizontalCenter:   parent.horizontalCenter
-                        rowSpacing:                 _margins * 3
-                        columns:                    2
-                        columnSpacing:              _margins * 2
-
-                        QGCLabel {
-                            text: qsTr("NMEA External GPS Device")
-                        }
-                        QGCComboBox {
-                            id:                     nmeaPortCombo
-                            Layout.preferredWidth:  _comboFieldWidth
-
-                            model:  ListModel {
-                            }
-
-                            onActivated: {
-                                if (index != -1) {
-                                    QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaPort.value = textAt(index);
-                                }
-                            }
-                            Component.onCompleted: {
-                                model.append({text: gpsDisabled})
-                                model.append({text: gpsUdpPort})
-
-                                for (var i in QGroundControl.linkManager.serialPorts) {
-                                    nmeaPortCombo.model.append({text:QGroundControl.linkManager.serialPorts[i]})
-                                }
-                                var index = nmeaPortCombo.find(QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaPort.valueString);
-                                nmeaPortCombo.currentIndex = index;
-                                if (QGroundControl.linkManager.serialPorts.length === 0) {
-                                    nmeaPortCombo.model.append({text: "Serial <none available>"})
-                                }
-                            }
-                        }
-
-                        QGCLabel {
-                            visible:          nmeaPortCombo.currentText !== gpsUdpPort && nmeaPortCombo.currentText !== gpsDisabled
-                            text:             qsTr("NMEA GPS Baudrate")
-                        }
-                        QGCComboBox {
-                            visible:                nmeaPortCombo.currentText !== gpsUdpPort && nmeaPortCombo.currentText !== gpsDisabled
-                            id:                     nmeaBaudCombo
-                            Layout.preferredWidth:  _comboFieldWidth
-                            model:                  [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600]
-
-                            onActivated: {
-                                if (index != -1) {
-                                    QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaBaud.value = textAt(index);
-                                }
-                            }
-                            Component.onCompleted: {
-                                var index = nmeaBaudCombo.find(QGroundControl.settingsManager.autoConnectSettings.autoConnectNmeaBaud.valueString);
-                                nmeaBaudCombo.currentIndex = index;
-                            }
-                        }
-
-                        QGCLabel {
-                            text:       qsTr("NMEA stream UDP port")
-                            visible:    nmeaPortCombo.currentText === gpsUdpPort
-                        }
-                        FactTextField {
-                            visible:                nmeaPortCombo.currentText === gpsUdpPort
-                            Layout.preferredWidth:  _valueFieldWidth
-                            fact:                   QGroundControl.settingsManager.autoConnectSettings.nmeaUdpPort
-                        }
-                    }
-                }
-                // -----------------------------------------------------------------------------------------
-
-                // -------------------------------------- BASIC ID -------------------------------------------
-                SettingsSectionHeader {
-                    id:                 basicIDLabel
-                    text:               qsTr("BASIC ID")
-                }
-
-                Rectangle {
-                    id:                     basicIDRectangle
-                    Layout.preferredHeight: basicIDGrid.height + basicIDnote.height + (_margins * 4)
-                    Layout.preferredWidth:  basicIDGrid.width  + basicIDnote.width  + (_margins * 2)
-                    color:                  qgcPal.windowShade
-                    Layout.fillWidth:       true
-
-                    border.width:   _borderWidth
-                    border.color:   _activeRID ? (_activeVehicle.remoteIDManager.basicIDGood ? color : qgcPal.colorRed) : color
-
-                    QGCLabel {
-                        id:                         basicIDnote
-                        anchors.margins:            _margins
-                        anchors.top:                parent.top
-                        anchors.horizontalCenter:   parent.horizontalCenter
-                        anchors.bottomMargin:       _margins * 2
-                        width:                      basicIDGrid.width
-                        text:                       qsTr("Note: This parameter is optional if Basic ID is already set on RID device. " +
-                                                         "On that case, this one will be registered as Basic ID 2")
-                        wrapMode:                   Text.Wrap
-                        visible:                    QGroundControl.settingsManager.remoteIDSettings.basicIDType.visible
-
+                    // -------------------------------------- BASIC ID -------------------------------------------
+                    SettingsSectionHeader {
+                        id:                 basicIDLabel
+                        text:               qsTr("BASIC ID")
                     }
 
-                    GridLayout {
-                        id:                         basicIDGrid
-                        anchors.margins:            _margins
-                        anchors.top:                basicIDnote.bottom
-                        anchors.horizontalCenter:   parent.horizontalCenter
-                        columns:                    2
-                        rowSpacing:                 _margins * 3
-                        columnSpacing:              _margins * 2
+                    Rectangle {
+                        id:                     basicIDRectangle
+                        Layout.preferredHeight: basicIDGrid.height + basicIDnote.height + (_margins * 4)
+                        Layout.preferredWidth:  basicIDGrid.width  + basicIDnote.width  + (_margins * 2)
+                        color:                  qgcPal.windowShade
+                        Layout.fillWidth:       true
+
+                        border.width:   _borderWidth
+                        border.color:   _activeRID ? (_activeVehicle.remoteIDManager.basicIDGood ? color : qgcPal.colorRed) : color
 
                         QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.basicIDType.shortDescription
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.basicIDType.visible
-                            Layout.fillWidth:   true
-                        }
-                        FactComboBox {
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.basicIDType
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.basicIDType.visible
-                            Layout.fillWidth:   true
-                            sizeToContents:     true
+                            id:                         basicIDnote
+                            anchors.margins:            _margins
+                            anchors.top:                parent.top
+                            anchors.horizontalCenter:   parent.horizontalCenter
+                            anchors.bottomMargin:       _margins * 2
+                            width:                      basicIDGrid.width
+                            text:                       qsTr("Note: This parameter is optional if Basic ID is already set on RID device. " +
+                                                             "On that case, this one will be registered as Basic ID 2")
+                            wrapMode:                   Text.Wrap
+                            visible:                    QGroundControl.settingsManager.remoteIDSettings.basicIDType.visible
+
                         }
 
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.basicIDUaType.shortDescription
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.basicIDUaType.visible
-                            Layout.fillWidth:   true
-                        }
-                        FactComboBox {
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.basicIDUaType
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.basicIDUaType.visible
-                            Layout.fillWidth:   true
-                            sizeToContents:     true
-                        }
+                        GridLayout {
+                            id:                         basicIDGrid
+                            anchors.margins:            _margins
+                            anchors.top:                basicIDnote.bottom
+                            anchors.horizontalCenter:   parent.horizontalCenter
+                            columns:                    2
+                            rowSpacing:                 _margins * 3
+                            columnSpacing:              _margins * 2
 
-                        QGCLabel {
-                            text:               _activeRID && _activeVehicle.remoteIDManager.basicIDGood ?
-                                                QGroundControl.settingsManager.remoteIDSettings.basicID.shortDescription :
-                                                QGroundControl.settingsManager.remoteIDSettings.basicID.shortDescription + qsTr(" (Mandatory)")
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.basicID.visible
-                            Layout.alignment:   Qt.AlignHCenter
-                            Layout.fillWidth:   true
-                        }
-                        FactTextField {
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.basicID
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.basicID.visible
-                            Layout.fillWidth:   true
-                        }
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.basicIDType.shortDescription
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.basicIDType.visible
+                                Layout.fillWidth:   true
+                            }
+                            FactComboBox {
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.basicIDType
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.basicIDType.visible
+                                Layout.fillWidth:   true
+                                sizeToContents:     true
+                            }
 
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.sendBasicID.shortDescription
-                            Layout.fillWidth:   true
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.basicID.visible
-                        }
-                        FactCheckBox {
-                            fact:       QGroundControl.settingsManager.remoteIDSettings.sendBasicID
-                            visible:    QGroundControl.settingsManager.remoteIDSettings.basicID.visible
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.basicIDUaType.shortDescription
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.basicIDUaType.visible
+                                Layout.fillWidth:   true
+                            }
+                            FactComboBox {
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.basicIDUaType
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.basicIDUaType.visible
+                                Layout.fillWidth:   true
+                                sizeToContents:     true
+                            }
+
+                            QGCLabel {
+                                text:               _activeRID && _activeVehicle.remoteIDManager.basicIDGood ?
+                                                    QGroundControl.settingsManager.remoteIDSettings.basicID.shortDescription :
+                                                    QGroundControl.settingsManager.remoteIDSettings.basicID.shortDescription + qsTr(" (Mandatory)")
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.basicID.visible
+                                Layout.alignment:   Qt.AlignHCenter
+                                Layout.fillWidth:   true
+                            }
+                            FactTextField {
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.basicID
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.basicID.visible
+                                Layout.fillWidth:   true
+                            }
+
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.sendBasicID.shortDescription
+                                Layout.fillWidth:   true
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.basicID.visible
+                            }
+                            FactCheckBox {
+                                fact:       QGroundControl.settingsManager.remoteIDSettings.sendBasicID
+                                visible:    QGroundControl.settingsManager.remoteIDSettings.basicID.visible
+                            }
                         }
                     }
-                }
-                // ------------------------------------------------------------------------------------------
+                    // ------------------------------------------------------------------------------------------
 
-                // ------------------------------------ OPERATOR ID ----------------------------------------
-                SettingsSectionHeader {
-                    id:                 operatorIDLabel
-                    text:               qsTr("Operator ID")
-                }
+                    // ------------------------------------ OPERATOR ID ----------------------------------------
+                    SettingsSectionHeader {
+                        id:                 operatorIDLabel
+                        text:               qsTr("Operator ID")
+                    }
 
-                Rectangle {
-                    id:                     operatorIDRectangle
-                    Layout.preferredHeight: operatorIDGrid.height + (_margins * 3)
-                    Layout.preferredWidth:  operatorIDGrid.width + (_margins * 2)
-                    color:                  qgcPal.windowShade
-                    Layout.fillWidth:       true
+                    Rectangle {
+                        id:                     operatorIDRectangle
+                        Layout.preferredHeight: operatorIDGrid.height + (_margins * 3)
+                        Layout.preferredWidth:  operatorIDGrid.width + (_margins * 2)
+                        color:                  qgcPal.windowShade
+                        Layout.fillWidth:       true
 
-                    border.width:   _borderWidth
-                    border.color:   (_regionOperation == RemoteIDSettings.RegionOperation.EU || QGroundControl.settingsManager.remoteIDSettings.sendOperatorID.value) ?
-                                    (_activeRID && !_activeVehicle.remoteIDManager.operatorIDGood ? qgcPal.colorRed : color) : color
+                        border.width:   _borderWidth
+                        border.color:   (_regionOperation == RemoteIDSettings.RegionOperation.EU || QGroundControl.settingsManager.remoteIDSettings.sendOperatorID.value) ?
+                                        (_activeRID && !_activeVehicle.remoteIDManager.operatorIDGood ? qgcPal.colorRed : color) : color
 
-                    GridLayout {
-                        id:                         operatorIDGrid
-                        anchors.margins:            _margins
-                        anchors.top:                parent.top
-                        anchors.horizontalCenter:   parent.horizontalCenter
-                        columns:                    2
-                        rowSpacing:                 _margins * 3
-                        columnSpacing:              _margins * 2
+                        GridLayout {
+                            id:                         operatorIDGrid
+                            anchors.margins:            _margins
+                            anchors.top:                parent.top
+                            anchors.horizontalCenter:   parent.horizontalCenter
+                            columns:                    2
+                            rowSpacing:                 _margins * 3
+                            columnSpacing:              _margins * 2
 
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.operatorIDType.shortDescription
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.operatorIDType.visible
-                            Layout.fillWidth:   true
-                        }
-                        FactComboBox {
-                            id:                 operatorIDFactComboBox
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.operatorIDType
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.operatorIDType.visible && (QGroundControl.settingsManager.remoteIDSettings.operatorIDType.enumValues.length > 1)
-                            Layout.fillWidth:   true
-                            sizeToContents:     true
-                        }
-                        QGCLabel{
-                            text:               QGroundControl.settingsManager.remoteIDSettings.operatorIDType.enumStringValue
-                            visible:            !operatorIDFactComboBox.visible
-                            Layout.fillWidth:   true
-                        }
-
-                        QGCLabel {
-                            text:               _regionOperation == RemoteIDSettings.RegionOperation.FAA ?
-                                                QGroundControl.settingsManager.remoteIDSettings.operatorID.shortDescription :
-                                                QGroundControl.settingsManager.remoteIDSettings.operatorID.shortDescription + qsTr(" (Mandatory)")
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.operatorID.visible
-                            Layout.alignment:   Qt.AlignHCenter
-                            Layout.fillWidth:   true
-                        }
-                        FactTextField {
-                            id:                 operatorIDTextField
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.operatorID
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.operatorID.visible
-                            Layout.fillWidth:   true
-                            maximumLength:      20 // Maximum defined by Mavlink definition of OPEN_DRONE_ID_OPERATOR_ID message
-	                    onTextChanged: {
-                                if (_activeVehicle) {
-                                    _activeVehicle.remoteIDManager.checkOperatorID(text)
-                                } else {
-                                    _offlineVehicle.remoteIDManager.checkOperatorID(text)
-                                }
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.operatorIDType.shortDescription
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.operatorIDType.visible
+                                Layout.fillWidth:   true
                             }
-                            onEditingFinished: {
-                                if (_activeVehicle) {
-                                    _activeVehicle.remoteIDManager.setOperatorID()
-                                } else {
-                                    _offlineVehicle.remoteIDManager.setOperatorID()
-                                }
+                            FactComboBox {
+                                id:                 operatorIDFactComboBox
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.operatorIDType
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.operatorIDType.visible && (QGroundControl.settingsManager.remoteIDSettings.operatorIDType.enumValues.length > 1)
+                                Layout.fillWidth:   true
+                                sizeToContents:     true
                             }
-                        }
+                            QGCLabel{
+                                text:               QGroundControl.settingsManager.remoteIDSettings.operatorIDType.enumStringValue
+                                visible:            !operatorIDFactComboBox.visible
+                                Layout.fillWidth:   true
+                            }
 
-                        // Spacer
-                        QGCLabel {
-                            text:               ""
-                            visible:            _regionOperation == RemoteIDSettings.RegionOperation.EU
-                            Layout.alignment:   Qt.AlignHCenter
-                            Layout.fillWidth:   true
-                        }
-
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.operatorID.shortDescription + qsTr(QGroundControl.settingsManager.remoteIDSettings.operatorIDValid.rawValue == true ? " valid" : " invalid")
-                            visible:            _regionOperation == RemoteIDSettings.RegionOperation.EU
-                            Layout.alignment:   Qt.AlignHCenter
-                            Layout.fillWidth:   true
-                        }
-
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.sendOperatorID.shortDescription
-                            Layout.fillWidth:   true
-                            visible:            _regionOperation == RemoteIDSettings.RegionOperation.FAA
-                        }
-                        FactCheckBox {
-                            fact:       QGroundControl.settingsManager.remoteIDSettings.sendOperatorID
-                            visible:    _regionOperation == RemoteIDSettings.RegionOperation.FAA
-                            onClicked: {
-                                if (checked) {
+                            QGCLabel {
+                                text:               _regionOperation == RemoteIDSettings.RegionOperation.FAA ?
+                                                    QGroundControl.settingsManager.remoteIDSettings.operatorID.shortDescription :
+                                                    QGroundControl.settingsManager.remoteIDSettings.operatorID.shortDescription + qsTr(" (Mandatory)")
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.operatorID.visible
+                                Layout.alignment:   Qt.AlignHCenter
+                                Layout.fillWidth:   true
+                            }
+                            FactTextField {
+                                id:                 operatorIDTextField
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.operatorID
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.operatorID.visible
+                                Layout.fillWidth:   true
+                                maximumLength:      20 // Maximum defined by Mavlink definition of OPEN_DRONE_ID_OPERATOR_ID message
+    	                    onTextChanged: {
+                                    if (_activeVehicle) {
+                                        _activeVehicle.remoteIDManager.checkOperatorID(text)
+                                    } else {
+                                        _offlineVehicle.remoteIDManager.checkOperatorID(text)
+                                    }
+                                }
+                                onEditingFinished: {
                                     if (_activeVehicle) {
                                         _activeVehicle.remoteIDManager.setOperatorID()
+                                    } else {
+                                        _offlineVehicle.remoteIDManager.setOperatorID()
+                                    }
+                                }
+                            }
+
+                            // Spacer
+                            QGCLabel {
+                                text:               ""
+                                visible:            _regionOperation == RemoteIDSettings.RegionOperation.EU
+                                Layout.alignment:   Qt.AlignHCenter
+                                Layout.fillWidth:   true
+                            }
+
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.operatorID.shortDescription + qsTr(QGroundControl.settingsManager.remoteIDSettings.operatorIDValid.rawValue == true ? " valid" : " invalid")
+                                visible:            _regionOperation == RemoteIDSettings.RegionOperation.EU
+                                Layout.alignment:   Qt.AlignHCenter
+                                Layout.fillWidth:   true
+                            }
+
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.sendOperatorID.shortDescription
+                                Layout.fillWidth:   true
+                                visible:            _regionOperation == RemoteIDSettings.RegionOperation.FAA
+                            }
+                            FactCheckBox {
+                                fact:       QGroundControl.settingsManager.remoteIDSettings.sendOperatorID
+                                visible:    _regionOperation == RemoteIDSettings.RegionOperation.FAA
+                                onClicked: {
+                                    if (checked) {
+                                        if (_activeVehicle) {
+                                            _activeVehicle.remoteIDManager.setOperatorID()
+                                        }
                                     }
                                 }
                             }
                         }
                     }
-                }
-                // -----------------------------------------------------------------------------------------
+                    // -----------------------------------------------------------------------------------------
 
-                // -------------------------------------- SELF ID ------------------------------------------
-                SettingsSectionHeader {
-                    id:                 selfIDLabel
-                    text:               qsTr("Self ID")
-                }
-
-                Rectangle {
-                    id:                     selfIDRectangle
-                    Layout.preferredHeight: selfIDGrid.height + selfIDnote.height + (_margins * 3)
-                    Layout.preferredWidth:  selfIDGrid.width + (_margins * 2)
-                    color:                  qgcPal.windowShade
-                    visible:                true
-                    Layout.fillWidth:       true
-
-                    GridLayout {
-                        id:                         selfIDGrid
-                        anchors.margins:            _margins
-                        anchors.top:                parent.top
-                        anchors.horizontalCenter:   parent.horizontalCenter
-                        columns:                    2
-                        rowSpacing:                 _margins * 3
-                        columnSpacing:              _margins * 2
-
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.selfIDType.shortDescription
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.selfIDType.visible
-                            Layout.fillWidth:   true
-                        }
-                        FactComboBox {
-                            id:                 selfIDComboBox
-                            fact:               QGroundControl.settingsManager.remoteIDSettings.selfIDType
-                            visible:            QGroundControl.settingsManager.remoteIDSettings.selfIDType.visible
-                            Layout.fillWidth:   true
-                            sizeToContents:     true
-                        }
-
-                        QGCLabel {
-                            text:               getSelfIdLabelText()
-                            Layout.fillWidth:   true
-                        }
-                        FactTextField {
-                            fact:               getSelfIDFact()
-                            Layout.fillWidth:   true
-                            maximumLength:      23 // Maximum defined by Mavlink definition of OPEN_DRONE_ID_SELF_ID message
-                        }
-
-                        QGCLabel {
-                            text:               QGroundControl.settingsManager.remoteIDSettings.sendSelfID.shortDescription
-                            Layout.fillWidth:   true
-                        }
-                        FactCheckBox {
-                            fact:       QGroundControl.settingsManager.remoteIDSettings.sendSelfID
-                            visible:    QGroundControl.settingsManager.remoteIDSettings.sendSelfID.visible
-                        }
+                    // -------------------------------------- SELF ID ------------------------------------------
+                    SettingsSectionHeader {
+                        id:                 selfIDLabel
+                        text:               qsTr("Self ID")
                     }
 
-                    QGCLabel {
-                        id:                         selfIDnote
-                        width:                      selfIDGrid.width
-                        anchors.margins:            _margins
-                        anchors.top:                selfIDGrid.bottom
-                        anchors.horizontalCenter:   parent.horizontalCenter
-                        anchors.bottomMargin:       _margins * 2
-                        text:                       qsTr("Note: Even if this box is unset, QGroundControl will send self ID message " +
-                                                         "if an emergency is set, or after it has been cleared. \
-                                                         The message for each kind of selfID is saved and preserves reboots. Select " +
-                                                         "each type on the Self ID type dropdown to configure the message to be sent")
-                        wrapMode:                   Text.Wrap
-                        visible:                    QGroundControl.settingsManager.remoteIDSettings.selfIDType.visible
+                    Rectangle {
+                        id:                     selfIDRectangle
+                        Layout.preferredHeight: selfIDGrid.height + selfIDnote.height + (_margins * 3)
+                        Layout.preferredWidth:  selfIDGrid.width + (_margins * 2)
+                        color:                  qgcPal.windowShade
+                        visible:                true
+                        Layout.fillWidth:       true
+
+                        GridLayout {
+                            id:                         selfIDGrid
+                            anchors.margins:            _margins
+                            anchors.top:                parent.top
+                            anchors.horizontalCenter:   parent.horizontalCenter
+                            columns:                    2
+                            rowSpacing:                 _margins * 3
+                            columnSpacing:              _margins * 2
+
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.selfIDType.shortDescription
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.selfIDType.visible
+                                Layout.fillWidth:   true
+                            }
+                            FactComboBox {
+                                id:                 selfIDComboBox
+                                fact:               QGroundControl.settingsManager.remoteIDSettings.selfIDType
+                                visible:            QGroundControl.settingsManager.remoteIDSettings.selfIDType.visible
+                                Layout.fillWidth:   true
+                                sizeToContents:     true
+                            }
+
+                            QGCLabel {
+                                text:               getSelfIdLabelText()
+                                Layout.fillWidth:   true
+                            }
+                            FactTextField {
+                                fact:               getSelfIDFact()
+                                Layout.fillWidth:   true
+                                maximumLength:      23 // Maximum defined by Mavlink definition of OPEN_DRONE_ID_SELF_ID message
+                            }
+
+                            QGCLabel {
+                                text:               QGroundControl.settingsManager.remoteIDSettings.sendSelfID.shortDescription
+                                Layout.fillWidth:   true
+                            }
+                            FactCheckBox {
+                                fact:       QGroundControl.settingsManager.remoteIDSettings.sendSelfID
+                                visible:    QGroundControl.settingsManager.remoteIDSettings.sendSelfID.visible
+                            }
+                        }
+
+                        QGCLabel {
+                            id:                         selfIDnote
+                            width:                      selfIDGrid.width
+                            anchors.margins:            _margins
+                            anchors.top:                selfIDGrid.bottom
+                            anchors.horizontalCenter:   parent.horizontalCenter
+                            anchors.bottomMargin:       _margins * 2
+                            text:                       qsTr("Note: Even if this box is unset, QGroundControl will send self ID message " +
+                                                             "if an emergency is set, or after it has been cleared. \
+                                                             The message for each kind of selfID is saved and preserves reboots. Select " +
+                                                             "each type on the Self ID type dropdown to configure the message to be sent")
+                            wrapMode:                   Text.Wrap
+                            visible:                    QGroundControl.settingsManager.remoteIDSettings.selfIDType.visible
+                        }
                     }
+                    // -----------------------------------------------------------------------------------------
                 }
-                // -----------------------------------------------------------------------------------------
             }
         }
     }

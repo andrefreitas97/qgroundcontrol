@@ -87,8 +87,11 @@ Rectangle {
                         color:                  pageButton.checked ? "#111111" : "white"
                         font.bold:              true
                     }
-                    visible:            (modelData.url == "qrc:/qml/ADSBSettings.qml" || modelData.url == "qrc:/qml/RTKSettings.qml") ? QGroundControl.corePlugin.showAdvancedUI :
-                                        (modelData.url != "qrc:/qml/RemoteIDSettings.qml" ? true : QGroundControl.settingsManager.remoteIDSettings.enable.rawValue)
+                    // ADS-B, RTK, Remote ID, Comm Links and MAVLink only in Advanced Mode (Remote ID is switched on in its own page)
+                    visible:            (modelData.url == "qrc:/qml/ADSBSettings.qml" || modelData.url == "qrc:/qml/RTKSettings.qml"
+                                         || modelData.url == "qrc:/qml/RemoteIDSettings.qml" || modelData.url == "qrc:/qml/LinkSettings.qml"
+                                         || modelData.url == "qrc:/qml/MavlinkSettings.qml")
+                                        ? QGroundControl.corePlugin.showAdvancedUI : true
 
                     MouseArea {
                         id:             pageButtonMouse

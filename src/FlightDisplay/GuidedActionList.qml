@@ -81,7 +81,8 @@ Rectangle {
     property var _customManager: CustomActionManager {
         id: customManager
     }
-    readonly property bool hasCustomActions: QGroundControl.settingsManager.flyViewSettings.enableCustomActions.rawValue && customManager.hasActions
+    // SENTINELA: custom actions removed (their setting is no longer shown, so one left on from before is ignored)
+    readonly property bool hasCustomActions: false
 
     QGCPalette { id: qgcPal }
 

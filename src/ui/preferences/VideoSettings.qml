@@ -282,27 +282,8 @@ Rectangle {
                             visible:                !_videoAutoStreamConfig && _isGst && _videoSettings.aspectRatio.visible
                         }
 
-                         QGCLabel {
-                            id:         videoFileFormatLabel
-                            text:       qsTr("Record File Format")
-                            visible:    _showSaveVideoSettings && _videoSettings.recordingFormat.visible
-                        }
-                        FactComboBox {
-                            Layout.preferredWidth:  _comboFieldWidth
-                            fact:                   _videoSettings.recordingFormat
-                            visible:                videoFileFormatLabel.visible
-                        }
-
-                         QGCLabel {
-                            id:         maxSavedVideoStorageLabel
-                            text:       qsTr("Max Storage Usage")
-                            visible:    _showSaveVideoSettings && _videoSettings.maxVideoSize.visible && _videoSettings.enableStorageLimit.value
-                        }
-                        FactTextField {
-                            Layout.preferredWidth:  _comboFieldWidth
-                            fact:                   _videoSettings.maxVideoSize
-                            visible:                _showSaveVideoSettings && _videoSettings.enableStorageLimit.value && maxSavedVideoStorageLabel.visible
-                        }
+                        // SENTINELA: no Record File Format / Max Storage Usage: the app does not record the
+                        // stream on the controller (recording is on the camera, from the SiYi menus)
 
                          QGCLabel {
                             id:         videoDecodeLabel
@@ -331,27 +312,16 @@ Rectangle {
                             visible:    !_videoAutoStreamConfig && _isGst && fact.visible
                         }
 
-                         Item { width: 1; height: 1}
-                        FactCheckBox {
-                            text:       qsTr("Auto-Delete Saved Recordings")
-                            fact:       _videoSettings.enableStorageLimit
-                            visible:    _showSaveVideoSettings && fact.visible
-                        }
+                        // SENTINELA: no Auto-Delete Saved Recordings (see above)
 
                          Item { width: 1; height: 1}
                         FactCheckBox {
-                            text:       qsTr("Enable Camera Menu")
+                            text:       qsTr("Enable Legacy Camera Menu")
                             fact:       _videoSettings.enableCameraMenu
                             visible:    _showSaveVideoSettings && fact.visible
                         }
 
-                         // Same setting as "Flip video on screen" in the camera settings drawer (FPV stream), usable without the camera connected
-                         Item { width: 1; height: 1}
-                        FactCheckBox {
-                            text:       qsTr("Flip FPV video")
-                            fact:       _videoSettings.videoFlip_FPV
-                            visible:    fact.visible
-                        }
+                         // SENTINELA: no Flip FPV video here (it is "Flip video on screen" in the camera settings drawer)
 
                          // Was in the video selector's settings (removed from the fly view)
                          Item { width: 1; height: 1}
