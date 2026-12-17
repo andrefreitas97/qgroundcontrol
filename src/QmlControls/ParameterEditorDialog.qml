@@ -22,7 +22,8 @@ import QGroundControl.ScreenTools   1.0
 
 QGCPopupDialog {
     id:         root
-    title:      qsTr("Parameter Editor")
+    // The parameter's name as the title when editing a vehicle parameter
+    title:      fact && fact.componentId > 0 ? fact.name : qsTr("Parameter Editor")
     buttons:    StandardButton.Cancel | StandardButton.Save
 
     property Fact   fact
@@ -101,7 +102,8 @@ QGCPopupDialog {
             id:                 validationError
             Layout.fillWidth:   true
             wrapMode:           Text.WordWrap
-            color:              qgcPal.warningText
+            color:              "#ff6b5e"
+            font.bold:          true
             visible:            text !== ""
         }
 
@@ -181,6 +183,7 @@ QGCPopupDialog {
             wrapMode:           Text.WordWrap
             visible:            !longDescriptionLabel.visible
             text:               fact.shortDescription
+            color:              "#dddddd"
         }
 
         QGCLabel {
@@ -196,42 +199,63 @@ QGCPopupDialog {
 
             QGCLabel {
                 id:         minValueDisplay
-                text:       qsTr("Min: ") + fact.minString
+                text:       qsTr("Min") + " <b><font color='white'>" + fact.minString + "</font></b>"
+                textFormat: Text.StyledText
+                color:      "#9aa0a6"
                 visible:    !fact.minIsDefaultForType
             }
 
             QGCLabel {
-                text:       qsTr("Max: ") + fact.maxString
+                text:       qsTr("Max") + " <b><font color='white'>" + fact.maxString + "</font></b>"
+                textFormat: Text.StyledText
+                color:      "#9aa0a6"
                 visible:    !fact.maxIsDefaultForType
             }
 
             QGCLabel {
-                text:       qsTr("Default: ") + fact.defaultValueString
+                text:       qsTr("Default") + " <b><font color='white'>" + fact.defaultValueString + "</font></b>"
+                textFormat: Text.StyledText
+                color:      "#9aa0a6"
                 visible:    _allowDefaultReset
             }
         }
 
-        QGCLabel {
-            text:       qsTr("Parameter name: ") + fact.name
-            visible:    fact.componentId > 0 // > 0 means it's a parameter fact
-        }
+        // (the parameter name is the title)
 
         QGCLabel {
             visible:    fact.vehicleRebootRequired
             text:       qsTr("Vehicle reboot required after change")
+            color:      "#ff9f43"
+            font.bold:  true
         }
 
         QGCLabel {
             visible:    fact.qgcRebootRequired
             text:       qsTr("Application restart required after change")
+            color:      "#ff9f43"
+            font.bold:  true
         }
 
-        QGCLabel {
-            Layout.fillWidth:   true
-            wrapMode:   Text.WordWrap
-            text:       qsTr("Warning: Modifying values while vehicle is in flight can lead to vehicle instability and possible vehicle loss. ") +
-                        qsTr("Make sure you know what you are doing and double-check your values before Save!")
-            visible:    fact.componentId != -1
+        // In-flight warning as an orange box
+        Rectangle {
+            Layout.fillWidth:       true
+            Layout.preferredHeight: flightWarning.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.6
+            visible:                fact.componentId != -1
+            radius:                 ScreenTools.defaultFontPixelHeight * 0.3
+            color:                  Qt.rgba(1, 0.62, 0.26, 0.1)
+            border.color:           "#ff9f43"
+            border.width:           1
+            QGCLabel {
+                id:                     flightWarning
+                x:                      ScreenTools.defaultFontPixelWidth
+                width:                  parent.width - x * 2
+                anchors.verticalCenter: parent.verticalCenter
+                wrapMode:               Text.WordWrap
+                color:                  "#ff9f43"
+                font.bold:              true
+                text:                   qsTr("Warning: Modifying values while vehicle is in flight can lead to vehicle instability and possible vehicle loss. ") +
+                                        qsTr("Make sure you know what you are doing and double-check your values before Save!")
+            }
         }
 
         QGCCheckBox {
