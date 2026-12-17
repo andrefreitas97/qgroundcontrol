@@ -19,42 +19,54 @@ import QGroundControl.Palette       1.0
 import QGroundControl.Controls      1.0
 import QGroundControl.ScreenTools   1.0
 
+// Safety page, in the app's style. For copters: Battery failsafe, Failsafe and GeoFence cards on the left;
+// Return to launch (with a drawing of the return that follows the values) and Arming checks on the right.
+// Same parameters as before; the threshold fields (battery voltage / mAh, throttle PWM) are not on this page.
+// RTL altitudes, descent speed and loiter time are shown in m, m/s and s and saved in ArduPilot's cm, cm/s
+// and ms. As before, the loiter / final stage rows and the arming checks show in Advanced Mode only.
+// Planes and rovers keep their previous sections. Changeable while armed and flying.
 SetupPage {
     id:             safetyPage
     pageComponent:  safetyPageComponent
+    pageDescription: qsTr("Failsafes, geofence and return home. These can be changed in flight.")
 
     Component {
         id: safetyPageComponent
 
-        Flow {
-            id:         flowLayout
-            width:      availableWidth
-            spacing:    _margins
+        Item {
+            id:     flowLayout
+            width:  availableWidth
+            height: _twoColumns ? Math.max(leftColumn.height, rightColumn.height) : rightColumn.y + rightColumn.height
 
             FactPanelController { id: controller; }
 
             QGCPalette { id: ggcPal; colorGroupEnabled: true }
 
             property Fact _batt1Monitor:                    controller.getParameterFact(-1, "BATT_MONITOR")
-            property Fact _batt2Monitor:                    controller.getParameterFact(-1, "BATT2_MONITOR", false /* reportMissing */)
-            property bool _batt2MonitorAvailable:           controller.parameterExists(-1, "BATT2_MONITOR")
             property bool _batt1MonitorEnabled:             _batt1Monitor.rawValue !== 0
-            property bool _batt2MonitorEnabled:             _batt2MonitorAvailable ? _batt2Monitor.rawValue !== 0 : false
             property bool _batt1ParamsAvailable:            controller.parameterExists(-1, "BATT_CAPACITY")
-            property bool _batt2ParamsAvailable:            controller.parameterExists(-1, "BATT2_CAPACITY")
-
             property Fact _failsafeBatt1LowAct:             controller.getParameterFact(-1, "BATT_FS_LOW_ACT", false /* reportMissing */)
-            property Fact _failsafeBatt2LowAct:             controller.getParameterFact(-1, "BATT2_FS_LOW_ACT", false /* reportMissing */)
             property Fact _failsafeBatt1CritAct:            controller.getParameterFact(-1, "BATT_FS_CRT_ACT", false /* reportMissing */)
-            property Fact _failsafeBatt2CritAct:            controller.getParameterFact(-1, "BATT2_FS_CRT_ACT", false /* reportMissing */)
-            property Fact _failsafeBatt1LowMah:             controller.getParameterFact(-1, "BATT_LOW_MAH", false /* reportMissing */)
-            property Fact _failsafeBatt2LowMah:             controller.getParameterFact(-1, "BATT2_LOW_MAH", false /* reportMissing */)
-            property Fact _failsafeBatt1CritMah:            controller.getParameterFact(-1, "BATT_CRT_MAH", false /* reportMissing */)
-            property Fact _failsafeBatt2CritMah:            controller.getParameterFact(-1, "BATT2_CRT_MAH", false /* reportMissing */)
-            property Fact _failsafeBatt1LowVoltage:         controller.getParameterFact(-1, "BATT_LOW_VOLT", false /* reportMissing */)
-            property Fact _failsafeBatt2LowVoltage:         controller.getParameterFact(-1, "BATT2_LOW_VOLT", false /* reportMissing */)
-            property Fact _failsafeBatt1CritVoltage:        controller.getParameterFact(-1, "BATT_CRT_VOLT", false /* reportMissing */)
-            property Fact _failsafeBatt2CritVoltage:        controller.getParameterFact(-1, "BATT2_CRT_VOLT", false /* reportMissing */)
+
+            property Fact _failsafeGCSEnable:               controller.getParameterFact(-1, "FS_GCS_ENABLE", false /* reportMissing */)
+            property Fact _failsafeThrEnable:               controller.getParameterFact(-1, "FS_THR_ENABLE", false /* reportMissing */)
+            property Fact _failsafeCrashCheck:              controller.getParameterFact(-1, "FS_CRASH_CHECK", false /* reportMissing */)
+
+            property Fact _fenceAction: controller.getParameterFact(-1, "FENCE_ACTION", false /* reportMissing */)
+            property Fact _fenceAltMax: controller.getParameterFact(-1, "FENCE_ALT_MAX", false /* reportMissing */)
+            property Fact _fenceEnable: controller.getParameterFact(-1, "FENCE_ENABLE", false /* reportMissing */)
+            property Fact _fenceMargin: controller.getParameterFact(-1, "FENCE_MARGIN", false /* reportMissing */)
+            property Fact _fenceRadius: controller.getParameterFact(-1, "FENCE_RADIUS", false /* reportMissing */)
+            property Fact _fenceType:   controller.getParameterFact(-1, "FENCE_TYPE", false /* reportMissing */)
+
+            readonly property int _maxAltitudeFenceBitMask: 1
+            readonly property int _circleFenceBitMask:      2
+            readonly property int _polygonFenceBitMask:     4
+
+            property Fact _landSpeedFact:   controller.getParameterFact(-1, "LAND_SPEED", false /* reportMissing */)
+            property Fact _rtlAltFact:      controller.getParameterFact(-1, "RTL_ALT", false /* reportMissing */)
+            property Fact _rtlLoitTimeFact: controller.getParameterFact(-1, "RTL_LOIT_TIME", false /* reportMissing */)
+            property Fact _rtlAltFinalFact: controller.getParameterFact(-1, "RTL_ALT_FINAL", false /* reportMissing */)
 
             property Fact _armingCheck: controller.getParameterFact(-1, "ARMING_CHECK")
 
@@ -62,170 +74,127 @@ SetupPage {
             property real _innerMargin:     _margins / 2
             property bool _showIcon:        !ScreenTools.isTinyScreen
             property bool _roverFirmware:   controller.parameterExists(-1, "MODE1") // This catches all usage of ArduRover firmware vehicle types: Rover, Boat...
-
+            property bool _copter:          controller.vehicle.multiRotor
+            property bool _advanced:        QGroundControl.corePlugin.showAdvancedUI
 
             property string _restartRequired: qsTr("Requires vehicle reboot")
 
-            Component {
-                id: batteryFailsafeComponent
+            readonly property color _lime:      "#c2e76b"
+            readonly property color _orange:    "#ff9f43"
+            readonly property color _tealLabel: "#7fb6c1"
+            readonly property color _dim:       "#9aa0a6"
+            readonly property real  _gap:       ScreenTools.defaultFontPixelHeight * 0.5
+            readonly property real  _rowHeight: ScreenTools.defaultFontPixelHeight * 2
+            readonly property real  _fieldWidth: ScreenTools.defaultFontPixelWidth * 12
+            readonly property real  _comboWidth: ScreenTools.defaultFontPixelWidth * 24
+            readonly property bool  _twoColumns: width > ScreenTools.defaultFontPixelWidth * 90
+            readonly property real  _columnWidth: _twoColumns ? (width - _gap) / 2 : width
 
-                Column {
-                    spacing: _margins
-
-                    GridLayout {
-                        id:             gridLayout
-                        columnSpacing:  _margins
-                        rowSpacing:     _margins
-                        columns:        2
-                        QGCLabel { text: qsTr("Low action:") }
-                        FactComboBox {
-                            fact:               failsafeBattLowAct
-                            indexModel:         false
-                            Layout.fillWidth:   true
-                        }
-
-                        QGCLabel { text: qsTr("Critical action:") }
-                        FactComboBox {
-                            fact:               failsafeBattCritAct
-                            indexModel:         false
-                            Layout.fillWidth:   true
-                        }
-
-                        QGCLabel {
-                            id:                 lowThreshold
-                            text:               qsTr("Low voltage threshold:")
-                            visible:            QGroundControl.corePlugin.showAdvancedUI 
-                        }
-                        FactTextField {
-                            fact:               failsafeBattLowVoltage
-                            visible:            lowThreshold.visible
-                            showUnits:          true
-                            Layout.fillWidth:   true
-                        }
-
-
-                        QGCLabel { 
-                            id:                 criticalThreshold
-                            text:               qsTr("Critical voltage threshold:")
-                            visible:            QGroundControl.corePlugin.showAdvancedUI 
-                        }
-                        FactTextField {
-                            fact:               failsafeBattCritVoltage
-                            visible:            criticalThreshold.visible
-                            showUnits:          true
-                            Layout.fillWidth:   true
-                        }
-
-                        QGCLabel { 
-                            id:                 lowmahThreshold
-                            text:               qsTr("Low mAh threshold:") 
-                            visible:            QGroundControl.corePlugin.showAdvancedUI
-                        }
-                        FactTextField {
-                            fact:               failsafeBattLowMah
-                            visible:            lowmahThreshold.visible
-                            showUnits:          true
-                            Layout.fillWidth:   true
-                        }
-
-                        QGCLabel { 
-                            id:                 critmahThreshold
-                            text: qsTr("Critical mAh threshold:")
-                            visible:            QGroundControl.corePlugin.showAdvancedUI 
-                        }
-                        FactTextField {
-                            fact:               failsafeBattCritMah
-                            visible:            critmahThreshold.visible
-                            showUnits:          true
-                            Layout.fillWidth:   true
-                        }
-                    } // GridLayout
-                } // Column
+            // Arming checks off (when "All" is off), for the warning
+            property int  _armingChecksOff: {
+                if (!_armingCheck || (_armingCheck.value & 1)) {
+                    return 0
+                }
+                var n = 0
+                for (var i = 1; i < _armingCheck.bitmaskValues.length; i++) {
+                    if (!(_armingCheck.value & _armingCheck.bitmaskValues[i])) {
+                        n++
+                    }
+                }
+                return n
             }
 
+            // What the drone does, in plain words, for a battery failsafe action
+            function _actionText(fact) {
+                if (!fact) {
+                    return ""
+                }
+                var a = fact.enumStringValue
+                if (a.indexOf("None") === 0)            return qsTr("only a warning")
+                if (a.indexOf("Terminate") >= 0)        return qsTr("motors stop: the drone falls")
+                if (a.indexOf("DO_LAND_START") >= 0)    return qsTr("flies the mission's landing, or returns home")
+                if (a.indexOf("SmartRTL") >= 0)         return a.indexOf("Land") >= 0 ? qsTr("flies back along its path, or lands") : qsTr("flies back along its path, or returns home")
+                if (a.indexOf("Brake") >= 0)            return qsTr("brakes, or lands")
+                if (a.indexOf("RTL") >= 0)              return qsTr("returns home")
+                if (a.indexOf("Land") >= 0)             return qsTr("lands where it is")
+                return a
+            }
+
+            // ArduPilot keeps these in cm, cm/s and ms: shown here in m, m/s and s, converted on save
+            function _scaled(fact, scale) {
+                return fact ? Number((fact.rawValue / scale).toFixed(2)).toString() : ""
+            }
+
+            // Text field for a parameter shown in another unit (value = parameter / scale)
+            Component {
+                id: scaledFieldComponent
+
+                Row {
+                    spacing: ScreenTools.defaultFontPixelWidth * 0.5
+
+                    readonly property var    _fact:  parent ? parent.fact  : null
+                    readonly property real   _scale: parent ? parent.factScale : 1
+                    readonly property string _unit:  parent ? parent.unit  : ""
+
+                    QGCTextField {
+                        id:                     scaledField
+                        anchors.verticalCenter: parent.verticalCenter
+                        width:                  _fieldWidth * 0.75
+                        text:                   _scaled(parent._fact, parent._scale)
+                        inputMethodHints:       Qt.ImhFormattedNumbersOnly
+                        onEditingFinished: {
+                            var row = parent
+                            var v = parseFloat(text.replace(",", "."))
+                            if (row._fact && !isNaN(v)) {
+                                // cm / ms parameters are whole numbers; metre ones keep up to 2 decimals
+                                var raw = row._scale > 1 ? Math.round(v * row._scale) : Math.round(v * 100) / 100
+                                if (row._fact.min !== undefined && raw < row._fact.min) raw = row._fact.min
+                                if (row._fact.max !== undefined && raw > row._fact.max) raw = row._fact.max
+                                row._fact.value = raw
+                            }
+                            text = Qt.binding(function() { return _scaled(row._fact, row._scale) })
+                        }
+                    }
+                    QGCLabel {
+                        anchors.verticalCenter: parent.verticalCenter
+                        width:                  ScreenTools.defaultFontPixelWidth * 3
+                        text:                   parent._unit
+                        color:                  _dim
+                    }
+                }
+            }
+
+            // FENCE_TYPE bit on / off (as the checkboxes before)
+            function _setFenceBit(mask, on) {
+                if (on) {
+                    _fenceType.rawValue |= mask
+                } else {
+                    _fenceType.value &= ~mask
+                }
+            }
+
+            // Row: label on the left, control on the right
             Component {
                 id: restartRequiredComponent
 
-                ColumnLayout {
-                    spacing: ScreenTools.defaultFontPixelWidth
-
+                Item {
+                    width:  parent ? parent.width : 0
+                    height: _rowHeight
                     QGCLabel {
-                        text: _restartRequired
+                        anchors.verticalCenter: parent.verticalCenter
+                        text:                   _restartRequired
+                        color:                  _orange
+                        font.bold:              true
                     }
-
                     QGCButton {
-                        text:       qsTr("Reboot vehicle")
-                        onClicked:  controller.vehicle.rebootVehicle()
+                        anchors.right:          parent.right
+                        anchors.verticalCenter: parent.verticalCenter
+                        text:                   qsTr("Reboot vehicle")
+                        primary:                true
+                        onClicked:              controller.vehicle.rebootVehicle()
                     }
                 }
             }
-
-            Column {
-                spacing: _margins / 2
-                visible: _batt1MonitorEnabled
-
-                QGCLabel {
-                    text:       qsTr("Battery Failsafe Triggers")
-                    font.family: ScreenTools.demiboldFontFamily
-                }
-
-                Rectangle {
-                    width:  battery1FailsafeLoader.x + battery1FailsafeLoader.width + _margins
-                    height: battery1FailsafeLoader.y + battery1FailsafeLoader.height + _margins
-                    color:  ggcPal.windowShade
-
-                    Loader {
-                        id:                 battery1FailsafeLoader
-                        anchors.margins:    _margins
-                        anchors.top:        parent.top
-                        anchors.left:       parent.left
-                        sourceComponent:    _batt1ParamsAvailable ? batteryFailsafeComponent : restartRequiredComponent
-
-                        property Fact battMonitor:              _batt1Monitor
-                        property bool battParamsAvailable:      _batt1ParamsAvailable
-                        property Fact failsafeBattLowAct:       _failsafeBatt1LowAct
-                        property Fact failsafeBattCritAct:      _failsafeBatt1CritAct
-                        property Fact failsafeBattLowMah:       _failsafeBatt1LowMah
-                        property Fact failsafeBattCritMah:      _failsafeBatt1CritMah
-                        property Fact failsafeBattLowVoltage:   _failsafeBatt1LowVoltage
-                        property Fact failsafeBattCritVoltage:  _failsafeBatt1CritVoltage
-                    }
-                } // Rectangle
-            } // Column - Battery Failsafe Settings
-
-
-            //Column {
-            //    spacing: _margins / 2
-            //    visible: _batt2MonitorEnabled
-
-            //    QGCLabel {
-            //        text:       qsTr("Battery2 Failsafe Triggers")
-            //        font.family: ScreenTools.demiboldFontFamily
-            //    }
-
-            //    Rectangle {
-            //        width:  battery2FailsafeLoader.x + battery2FailsafeLoader.width + _margins
-            //        height: battery2FailsafeLoader.y + battery2FailsafeLoader.height + _margins
-            //        color:  ggcPal.windowShade
-
-            //        Loader {
-            //            id:                 battery2FailsafeLoader
-            //            anchors.margins:    _margins
-            //            anchors.top:        parent.top
-            //            anchors.left:       parent.left
-            //            sourceComponent:    _batt2ParamsAvailable ? batteryFailsafeComponent : restartRequiredComponent
-
-            //            property Fact battMonitor:              _batt2Monitor
-            //            property bool battParamsAvailable:      _batt2ParamsAvailable
-            //            property Fact failsafeBattLowAct:       _failsafeBatt2LowAct
-            //            property Fact failsafeBattCritAct:      _failsafeBatt2CritAct
-            //            property Fact failsafeBattLowMah:       _failsafeBatt2LowMah
-            //            property Fact failsafeBattCritMah:      _failsafeBatt2CritMah
-            //            property Fact failsafeBattLowVoltage:   _failsafeBatt2LowVoltage
-            //            property Fact failsafeBattCritVoltage:  _failsafeBatt2CritVoltage
-            //        }
-            //    } // Rectangle
-            //} // Column - Battery Failsafe Settings
 
             Component {
                 id: planeGeneralFS
@@ -278,11 +247,6 @@ SetupPage {
                     } // Rectangle - Failsafe trigger settings
                 } // Column - Failsafe trigger settings
             }
-
-            Loader {
-                sourceComponent: controller.vehicle.fixedWing ? planeGeneralFS : undefined
-            }
-
             Component {
                 id: roverGeneralFS
 
@@ -344,378 +308,6 @@ SetupPage {
                     } // Rectangle - Failsafe Settings
                 } // Column - Failsafe Settings
             }
-
-            Loader {
-                sourceComponent: _roverFirmware ? roverGeneralFS : undefined
-            }
-
-            Component {
-                id: copterGeneralFS
-
-                Column {
-                    spacing: _margins / 2
-
-                    property Fact _failsafeGCSEnable:               controller.getParameterFact(-1, "FS_GCS_ENABLE")
-                    property Fact _failsafeBattLowAct:              controller.getParameterFact(-1, "r.BATT_FS_LOW_ACT", false /* reportMissing */)
-                    property Fact _failsafeBattMah:                 controller.getParameterFact(-1, "r.BATT_LOW_MAH", false /* reportMissing */)
-                    property Fact _failsafeBattVoltage:             controller.getParameterFact(-1, "r.BATT_LOW_VOLT", false /* reportMissing */)
-                    property Fact _failsafeThrEnable:               controller.getParameterFact(-1, "FS_THR_ENABLE")
-                    property Fact _failsafeThrValue:                controller.getParameterFact(-1, "FS_THR_VALUE")
-                    property Fact _failsafeCrashCheck:              controller.getParameterFact(-1, "FS_CRASH_CHECK")
-
-                    QGCLabel {
-                        text:       qsTr("General Failsafe Triggers")
-                        font.family: ScreenTools.demiboldFontFamily
-                    }
-
-                    Rectangle {
-                        width:  generalFailsafeColumn.x + generalFailsafeColumn.width + _margins
-                        height: generalFailsafeColumn.y + generalFailsafeColumn.height + _margins
-                        color:  ggcPal.windowShade
-
-                        Column {
-                            id:                 generalFailsafeColumn
-                            anchors.margins:    _margins
-                            anchors.top:        parent.top
-                            anchors.left:       parent.left
-                            spacing:            _margins
-
-                            GridLayout {
-                                columnSpacing:  _margins
-                                rowSpacing:     _margins
-                                columns:        2
-
-                                QGCLabel { text: qsTr("Ground Station failsafe:") }
-                                FactComboBox {
-                                    fact:               _failsafeGCSEnable
-                                    indexModel:         false
-                                    Layout.fillWidth:   true
-                                }
-
-                                QGCLabel { text: qsTr("Throttle failsafe:") }
-                                QGCComboBox {
-                                    model:              [qsTr("Disabled"),
-                                                        qsTr("Always RTL"),
-                                                        qsTr("Continue with Mission in Auto Mode"),
-                                                        qsTr("Always Land"),
-                                                        qsTr("Always SmartRTL or RTL"),
-                                                        qsTr("Always SmartRTL or Land"),
-                                                        qsTr("Auto DO_LAND_START or RTL"),
-                                                        qsTr("Always Brake or Land")]
-                                    currentIndex:       _failsafeThrEnable.value
-                                    Layout.fillWidth:   true
-
-                                    onActivated: _failsafeThrEnable.value = index
-                                }
-
-                                QGCLabel { 
-                                    id:                 pwmThreshold 
-                                    text:               qsTr("PWM threshold:")
-                                    visible:            QGroundControl.corePlugin.showAdvancedUI 
-                                }
-                                FactTextField {
-                                    fact:               _failsafeThrValue
-                                    visible:            pwmThreshold.visible
-                                    showUnits:          true
-                                    Layout.fillWidth:   true
-                                }
-
-                                QGCLabel { 
-                                    id: fsCrashCheck
-                                    text: qsTr("Failsafe Crash Check:") 
-                                }
-                                FactComboBox {
-                                    Layout.fillWidth:   true
-                                    visible:            fsCrashCheck.visible
-                                    fact:               _failsafeCrashCheck
-                                    indexModel:         false
-                                }
-                            } // GridLayout
-                        } // Column
-                    } // Rectangle - Failsafe Settings
-                } // Column - General Failsafe Settings
-            }
-
-            Loader {
-                sourceComponent: controller.vehicle.multiRotor ? copterGeneralFS : undefined
-            }
-
-            Component {
-                id: copterGeoFence
-
-                Column {
-                    spacing: _margins / 2
-
-                    property Fact _fenceAction: controller.getParameterFact(-1, "FENCE_ACTION")
-                    property Fact _fenceAltMax: controller.getParameterFact(-1, "FENCE_ALT_MAX")
-                    property Fact _fenceEnable: controller.getParameterFact(-1, "FENCE_ENABLE")
-                    property Fact _fenceMargin: controller.getParameterFact(-1, "FENCE_MARGIN")
-                    property Fact _fenceRadius: controller.getParameterFact(-1, "FENCE_RADIUS")
-                    property Fact _fenceType:   controller.getParameterFact(-1, "FENCE_TYPE")
-
-                    readonly property int _maxAltitudeFenceBitMask: 1
-                    readonly property int _circleFenceBitMask:      2
-                    readonly property int _polygonFenceBitMask:     4
-
-                    QGCLabel {
-                        text:           qsTr("GeoFence")
-                        font.family:    ScreenTools.demiboldFontFamily
-                    }
-
-                    Rectangle {
-                        width:  mainLayout.width + (_margins * 2)
-                        height: mainLayout.height + (_margins * 2)
-                        color:  ggcPal.windowShade
-
-                        ColumnLayout {
-                            id:         mainLayout
-                            x:          _margins
-                            y:          _margins
-                            spacing:    ScreenTools.defaultFontPixellHeight / 2
-
-                            FactCheckBox {
-                                id:     enabledCheckBox
-                                text:   qsTr("Enabled")
-                                fact:   _fenceEnable
-                            }
-
-                            GridLayout {
-                                columns:    2
-                                enabled:    enabledCheckBox.checked
-
-                                QGCCheckBox {
-                                    text:       qsTr("Maximum Altitude")
-                                    checked:    _fenceType.rawValue & _maxAltitudeFenceBitMask
-
-                                    onClicked: {
-                                        if (checked) {
-                                            _fenceType.rawValue |= _maxAltitudeFenceBitMask
-                                        } else {
-                                            _fenceType.value &= ~_maxAltitudeFenceBitMask
-                                        }
-                                    }
-                                }
-
-                                FactTextField {
-                                    fact: _fenceAltMax
-                                }
-
-                                QGCCheckBox {
-                                    text:       qsTr("Circle centered on Home")
-                                    checked:    _fenceType.rawValue & _circleFenceBitMask
-
-                                    onClicked: {
-                                        if (checked) {
-                                            _fenceType.rawValue |= _circleFenceBitMask
-                                        } else {
-                                            _fenceType.value &= ~_circleFenceBitMask
-                                        }
-                                    }
-                                }
-
-                                FactTextField {
-                                    fact:       _fenceRadius
-                                    showUnits:  true
-                                }
-
-                                QGCCheckBox {
-                                    text:       qsTr("Inclusion/Exclusion Circles+Polygons")
-                                    checked:    _fenceType.rawValue & _polygonFenceBitMask
-
-                                    onClicked: {
-                                        if (checked) {
-                                            _fenceType.rawValue |= _polygonFenceBitMask
-                                        } else {
-                                            _fenceType.value &= ~_polygonFenceBitMask
-                                        }
-                                    }
-                                }
-
-                                Item {
-                                    height: 1
-                                    width:  1
-                                }
-                            } // GridLayout
-
-                            Item {
-                                height: 1
-                                width:  1
-                            }
-
-                            GridLayout {
-                                columns: 2
-                                enabled: enabledCheckBox.checked
-
-                                QGCLabel {
-                                    text: qsTr("Breach action")
-                                }
-
-                                FactComboBox {
-                                    sizeToContents: true
-                                    fact:           _fenceAction
-                                }
-
-                                QGCLabel {
-                                    text: qsTr("Fence margin")
-                                }
-
-                                FactTextField {
-                                    fact: _fenceMargin
-                                }
-                            }
-                        }
-                    } // Rectangle - GeoFence Settings
-                } // Column - GeoFence Settings
-            }
-
-            Loader {
-                sourceComponent: controller.vehicle.multiRotor ? copterGeoFence : undefined
-            }
-
-            Component {
-                id: copterRTL
-
-                Column {
-                    spacing: _margins / 2
-
-                    property Fact _landSpeedFact:   controller.getParameterFact(-1, "LAND_SPEED")
-                    property Fact _rtlAltFact:      controller.getParameterFact(-1, "RTL_ALT")
-                    property Fact _rtlLoitTimeFact: controller.getParameterFact(-1, "RTL_LOIT_TIME")
-                    property Fact _rtlAltFinalFact: controller.getParameterFact(-1, "RTL_ALT_FINAL")
-
-                    QGCLabel {
-                        text:           qsTr("Return to Launch")
-                        font.family:    ScreenTools.demiboldFontFamily
-                    }
-
-                    Rectangle {
-                        width:  mainLayoutRTL.implicitWidth + (_margins * 2)
-                        height: mainLayoutRTL.implicitHeight + (_margins * 2)
-                        color:  ggcPal.windowShade
-
-                        ColumnLayout {
-                            id:         mainLayoutRTL
-                            anchors.margins: _margins
-                            anchors.top: parent.top
-                            anchors.left: parent.left
-                            spacing: _innerMargin
-
-                            Image {
-                                id:                 icon
-                                source:             "/qmlimages/ReturnToHomeAltitude.svg"
-                                sourceSize.width:   ScreenTools.defaultFontPixelWidth * 20
-                                width:              ScreenTools.defaultFontPixelWidth * 20
-                                height:             ScreenTools.defaultFontPixelWidth * 20
-                                fillMode:           Image.PreserveAspectFit
-                                mipmap:             true
-                                visible:            false
-                                Layout.alignment:   Qt.AlignLeft
-                            }
-
-                            ColorOverlay {
-                                source:             icon
-                                color:              ggcPal.text
-                                visible:            _showIcon
-                                width:              icon.width
-                                height:             icon.height
-                                Layout.alignment:   Qt.AlignLeft
-                            }
-
-                            QGCRadioButton {
-                                id:                 returnAtCurrentRadio
-                                text:               qsTr("Return at current altitude")
-                                checked:            _rtlAltFact.value == 0
-                                Layout.alignment:   Qt.AlignLeft
-
-                                onClicked: _rtlAltFact.value = 0
-                            }
-
-                            RowLayout {
-                                spacing: _margins
-                                Layout.alignment: Qt.AlignLeft
-
-                                QGCRadioButton {
-                                    id:         returnAltRadio
-                                    text:       qsTr("Return at specified altitude:")
-                                    checked:    _rtlAltFact.value != 0
-
-                                    onClicked: _rtlAltFact.value = 3000
-                                }
-
-                                FactTextField {
-                                    id:                     rltAltField
-                                    fact:                   _rtlAltFact
-                                    showUnits:              true
-                                    enabled:                returnAltRadio.checked
-                                    Layout.minimumWidth: 180
-                                    Layout.preferredWidth: 200
-                                }
-                            }
-
-                            RowLayout {
-                                spacing: _margins
-                                Layout.alignment: Qt.AlignLeft
-                                visible: QGroundControl.corePlugin.showAdvancedUI
-
-                                QGCCheckBox {
-                                    id:         homeLoiterCheckbox
-                                    checked:    _rtlLoitTimeFact.value > 0
-                                    text:       qsTr("Loiter above Home for:")
-
-                                    onClicked: _rtlLoitTimeFact.value = (checked ? 60 : 0)
-                                }
-
-                                FactTextField {
-                                    id:                     landDelayField
-                                    fact:                   _rtlLoitTimeFact
-                                    showUnits:              true
-                                    enabled:                homeLoiterCheckbox.checked
-                                    Layout.preferredWidth:  120
-                                }
-                            }
-
-                            RowLayout {
-                                spacing: _margins
-                                Layout.alignment: Qt.AlignLeft
-                                visible: QGroundControl.corePlugin.showAdvancedUI
-
-                                QGCLabel {
-                                    text: qsTr("Final land stage altitude:")
-                                }
-
-                                FactTextField {
-                                    id:                     rltAltFinalField
-                                    fact:                   _rtlAltFinalFact
-                                    showUnits:              true
-                                    Layout.preferredWidth:  120
-                                }
-                            }
-
-                            RowLayout {
-                                spacing: _margins
-                                Layout.alignment: Qt.AlignLeft
-                                visible: QGroundControl.corePlugin.showAdvancedUI
-
-                                QGCLabel {
-                                    text: qsTr("Final land stage descent speed:")
-                                }
-
-                                FactTextField {
-                                    id:                     landSpeedField
-                                    fact:                   _landSpeedFact
-                                    showUnits:              true
-                                    Layout.preferredWidth:  120
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            Loader {
-                sourceComponent: controller.vehicle.multiRotor ? copterRTL : undefined
-            }
-
             Component {
                 id: planeRTL
 
@@ -769,54 +361,554 @@ SetupPage {
                 } // Column - RTL Settings
             }
 
-            Loader {
-                sourceComponent: controller.vehicle.fixedWing ? planeRTL : undefined
-            }
-
+            // ==================== Left ====================
             Column {
-                spacing: _margins / 2
+                id:         leftColumn
+                width:      _columnWidth
+                spacing:    _gap
 
-                QGCLabel {
-                    id:             armingchecks
-                    text:           qsTr("Arming Checks")
-                    font.family:    ScreenTools.demiboldFontFamily
-                    visible:        QGroundControl.corePlugin.showAdvancedUI 
+                // ---- Battery failsafe ----
+                SetupCard {
+                    width:      parent.width
+                    title:      qsTr("Battery failsafe")
+                    visible:    _batt1MonitorEnabled
+
+                    Loader {
+                        width:              parent.width
+                        sourceComponent:    _batt1ParamsAvailable ? undefined : restartRequiredComponent
+                        visible:            !_batt1ParamsAvailable
+                    }
+
+                    Repeater {
+                        model: _batt1ParamsAvailable ? [
+                            { label: qsTr("Low battery"),       which: "low",  when: qsTr("Battery low") },
+                            { label: qsTr("Critical battery"),  which: "crit", when: qsTr("Battery critical") }
+                        ] : []
+
+                        Column {
+                            width:      parent.width
+                            visible:    !!_fact
+
+                            readonly property var _fact: modelData.which === "low" ? _failsafeBatt1LowAct : _failsafeBatt1CritAct
+
+                            Item {
+                                width:  parent.width
+                                height: _rowHeight
+                                QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: modelData.label; color: _tealLabel }
+                                FactComboBox {
+                                    anchors.right:          parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    width:                  Math.min(_comboWidth, parent.width * 0.6)
+                                    fact:                   parent.parent._fact
+                                    indexModel:             false
+                                }
+                            }
+                            QGCLabel {
+                                width:          parent.width
+                                text:           "→ " + modelData.when + ": " + _actionText(parent._fact)
+                                color:          _dim
+                                font.pointSize: ScreenTools.smallFontPointSize
+                                elide:          Text.ElideRight
+                            }
+                        }
+                    }
                 }
 
-                Rectangle {
-                    width:  flowLayout.width
-                    height: armingCheckInnerColumn.height + (_margins * 2)
-                    color:  ggcPal.windowShade
-                    visible: armingchecks.visible
+                // ---- Failsafe (copter) ----
+                SetupCard {
+                    width:      parent.width
+                    title:      qsTr("Failsafe")
+                    visible:    _copter
 
+                    Item {
+                        width:      parent.width
+                        height:     _rowHeight
+                        visible:    !!_failsafeGCSEnable
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Ground station lost"); color: _tealLabel }
+                        FactComboBox {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            width:                  Math.min(_comboWidth, parent.width * 0.6)
+                            fact:                   _failsafeGCSEnable
+                            indexModel:             false
+                        }
+                    }
+                    Item {
+                        width:      parent.width
+                        height:     _rowHeight
+                        visible:    !!_failsafeThrEnable
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("RC signal lost"); color: _tealLabel }
+                        QGCComboBox {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            width:                  Math.min(_comboWidth, parent.width * 0.6)
+                            model:                  [qsTr("Disabled"),
+                                                    qsTr("Always RTL"),
+                                                    qsTr("Continue with Mission in Auto Mode"),
+                                                    qsTr("Always Land"),
+                                                    qsTr("Always SmartRTL or RTL"),
+                                                    qsTr("Always SmartRTL or Land"),
+                                                    qsTr("Auto DO_LAND_START or RTL"),
+                                                    qsTr("Always Brake or Land")]
+                            currentIndex:           _failsafeThrEnable ? _failsafeThrEnable.value : 0
+                            onActivated:            _failsafeThrEnable.value = index
+                        }
+                    }
+                    Item {
+                        width:      parent.width
+                        height:     _rowHeight
+                        visible:    !!_failsafeCrashCheck
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Crash check"); color: _tealLabel }
+                        FactComboBox {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            width:                  Math.min(_comboWidth, parent.width * 0.6)
+                            fact:                   _failsafeCrashCheck
+                            indexModel:             false
+                        }
+                    }
+                }
+
+                // ---- GeoFence (copter) ----
+                SetupCard {
+                    width:      parent.width
+                    title:      qsTr("GeoFence")
+                    visible:    _copter && !!_fenceEnable
+                    titleRight: _fenceEnable && _fenceEnable.rawValue ? qsTr("ON") : qsTr("OFF")
+                    titleRightColor: _fenceEnable && _fenceEnable.rawValue ? "#40c463" : _dim
+
+                    Item {
+                        width:  parent.width
+                        height: _rowHeight
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Fence"); color: _tealLabel }
+                        QGCSwitch {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            checked:                _fenceEnable ? _fenceEnable.rawValue != 0 : false
+                            onClicked: {
+                                _fenceEnable.rawValue = checked ? 1 : 0
+                                checked = Qt.binding(function() { return _fenceEnable ? _fenceEnable.rawValue != 0 : false })
+                            }
+                        }
+                    }
+
+                    // The fence types (FENCE_TYPE bits) with their limits
                     Column {
-                        id:                 armingCheckInnerColumn
-                        anchors.margins:    _margins
-                        anchors.top:        parent.top
-                        anchors.left:       parent.left
-                        anchors.right:      parent.right
-                        spacing: _margins
+                        width:      parent.width
+                        enabled:    _fenceEnable && _fenceEnable.rawValue != 0
+                        opacity:    enabled ? 1 : 0.4
 
-                        FactBitmask {
-                            id:                 armingCheckBitmask
-                            anchors.left:       parent.left
-                            anchors.right:      parent.right
-                            firstEntryIsAll:    true
-                            fact:               _armingCheck
+                        Repeater {
+                            model: [
+                                { label: qsTr("Maximum altitude"),         mask: 1, field: "alt" },
+                                { label: qsTr("Circle around home"),       mask: 2, field: "radius" },
+                                { label: qsTr("Circles and polygons"),     mask: 4, field: "" }
+                            ]
+
+                            Item {
+                                width:  parent.width
+                                height: _rowHeight
+
+                                readonly property bool _on: _fenceType ? (_fenceType.rawValue & modelData.mask) != 0 : false
+
+                                QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: modelData.label; color: _tealLabel }
+                                Row {
+                                    anchors.right:          parent.right
+                                    anchors.verticalCenter: parent.verticalCenter
+                                    spacing:                ScreenTools.defaultFontPixelWidth
+                                    Loader {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        sourceComponent:        scaledFieldComponent
+                                        visible:                modelData.field !== "" && parent.parent._on
+                                        property var    fact:   modelData.field === "alt" ? _fenceAltMax : _fenceRadius
+                                        property real   factScale: 1
+                                        property string unit:   "m"
+                                    }
+                                    QGCSwitch {
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        checked:                parent.parent._on
+                                        onClicked: {
+                                            _setFenceBit(modelData.mask, checked)
+                                            checked = Qt.binding(function() { return _fenceType ? (_fenceType.rawValue & modelData.mask) != 0 : false })
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Item {
+                            width:  parent.width
+                            height: _rowHeight
+                            QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("On breach"); color: _tealLabel }
+                            FactComboBox {
+                                anchors.right:          parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                width:                  Math.min(_comboWidth, parent.width * 0.6)
+                                fact:                   _fenceAction
+                            }
+                        }
+                        Item {
+                            width:  parent.width
+                            height: _rowHeight
+                            QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Fence margin"); color: _tealLabel }
+                            // (FactTextField would show 3 decimals: ArduPilot gives no increment for this parameter)
+                            Loader {
+                                anchors.right:          parent.right
+                                anchors.verticalCenter: parent.verticalCenter
+                                sourceComponent:        scaledFieldComponent
+                                property var    fact:   _fenceMargin
+                                property real   factScale: 1
+                                property string unit:   "m"
+                            }
+                        }
+                    }
+                }
+
+                // Planes and rovers: their previous sections
+                Loader { sourceComponent: controller.vehicle.fixedWing ? planeGeneralFS : undefined }
+                Loader { sourceComponent: _roverFirmware ? roverGeneralFS : undefined }
+            }
+
+            // ==================== Right ====================
+            Column {
+                id:         rightColumn
+                x:          _twoColumns ? _columnWidth + _gap : 0
+                y:          _twoColumns ? 0 : leftColumn.height + _gap
+                width:      _columnWidth
+                spacing:    _gap
+
+                // ---- Return to launch ----
+                SetupCard {
+                    width:      parent.width
+                    title:      qsTr("Return to launch")
+                    visible:    controller.vehicle.multiRotor
+
+                    Item {
+                        width:  parent.width
+                        height: _rowHeight
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Return altitude"); color: _tealLabel }
+                        Row {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing:                -1
+                            Repeater {
+                                model: [ qsTr("Current"), qsTr("Set") ]
+                                Rectangle {
+                                    readonly property bool _selected: index === 0 ? _rtlAltFact.value == 0 : _rtlAltFact.value != 0
+                                    width:          rtlAltLabel.implicitWidth + ScreenTools.defaultFontPixelWidth * 2
+                                    height:         ScreenTools.defaultFontPixelHeight * 1.6
+                                    radius:         ScreenTools.defaultFontPixelHeight * 0.2
+                                    color:          _selected ? _lime : "#1d1f21"
+                                    border.color:   Qt.rgba(1, 1, 1, 0.15)
+                                    border.width:   1
+                                    QGCLabel {
+                                        id:                 rtlAltLabel
+                                        anchors.centerIn:   parent
+                                        text:               modelData
+                                        color:              parent._selected ? "#111111" : "white"
+                                        font.bold:          true
+                                    }
+                                    MouseArea {
+                                        anchors.fill:   parent
+                                        onClicked: {
+                                            if (index === 0) {
+                                                _rtlAltFact.value = 0
+                                            } else if (_rtlAltFact.value == 0) {
+                                                _rtlAltFact.value = 3000
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Item {
+                        width:      parent.width
+                        height:     _rowHeight
+                        visible:    _rtlAltFact.value != 0
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Altitude"); color: _tealLabel }
+Loader {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            sourceComponent:        scaledFieldComponent
+                            property var    fact:   _rtlAltFact
+                            property real   factScale: 100
+                            property string unit:   "m"
+                        }
+                    }
+                    Item {
+                        width:      parent.width
+                        height:     _rowHeight
+                        visible:    _advanced
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Loiter above home"); color: _tealLabel }
+                        Row {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing:                ScreenTools.defaultFontPixelWidth
+                            QGCSwitch {
+                                anchors.verticalCenter: parent.verticalCenter
+                                checked:                _rtlLoitTimeFact.value > 0
+                                onClicked: {
+                                    // RTL_LOIT_TIME is in ms: 5 s when switched on (stock wrote 60, i.e. 0.06 s)
+                                    _rtlLoitTimeFact.value = (checked ? 5000 : 0)
+                                    checked = Qt.binding(function() { return _rtlLoitTimeFact.value > 0 })
+                                }
+                            }
+                            Loader {
+                                anchors.verticalCenter: parent.verticalCenter
+                                sourceComponent:        scaledFieldComponent
+                                visible:                _rtlLoitTimeFact.value > 0
+                                property var    fact:   _rtlLoitTimeFact
+                                property real   factScale: 1000
+                                property string unit:   "s"
+                            }
+                        }
+                    }
+                    Item {
+                        width:      parent.width
+                        height:     _rowHeight
+                        visible:    _advanced
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Then"); color: _tealLabel }
+                        Row {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            spacing:                -1
+                            Repeater {
+                                model: [ qsTr("Land"), qsTr("Hover") ]
+                                Rectangle {
+                                    readonly property bool _selected: index === 0 ? _rtlAltFinalFact.value == 0 : _rtlAltFinalFact.value != 0
+                                    width:          thenLabel.implicitWidth + ScreenTools.defaultFontPixelWidth * 2
+                                    height:         ScreenTools.defaultFontPixelHeight * 1.6
+                                    radius:         ScreenTools.defaultFontPixelHeight * 0.2
+                                    color:          _selected ? _lime : "#1d1f21"
+                                    border.color:   Qt.rgba(1, 1, 1, 0.15)
+                                    border.width:   1
+                                    QGCLabel {
+                                        id:                 thenLabel
+                                        anchors.centerIn:   parent
+                                        text:               modelData
+                                        color:              parent._selected ? "#111111" : "white"
+                                        font.bold:          true
+                                    }
+                                    MouseArea {
+                                        anchors.fill:   parent
+                                        onClicked: {
+                                            if (index === 0) {
+                                                _rtlAltFinalFact.value = 0
+                                            } else if (_rtlAltFinalFact.value == 0) {
+                                                _rtlAltFinalFact.value = (_rtlAltFact.value != 0 ? _rtlAltFact.value : 1000)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Item {
+                        width:      parent.width
+                        height:     _rowHeight
+                        visible:    _advanced && _rtlAltFinalFact.value == 0
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Descent speed"); color: _tealLabel }
+Loader {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            sourceComponent:        scaledFieldComponent
+                            property var    fact:   _landSpeedFact
+                            property real   factScale: 100
+                            property string unit:   "m/s"
+                        }
+                    }
+                    Item {
+                        width:      parent.width
+                        height:     _rowHeight
+                        visible:    _advanced && _rtlAltFinalFact.value != 0
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Hover altitude"); color: _tealLabel }
+Loader {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            sourceComponent:        scaledFieldComponent
+                            property var    fact:   _rtlAltFinalFact
+                            property real   factScale: 100
+                            property string unit:   "m"
+                        }
+                    }
+
+                    // Drawing of the return: climb (or stay) at the return altitude, fly home, loiter, then land or hover
+                    Item {
+                        id:     rtlDrawing
+                        width:  parent.width
+                        height: ScreenTools.defaultFontPixelHeight * 5.5
+
+                        readonly property real _left:   ScreenTools.defaultFontPixelWidth * 2
+                        readonly property real _right:  width - ScreenTools.defaultFontPixelWidth * 12
+                        readonly property real _top:    ScreenTools.defaultFontPixelHeight * 1.3
+                        readonly property real _ground: height - ScreenTools.defaultFontPixelHeight * 0.8
+                        readonly property bool _loiter: _rtlLoitTimeFact.value > 0
+                        readonly property bool _hover:  _rtlAltFinalFact.value != 0
+                        readonly property real _hoverY: _top + (_ground - _top) * 0.6
+
+                        // climb
+                        Rectangle { x: rtlDrawing._left - 1; y: rtlDrawing._top; width: 2; height: rtlDrawing._ground - rtlDrawing._top; color: _rtlAltFact.value != 0 ? _lime : Qt.rgba(0.76, 0.906, 0.42, 0.35) }
+                        // fly home
+                        Rectangle { x: rtlDrawing._left; y: rtlDrawing._top - 1; width: rtlDrawing._right - rtlDrawing._left; height: 2; color: _lime }
+                        // loiter (dashed)
+                        Repeater {
+                            model: rtlDrawing._loiter ? 4 : 0
+                            Rectangle { x: rtlDrawing._right - 1; y: rtlDrawing._top + index * ScreenTools.defaultFontPixelHeight * 0.45; width: 2; height: ScreenTools.defaultFontPixelHeight * 0.25; color: _lime }
+                        }
+                        // descend: to the ground (land) or to the hover altitude
+                        Rectangle {
+                            x:      rtlDrawing._right - 1
+                            y:      rtlDrawing._top + (rtlDrawing._loiter ? ScreenTools.defaultFontPixelHeight * 1.8 : 0)
+                            width:  2
+                            height: (rtlDrawing._hover ? rtlDrawing._hoverY : rtlDrawing._ground) - y
+                            color:  _orange
+                        }
+                        // drone start and home
+                        Rectangle { x: rtlDrawing._left - width / 2; y: rtlDrawing._ground - height / 2; width: ScreenTools.defaultFontPixelHeight * 0.5; height: width; radius: width / 2; color: "white" }
+                        Rectangle {
+                            x:      rtlDrawing._right - width / 2
+                            y:      rtlDrawing._ground - height / 2
+                            width:  homeLabel.implicitWidth + ScreenTools.defaultFontPixelWidth
+                            height: homeLabel.implicitHeight
+                            radius: ScreenTools.defaultFontPixelHeight * 0.15
+                            color:  _orange
+                            QGCLabel { id: homeLabel; anchors.centerIn: parent; text: "H"; color: "#111111"; font.bold: true; font.pointSize: ScreenTools.smallFontPointSize }
+                        }
+                        Rectangle {     // hover point
+                            visible:    rtlDrawing._hover
+                            x:          rtlDrawing._right - width / 2
+                            y:          rtlDrawing._hoverY - height / 2
+                            width:      ScreenTools.defaultFontPixelHeight * 0.45
+                            height:     width
+                            radius:     width / 2
+                            color:      _orange
                         }
 
                         QGCLabel {
-                            id:             armingCheckWarning
-                            anchors.left:   parent.left
-                            anchors.right:  parent.right
-                            wrapMode:       Text.WordWrap
-                            color:          qgcPal.warningText
-                            text:            qsTr("Warning: Turning off arming checks can lead to loss of Vehicle control.")
-                            visible:        _armingCheck.value != 1
+                            x:              (rtlDrawing._left + rtlDrawing._right) / 2 - width / 2
+                            y:              rtlDrawing._top - height - 2
+                            text:           _rtlAltFact.value == 0 ? qsTr("current altitude") : _scaled(_rtlAltFact, 100) + " m"
+                            color:          _lime
+                            font.bold:      true
+                            font.pointSize: ScreenTools.smallFontPointSize
+                        }
+                        QGCLabel {
+                            visible:        rtlDrawing._loiter
+                            x:              rtlDrawing._right + ScreenTools.defaultFontPixelWidth
+                            y:              rtlDrawing._top
+                            text:           qsTr("loiter %1 s").arg(_scaled(_rtlLoitTimeFact, 1000))
+                            color:          _dim
+                            font.pointSize: ScreenTools.smallFontPointSize
+                        }
+                        QGCLabel {
+                            x:              rtlDrawing._right + ScreenTools.defaultFontPixelWidth * 2
+                            y:              (rtlDrawing._hover ? rtlDrawing._hoverY : rtlDrawing._ground) - height / 2
+                            text:           rtlDrawing._hover ? qsTr("hover %1 m").arg(_scaled(_rtlAltFinalFact, 100))
+                                                              : qsTr("land %1 m/s").arg(_scaled(_landSpeedFact, 100))
+                            color:          _orange
+                            font.pointSize: ScreenTools.smallFontPointSize
                         }
                     }
-                } // Rectangle - Arming checks
-            } // Column - Arming Checks
-        } // Flow
+                }
+
+                Loader { sourceComponent: controller.vehicle.fixedWing ? planeRTL : undefined }
+
+                // ---- Arming checks ----
+                SetupCard {
+                    width:              parent.width
+                    title:              qsTr("Arming checks")
+                    visible:            _advanced
+                    warn:               _armingCheck.value != 1
+                    titleRight:         _armingCheck.value == 1 ? qsTr("ALL ON") : (_armingChecksOff > 0 ? qsTr("SOME OFF") : "")
+                    titleRightColor:    _armingCheck.value == 1 ? "#40c463" : _orange
+
+                    Item {
+                        width:  parent.width
+                        height: _rowHeight
+                        QGCLabel { anchors.verticalCenter: parent.verticalCenter; text: qsTr("All checks"); color: _tealLabel }
+                        QGCSwitch {
+                            anchors.right:          parent.right
+                            anchors.verticalCenter: parent.verticalCenter
+                            checked:                _armingCheck.value & 1
+                            onClicked: {
+                                // As the "All" checkbox before: on clears the single checks, off leaves them to pick
+                                if (checked) {
+                                    _armingCheck.value = 1
+                                } else {
+                                    _armingCheck.value &= ~1
+                                }
+                                checked = Qt.binding(function() { return _armingCheck.value & 1 })
+                            }
+                        }
+                    }
+
+                    // The single checks as chips (lime on, grey off); locked while "All" is on
+                    Flow {
+                        width:      parent.width
+                        spacing:    ScreenTools.defaultFontPixelWidth * 0.5
+
+                        Repeater {
+                            model: _armingCheck ? _armingCheck.bitmaskStrings : []
+
+                            Rectangle {
+                                readonly property bool _all:    _armingCheck.value & 1
+                                readonly property bool _on:     _all || (_armingCheck.value & _armingCheck.bitmaskValues[index])
+
+                                visible:        index > 0
+                                width:          chipLabel.implicitWidth + ScreenTools.defaultFontPixelWidth * 1.6
+                                height:         chipLabel.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.4
+                                radius:         ScreenTools.defaultFontPixelHeight * 0.25
+                                color:          _on ? Qt.rgba(0.76, 0.906, 0.42, 0.15) : "#1d1f21"
+                                border.color:   _on ? Qt.rgba(0.76, 0.906, 0.42, 0.5) : Qt.rgba(1, 1, 1, 0.12)
+                                border.width:   1
+                                opacity:        _all ? 0.6 : 1
+
+                                QGCLabel {
+                                    id:                 chipLabel
+                                    anchors.centerIn:   parent
+                                    text:               modelData
+                                    color:              parent._on ? _lime : _dim
+                                    font.bold:          true
+                                    font.pointSize:     ScreenTools.smallFontPointSize
+                                }
+                                MouseArea {
+                                    anchors.fill:   parent
+                                    enabled:        !parent._all
+                                    onClicked: {
+                                        if (_armingCheck.value & _armingCheck.bitmaskValues[index]) {
+                                            _armingCheck.value &= ~_armingCheck.bitmaskValues[index]
+                                        } else {
+                                            _armingCheck.value |= _armingCheck.bitmaskValues[index]
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width:      parent.width
+                        height:     armingWarning.implicitHeight + ScreenTools.defaultFontPixelHeight * 0.5
+                        radius:     ScreenTools.defaultFontPixelHeight * 0.25
+                        color:      Qt.rgba(1, 0.62, 0.26, 0.12)
+                        border.color: _orange
+                        border.width: 1
+                        visible:    _armingCheck.value != 1
+                        QGCLabel {
+                            id:                     armingWarning
+                            x:                      ScreenTools.defaultFontPixelWidth
+                            width:                  parent.width - x * 2
+                            anchors.verticalCenter: parent.verticalCenter
+                            wrapMode:               Text.WordWrap
+                            color:                  _orange
+                            font.bold:              true
+                            text:                   (_armingChecksOff > 0 ? qsTr("%1 checks off: ").arg(_armingChecksOff) : "") +
+                                                    qsTr("turning off arming checks can lead to loss of vehicle control.")
+                        }
+                    }
+                }
+            }
+        }
     } // Component - safetyPageComponent
 } // SetupView
